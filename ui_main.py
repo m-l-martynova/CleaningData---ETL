@@ -42,6 +42,7 @@ class Ui_MainWindow(object):
         self.frLeft.setFrameShadow(QFrame.Shadow.Raised)
         self.verticalLayout = QVBoxLayout(self.frLeft)
         self.verticalLayout.setObjectName(u"verticalLayout")
+        self.verticalLayout.setContentsMargins(0, 0, 0, 0)
         self.frame = QFrame(self.frLeft)
         self.frame.setObjectName(u"frame")
         self.frame.setMinimumSize(QSize(0, 40))
@@ -134,6 +135,7 @@ class Ui_MainWindow(object):
 
         self.tData = QTableView(self.frame_2)
         self.tData.setObjectName(u"tData")
+        self.tData.horizontalHeader().setStretchLastSection(False)
 
         self.verticalLayout_2.addWidget(self.tData)
 
@@ -160,7 +162,7 @@ class Ui_MainWindow(object):
         self.verticalLayout_6 = QVBoxLayout(self.frRight)
         self.verticalLayout_6.setSpacing(6)
         self.verticalLayout_6.setObjectName(u"verticalLayout_6")
-        self.verticalLayout_6.setContentsMargins(0, 0, -1, 0)
+        self.verticalLayout_6.setContentsMargins(0, 0, 0, 0)
         self.verticalLayout_4 = QVBoxLayout()
         self.verticalLayout_4.setSpacing(10)
         self.verticalLayout_4.setObjectName(u"verticalLayout_4")

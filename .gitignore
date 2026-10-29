@@ -15,3 +15,6 @@ result/
 .venv/
 venv/
 __pycache__/
+
+# Настройки сред разработки VS Code
+.vscode/

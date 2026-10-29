@@ -1,8 +1,9 @@
-from main_view import MainView
+from views import MainView, DialogLoaderView
+from loader_contr import DialogLoaderController
 import pandas as pd
 from cleaning_excel import ExcelToPandas
 from PySide6.QtWidgets import (QApplication, QMainWindow, QTableView, 
-                             QPushButton, QWidget, QFileDialog, QMessageBox, QLabel)
+                             QPushButton, QWidget, QFileDialog, QMessageBox, QLabel, QHeaderView)
 
 class MainController:
     def __init__(self, model: ExcelToPandas):
@@ -18,17 +19,23 @@ class MainController:
         if not file_path:
             return
         try:
-            
-            df = pd.read_excel(file_path, header=None)
-            if df.empty:
-                QMessageBox.warning(self, 'Внимание', 'Пустой файл.')
-                return
-            df = df.dropna(how='all', axis=0)
-            df = df.dropna(how='all', axis=1)
-            df = df.reset_index(drop=True)
-            df.columns = range(df.shape[1])
+            dialog_loader = DialogLoaderView(parent=self.view)
+            dialog_loader_contr = DialogLoaderController(file_path, dialog_loader)
+            dialog_loader_contr.load_excel()
+            # Подгонка ширины диалогового окна по ширине главного окна
+            main_size = self.view.geometry()
+            dialog_loader_size = dialog_loader.geometry()
+            dialog_loader.setGeometry(
+                main_size.x(),          
+                dialog_loader.y(),        
+                main_size.width(),      
+                dialog_loader.height() 
+            )
 
-            self.model.update_data(df)
+            if dialog_loader.exec() == DialogLoaderView.Accepted:
+                pass
+            else:
+                return
         except Exception as e:
-            QMessageBox.critical(self, "Ошибка", f"При загрузке файла произошла ошибка:\n {e}")
+            QMessageBox.critical(self.view, "Ошибка", f"При загрузке файла произошла ошибка:\n {e}")
 

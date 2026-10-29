@@ -9,7 +9,7 @@ def main():
     app = QApplication(sys.argv)
     model = ExcelToPandas(pd.DataFrame())
     main_contr = MainController(model)
-    main_contr.view.show()
+    main_contr.view.showMaximized()
     sys.exit((app.exec()))
 
 if __name__ == "__main__":
