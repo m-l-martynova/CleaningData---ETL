@@ -11,5 +11,4 @@ class DialogLoaderView(QDialog, Ui_DialogLoader):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setupUi(self)
-        self.ptxtInfo.setStyleSheet("background-color: transparent; border: none;")
         self.ptxtForButtonApply.setStyleSheet("background-color: transparent; border: none;")

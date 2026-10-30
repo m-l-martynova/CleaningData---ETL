@@ -20,7 +20,7 @@ class MainController:
             return
         try:
             dialog_loader = DialogLoaderView(parent=self.view)
-            dialog_loader_contr = DialogLoaderController(file_path, dialog_loader)
+            dialog_loader_contr = DialogLoaderController(file_path, self.view.width(), dialog_loader)
             dialog_loader_contr.load_excel()
             # Подгонка ширины диалогового окна по ширине главного окна
             main_size = self.view.geometry()
@@ -32,7 +32,7 @@ class MainController:
                 dialog_loader.height() 
             )
 
-            if dialog_loader.exec() == DialogLoaderView.Accepted:
+            if dialog_loader.exec() == DialogLoaderView.accepted:
                 pass
             else:
                 return

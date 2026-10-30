@@ -15,9 +15,10 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
     QFont, QFontDatabase, QGradient, QIcon,
     QImage, QKeySequence, QLinearGradient, QPainter,
     QPalette, QPixmap, QRadialGradient, QTransform)
-from PySide6.QtWidgets import (QAbstractButton, QApplication, QDialog, QDialogButtonBox,
-    QFrame, QHBoxLayout, QPlainTextEdit, QPushButton,
-    QSizePolicy, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QDialog,
+    QDialogButtonBox, QFrame, QHBoxLayout, QPlainTextEdit,
+    QPushButton, QSizePolicy, QTabWidget, QVBoxLayout,
+    QWidget)
 
 class Ui_DialogLoader(object):
     def setupUi(self, DialogLoader):
@@ -39,23 +40,23 @@ class Ui_DialogLoader(object):
         self.horizontalLayout_2 = QHBoxLayout(self.frLeft)
         self.horizontalLayout_2.setObjectName(u"horizontalLayout_2")
         self.horizontalLayout_2.setContentsMargins(0, 0, 0, 0)
-        self.tabExcel = QTabWidget(self.frLeft)
-        self.tabExcel.setObjectName(u"tabExcel")
+        self.tabData = QTabWidget(self.frLeft)
+        self.tabData.setObjectName(u"tabData")
         self.tab = QWidget()
         self.tab.setObjectName(u"tab")
-        self.tabExcel.addTab(self.tab, "")
+        self.tabData.addTab(self.tab, "")
         self.tab_2 = QWidget()
         self.tab_2.setObjectName(u"tab_2")
-        self.tabExcel.addTab(self.tab_2, "")
+        self.tabData.addTab(self.tab_2, "")
 
-        self.horizontalLayout_2.addWidget(self.tabExcel)
+        self.horizontalLayout_2.addWidget(self.tabData)
 
 
         self.horizontalLayout.addWidget(self.frLeft)
 
         self.frRight = QFrame(self.frame)
         self.frRight.setObjectName(u"frRight")
-        self.frRight.setMinimumSize(QSize(350, 0))
+        self.frRight.setMinimumSize(QSize(500, 0))
         self.frRight.setFrameShape(QFrame.Shape.StyledPanel)
         self.frRight.setFrameShadow(QFrame.Shadow.Raised)
         self.verticalLayout_3 = QVBoxLayout(self.frRight)
@@ -70,7 +71,7 @@ class Ui_DialogLoader(object):
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.ptxtForButtonApply.sizePolicy().hasHeightForWidth())
         self.ptxtForButtonApply.setSizePolicy(sizePolicy)
-        self.ptxtForButtonApply.setMaximumSize(QSize(16777215, 60))
+        self.ptxtForButtonApply.setMaximumSize(QSize(16777215, 125))
         self.ptxtForButtonApply.setStyleSheet(u"")
         self.ptxtForButtonApply.setReadOnly(True)
 
@@ -81,12 +82,59 @@ class Ui_DialogLoader(object):
 
         self.verticalLayout_2.addWidget(self.btnApply)
 
-        self.ptxtInfo = QPlainTextEdit(self.frRight)
-        self.ptxtInfo.setObjectName(u"ptxtInfo")
-        self.ptxtInfo.setStyleSheet(u"")
-        self.ptxtInfo.setReadOnly(True)
+        self.btnLoadSource = QPushButton(self.frRight)
+        self.btnLoadSource.setObjectName(u"btnLoadSource")
 
-        self.verticalLayout_2.addWidget(self.ptxtInfo)
+        self.verticalLayout_2.addWidget(self.btnLoadSource)
+
+        self.tabInfo = QTabWidget(self.frRight)
+        self.tabInfo.setObjectName(u"tabInfo")
+        self.tabInfo.setStyleSheet(u"/* \u041e\u043a\u0440\u0430\u0448\u0438\u0432\u0430\u0435\u043c \u043f\u0430\u043d\u0435\u043b\u044c \u0432 \u0446\u0432\u0435\u0442 \u043e\u043a\u043d\u0430 \u0438 \u043f\u043e\u043b\u043d\u043e\u0441\u0442\u044c\u044e \u0443\u0431\u0438\u0440\u0430\u0435\u043c \u0440\u0430\u043c\u043a\u0443 */\n"
+"QTabWidget::pane { \n"
+"    background-color: palette(window); \n"
+"    border: none; \n"
+"}\n"
+"\n"
+"/* \u041e\u0441\u0442\u0430\u0432\u043b\u044f\u0435\u043c \u0432\u043d\u0443\u0442\u0440\u0435\u043d\u043d\u0438\u0435 \u043a\u043e\u043d\u0442\u0435\u0439\u043d\u0435\u0440\u044b \u043f\u0440\u043e\u0437\u0440\u0430\u0447\u043d\u044b\u043c\u0438 */\n"
+"QTabWidget > QWidget {\n"
+"    background-color: transparent;\n"
+"}\n"
+"\n"
+"/* \u0417\u0430\u0434\u0430\u0435\u043c \u044d\u0444\u0444\u0435\u043a\u0442 \u0443\u0433\u043b\u0443\u0431\u043b\u0435\u043d\u0438\u044f \u0434\u043b\u044f \u0441\u0430\u043c\u043e\u0439 \u043f\u0430\u043d\u0435\u043b\u0438 \u0432\u0438\u0434\u0436\u0435\u0442\u0430 */\n"
+"QTabWidget::pane"
+                        " {\n"
+"    border: 1px solid #7a7a7a;        /* \u0422\u0435\u043c\u043d\u0430\u044f \u0432\u0435\u0440\u0445\u043d\u044f\u044f/\u043b\u0435\u0432\u0430\u044f \u0433\u0440\u0430\u043d\u0438\u0446\u0430 */\n"
+"    border-bottom: 1px solid #ffffff; /* \u0421\u0432\u0435\u0442\u043b\u0430\u044f \u043d\u0438\u0436\u043d\u044f\u044f \u0433\u0440\u0430\u043d\u0438\u0446\u0430 (\u0431\u043b\u0438\u043a) */\n"
+"    border-right: 1px solid #ffffff;  /* \u0421\u0432\u0435\u0442\u043b\u0430\u044f \u043f\u0440\u0430\u0432\u0430\u044f \u0433\u0440\u0430\u043d\u0438\u0446\u0430 (\u0431\u043b\u0438\u043a) */\n"
+"    background-color: #f0f0f0;        /* \u0426\u0432\u0435\u0442 \u0444\u043e\u043d\u0430 \u0432\u043d\u0443\u0442\u0440\u0438 \u043f\u0430\u043d\u0435\u043b\u0438 */\n"
+"}")
+        self.tab_3 = QWidget()
+        self.tab_3.setObjectName(u"tab_3")
+        self.verticalLayout_4 = QVBoxLayout(self.tab_3)
+        self.verticalLayout_4.setObjectName(u"verticalLayout_4")
+        self.tabInfo.addTab(self.tab_3, "")
+        self.tab_4 = QWidget()
+        self.tab_4.setObjectName(u"tab_4")
+        self.tabInfo.addTab(self.tab_4, "")
+
+        self.verticalLayout_2.addWidget(self.tabInfo)
+
+        self.frNewHeaderSetAll = QFrame(self.frRight)
+        self.frNewHeaderSetAll.setObjectName(u"frNewHeaderSetAll")
+        self.frNewHeaderSetAll.setMinimumSize(QSize(0, 40))
+        self.frNewHeaderSetAll.setMaximumSize(QSize(16777215, 40))
+        self.frNewHeaderSetAll.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frNewHeaderSetAll.setFrameShadow(QFrame.Shadow.Raised)
+        self.horizontalLayout_3 = QHBoxLayout(self.frNewHeaderSetAll)
+        self.horizontalLayout_3.setObjectName(u"horizontalLayout_3")
+        self.chbNewHeaderSetAll = QCheckBox(self.frNewHeaderSetAll)
+        self.chbNewHeaderSetAll.setObjectName(u"chbNewHeaderSetAll")
+        self.chbNewHeaderSetAll.setChecked(True)
+
+        self.horizontalLayout_3.addWidget(self.chbNewHeaderSetAll)
+
+
+        self.verticalLayout_2.addWidget(self.frNewHeaderSetAll)
 
 
         self.verticalLayout_3.addLayout(self.verticalLayout_2)
@@ -110,14 +158,25 @@ class Ui_DialogLoader(object):
         self.buttonBox.accepted.connect(DialogLoader.accept)
         self.buttonBox.rejected.connect(DialogLoader.reject)
 
+        self.tabInfo.setCurrentIndex(0)
+
+
         QMetaObject.connectSlotsByName(DialogLoader)
     # setupUi
 
     def retranslateUi(self, DialogLoader):
         DialogLoader.setWindowTitle(QCoreApplication.translate("DialogLoader", u"\u041f\u0440\u0435\u0434\u0432\u0430\u0440\u0438\u0442\u0435\u043b\u044c\u043d\u044b\u0439 \u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440 (\u043f\u0435\u0440\u0432\u044b\u0435 30 \u0441\u0442\u0440\u043e\u043a)", None))
-        self.tabExcel.setTabText(self.tabExcel.indexOf(self.tab), QCoreApplication.translate("DialogLoader", u"Tab 1", None))
-        self.tabExcel.setTabText(self.tabExcel.indexOf(self.tab_2), QCoreApplication.translate("DialogLoader", u"Tab 2", None))
-        self.ptxtForButtonApply.setPlainText(QCoreApplication.translate("DialogLoader", u"\u0412\u044b\u0434\u0435\u043b\u0438\u0442\u0435 \u043e\u0434\u043d\u0443 \u0438\u043b\u0438 \u043d\u0435\u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0441\u0442\u0440\u043e\u043a, \u0441\u043e\u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0443\u044e\u0449\u0438\u0445 \u043d\u0430\u0437\u0432\u0430\u043d\u0438\u044f\u043c \u043a\u043e\u043b\u043e\u043d\u043e\u043a, \u0438 \u043d\u0430\u0436\u043c\u0438\u0442\u0435 \u041f\u0440\u0438\u043c\u0435\u043d\u0438\u0442\u044c. \u0421\u0442\u0440\u043e\u043a\u0438 \u0434\u043e\u043b\u0436\u043d\u044b \u0438\u0434\u0442\u0438 \u0434\u0440\u0443\u0433 \u0437\u0430 \u0434\u0440\u0443\u0433\u043e\u043c.", None))
+        self.tabData.setTabText(self.tabData.indexOf(self.tab), QCoreApplication.translate("DialogLoader", u"Tab 1", None))
+        self.tabData.setTabText(self.tabData.indexOf(self.tab_2), QCoreApplication.translate("DialogLoader", u"Tab 2", None))
+        self.ptxtForButtonApply.setPlainText(QCoreApplication.translate("DialogLoader", u"\u0415\u0441\u043b\u0438 \u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438 \u043a\u043e\u043b\u043e\u043d\u043e\u043a \u0442\u0435\u043a\u0443\u0449\u0435\u0433\u043e \u043b\u0438\u0441\u0442\u0430 \u043d\u0430\u0445\u043e\u0434\u044f\u0442\u0441\u044f \u043d\u0435 \u0432 \u043d\u0430\u0447\u0430\u043b\u0435 (\u043d\u0435 \u0432 \u043d\u0443\u043b\u0435\u0432\u043e\u0439 \u0441\u0442\u0440\u043e\u043a\u0435):\n"
+"- \u0412\u044b\u0434\u0435\u043b\u0438\u0442\u0435 \u043d\u0430 \u043b\u0438\u0441\u0442\u0435 \u043e\u0434\u043d\u0443 \u0438\u043b\u0438 \u043d\u0435\u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0441\u0442\u0440\u043e\u043a, \u0441\u043e\u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0443\u044e\u0449\u0438\u0445 \u043d\u0430\u0437\u0432\u0430\u043d\u0438\u044f\u043c \u043a\u043e\u043b\u043e\u043d\u043e\u043a, \u0438 \u043d\u0430\u0436\u043c\u0438\u0442\u0435 \u041f\u0440\u0438\u043c\u0435\u043d\u0438\u0442\u044c. \u0421\u0442\u0440\u043e\u043a\u0438 \u0434\u043e\u043b\u0436\u043d\u044b \u0438\u0434"
+                        "\u0442\u0438 \u0434\u0440\u0443\u0433 \u0437\u0430 \u0434\u0440\u0443\u0433\u043e\u043c.\n"
+"- \u041f\u0435\u0440\u0435\u0439\u0434\u0438\u0442\u0435 \u043d\u0430 \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0439 \u043b\u0438\u0441\u0442 \u0438 \u043f\u043e\u0432\u0442\u043e\u0440\u0438\u0442\u0435.\n"
+"\u0414\u043b\u044f \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438 \u043f\u0435\u0440\u0432\u043e\u043d\u0430\u0447\u0430\u043b\u044c\u043d\u043e\u0433\u043e \u0432\u0430\u0440\u0438\u0430\u043d\u0442\u0430 \u043b\u0438\u0441\u0442\u0430 \u043d\u0430\u0436\u043c\u0438\u0442\u0435 \u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u043f\u0435\u0440\u0432\u043e\u043d\u0430\u0447\u0430\u043b\u044c\u043d\u044b\u0439 \u0432\u0430\u0440\u0438\u0430\u043d\u0442.", None))
         self.btnApply.setText(QCoreApplication.translate("DialogLoader", u"\u041f\u0440\u0438\u043c\u0435\u043d\u0438\u0442\u044c", None))
+        self.btnLoadSource.setText(QCoreApplication.translate("DialogLoader", u"\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u043f\u0435\u0440\u0432\u043e\u043d\u0430\u0447\u0430\u043b\u044c\u043d\u044b\u0439 \u0432\u0430\u0440\u0438\u0430\u043d\u0442", None))
+        self.tabInfo.setTabText(self.tabInfo.indexOf(self.tab_3), QCoreApplication.translate("DialogLoader", u"Tab 1", None))
+        self.tabInfo.setTabText(self.tabInfo.indexOf(self.tab_4), QCoreApplication.translate("DialogLoader", u"Tab 2", None))
+        self.chbNewHeaderSetAll.setText(QCoreApplication.translate("DialogLoader", u"\u041f\u0440\u0438\u043c\u0435\u043d\u044f\u0442\u044c \u043d\u043e\u0432\u044b\u0435 \u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438 \u043a\u043e \u0432\u0441\u0435\u043c \u043b\u0438\u0441\u0442\u0430\u043c", None))
     # retranslateUi
 

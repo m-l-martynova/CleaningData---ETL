@@ -45,7 +45,7 @@
           <number>0</number>
          </property>
          <item>
-          <widget class="QTabWidget" name="tabExcel">
+          <widget class="QTabWidget" name="tabData">
            <widget class="QWidget" name="tab">
             <attribute name="title">
              <string>Tab 1</string>
@@ -65,7 +65,7 @@
        <widget class="QFrame" name="frRight">
         <property name="minimumSize">
          <size>
-          <width>350</width>
+          <width>500</width>
           <height>0</height>
          </size>
         </property>
@@ -89,7 +89,7 @@
           <number>0</number>
          </property>
          <item>
-          <layout class="QVBoxLayout" name="verticalLayout_2" stretch="0,0,0">
+          <layout class="QVBoxLayout" name="verticalLayout_2" stretch="0,0,0,0,0">
            <item>
             <widget class="QPlainTextEdit" name="ptxtForButtonApply">
              <property name="sizePolicy">
@@ -101,7 +101,7 @@
              <property name="maximumSize">
               <size>
                <width>16777215</width>
-               <height>60</height>
+               <height>125</height>
               </size>
              </property>
              <property name="styleSheet">
@@ -111,7 +111,10 @@
               <bool>true</bool>
              </property>
              <property name="plainText">
-              <string>Выделите одну или несколько строк, соответствующих названиям колонок, и нажмите Применить. Строки должны идти друг за другом.</string>
+              <string>Если заголовки колонок текущего листа находятся не в начале (не в нулевой строке):
+- Выделите на листе одну или несколько строк, соответствующих названиям колонок, и нажмите Применить. Строки должны идти друг за другом.
+- Перейдите на следующий лист и повторите.
+Для загрузки первоначального варианта листа нажмите Загрузить первоначальный вариант.</string>
              </property>
             </widget>
            </item>
@@ -123,13 +126,82 @@
             </widget>
            </item>
            <item>
-            <widget class="QPlainTextEdit" name="ptxtInfo">
+            <widget class="QPushButton" name="btnLoadSource">
+             <property name="text">
+              <string>Загрузить первоначальный вариант</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QTabWidget" name="tabInfo">
              <property name="styleSheet">
-              <string notr="true"/>
+              <string notr="true">/* Окрашиваем панель в цвет окна и полностью убираем рамку */
+QTabWidget::pane { 
+    background-color: palette(window); 
+    border: none; 
+}
+
+/* Оставляем внутренние контейнеры прозрачными */
+QTabWidget &gt; QWidget {
+    background-color: transparent;
+}
+
+/* Задаем эффект углубления для самой панели виджета */
+QTabWidget::pane {
+    border: 1px solid #7a7a7a;        /* Темная верхняя/левая граница */
+    border-bottom: 1px solid #ffffff; /* Светлая нижняя граница (блик) */
+    border-right: 1px solid #ffffff;  /* Светлая правая граница (блик) */
+    background-color: #f0f0f0;        /* Цвет фона внутри панели */
+}</string>
              </property>
-             <property name="readOnly">
-              <bool>true</bool>
+             <property name="currentIndex">
+              <number>0</number>
              </property>
+             <widget class="QWidget" name="tab_3">
+              <attribute name="title">
+               <string>Tab 1</string>
+              </attribute>
+              <layout class="QVBoxLayout" name="verticalLayout_4"/>
+             </widget>
+             <widget class="QWidget" name="tab_4">
+              <attribute name="title">
+               <string>Tab 2</string>
+              </attribute>
+             </widget>
+            </widget>
+           </item>
+           <item>
+            <widget class="QFrame" name="frNewHeaderSetAll">
+             <property name="minimumSize">
+              <size>
+               <width>0</width>
+               <height>40</height>
+              </size>
+             </property>
+             <property name="maximumSize">
+              <size>
+               <width>16777215</width>
+               <height>40</height>
+              </size>
+             </property>
+             <property name="frameShape">
+              <enum>QFrame::Shape::StyledPanel</enum>
+             </property>
+             <property name="frameShadow">
+              <enum>QFrame::Shadow::Raised</enum>
+             </property>
+             <layout class="QHBoxLayout" name="horizontalLayout_3">
+              <item>
+               <widget class="QCheckBox" name="chbNewHeaderSetAll">
+                <property name="text">
+                 <string>Применять новые заголовки ко всем листам</string>
+                </property>
+                <property name="checked">
+                 <bool>true</bool>
+                </property>
+               </widget>
+              </item>
+             </layout>
             </widget>
            </item>
           </layout>
