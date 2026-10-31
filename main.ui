@@ -90,7 +90,7 @@
            </widget>
           </item>
           <item>
-           <widget class="QCheckBox" name="checkBox">
+           <widget class="QCheckBox" name="chbLoadAllSheets">
             <property name="text">
              <string>Загружать все листы</string>
             </property>

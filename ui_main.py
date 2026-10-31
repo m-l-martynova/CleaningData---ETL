@@ -66,11 +66,11 @@ class Ui_MainWindow(object):
 
         self.horizontalLayout_2.addWidget(self.btnChoiceFile)
 
-        self.checkBox = QCheckBox(self.frame)
-        self.checkBox.setObjectName(u"checkBox")
-        self.checkBox.setChecked(True)
+        self.chbLoadAllSheets = QCheckBox(self.frame)
+        self.chbLoadAllSheets.setObjectName(u"chbLoadAllSheets")
+        self.chbLoadAllSheets.setChecked(True)
 
-        self.horizontalLayout_2.addWidget(self.checkBox)
+        self.horizontalLayout_2.addWidget(self.chbLoadAllSheets)
 
 
         self.verticalLayout.addWidget(self.frame)
@@ -262,7 +262,7 @@ class Ui_MainWindow(object):
         self.actSelectRows.setText(QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0434\u0435\u043b\u0438\u0442\u044c \u0441\u0442\u0440\u043e\u043a\u0438", None))
         self.label_2.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700; color:#00aa00;\">\u0418\u0441\u0445\u043e\u0434\u043d\u044b\u0435 \u0434\u0430\u043d\u043d\u044b\u0435</span></p></body></html>", None))
         self.btnChoiceFile.setText(QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0444\u0430\u0439\u043b", None))
-        self.checkBox.setText(QCoreApplication.translate("MainWindow", u"\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0442\u044c \u0432\u0441\u0435 \u043b\u0438\u0441\u0442\u044b", None))
+        self.chbLoadAllSheets.setText(QCoreApplication.translate("MainWindow", u"\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0442\u044c \u0432\u0441\u0435 \u043b\u0438\u0441\u0442\u044b", None))
         self.comboBox.setItemText(0, QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0434\u0435\u043b\u0435\u043d\u0438\u0435 \u0441\u0442\u0440\u043e\u043a", None))
         self.comboBox.setItemText(1, QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0434\u0435\u043b\u0435\u043d\u0438\u0435 \u0441\u0442\u043e\u043b\u0431\u0446\u043e\u0432", None))
 

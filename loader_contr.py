@@ -3,7 +3,7 @@ from typing import cast
 from views import DialogLoaderView
 from cleaning_excel import ExcelToPandas
 from PySide6.QtWidgets import (QTableView, QPushButton, QWidget, QMessageBox, 
-                               QPlainTextEdit, QTabWidget, QHeaderView, QCheckBox, QFrame, QVBoxLayout)
+                               QPlainTextEdit, QTabWidget, QHeaderView, QFrame, QVBoxLayout)
 from PySide6.QtCore import QModelIndex, Qt
 from collections import defaultdict
 
@@ -19,10 +19,8 @@ class DialogLoaderController:
         # Связываем сигналы от вкладок
         self.view.tabData.currentChanged.connect(self._sync_tab_info)
         self.view.tabInfo.currentChanged.connect(self._sync_tab_data)
-        # Связываем сигнал от чекбокса
-        self.view.chbNewHeaderSetAll.toggled.connect(self.on_chb_new_header_toggled)
 
-        # Обработчики кнопок и чекбокса
+        # Обработчики кнопок
         self.view.btnApply.clicked.connect(self.on_apply_clicked)
         self.view.btnLoadSource.clicked.connect(self.on_load_source_clicked)
 
@@ -36,7 +34,10 @@ class DialogLoaderController:
             
         # Подключаем кнопку OK
         self.view.buttonBox.accepted.connect(self.on_accept_clicked)        
-
+    
+    #######################
+    # Имя текущей вкладки #
+    #######################
     @property
     def _current_sheet_name(self) -> str:
         # Если вкладки еще не созданы, возвращаем пустую строку во избежание ошибок
@@ -44,7 +45,23 @@ class DialogLoaderController:
             return ""
         return self.view.tabData.tabText(self._current_idx_tabs)
     
-    # Синхронизация вкладок
+    #####################################
+    # Получить словарь с номерами строк,#
+    # соответствующих заголовку         #
+    #####################################
+    def get_selected_rows_dict(self):
+        return self._selected_rows_dict
+    
+
+    #####################################
+    # Получить словарь с заголовками    #
+    #####################################
+    def get_new_headers_dict(self):
+        return self._new_headers_dict
+
+    #########################
+    # Синхронизация вкладок #
+    #########################
     def _sync_tab_info(self, index: int):
         self._current_idx_tabs = index
         # Блокируем сигналы второго таба, чтобы он не вызывал обратное переключение
@@ -58,15 +75,9 @@ class DialogLoaderController:
         self.view.tabData.setCurrentIndex(index)
         self.view.tabData.blockSignals(False)
 
-    # Получение текущего PlainTextEdit с вкладки tabInfo
-    def get_current_ptxt_edit(self) -> QPlainTextEdit | None:
-        current_frame = self.view.tabInfo.widget(self._current_idx_tabs)
-        if current_frame is not None:
-            ptxt_edit = current_frame.findChild(QPlainTextEdit)
-            return ptxt_edit
-        return None
-
-    # Выравнивание колонок для таблиц с листами Excel в tabData
+    #############################################################
+    # Выравнивание колонок для таблиц с листами Excel в tabData #
+    #############################################################
     def set_equal_interactive_columns(self, table: QTableView, col_count: int):
         header = table.horizontalHeader()
         # Убираем авто-растяжение последней колонки
@@ -113,17 +124,10 @@ class DialogLoaderController:
 
                 # Создание закладок для информации 
                 # и чекбоксов для установки нового заголовка
-                cur_fr = QFrame()
-                cur_layout = QVBoxLayout(cur_fr)
                 cur_ptxt_info = QPlainTextEdit()
                 cur_ptxt_info.setReadOnly(True)
                 cur_ptxt_info.setStyleSheet("background-color: transparent; border: none;")
-                cur_chb_new_header = QCheckBox()
-                cur_chb_new_header.setText('Использовать указанную строку (строки) как новый заголовок')
-                cur_chb_new_header.setChecked(True)
-                cur_layout.addWidget(cur_ptxt_info)
-                cur_layout.addWidget(cur_chb_new_header)
-                self.view.tabInfo.addTab(cur_fr, str(sheet_name))
+                self.view.tabInfo.addTab(cur_ptxt_info, str(sheet_name))
             
             # Устанавливаем закладки на нулевые позиции
             self._current_idx_tabs = 0
@@ -149,7 +153,8 @@ class DialogLoaderController:
     
     ######################################################
     # Получение заголовка страницы Excel                 #
-    # (если в качестве заголовка указано более 1 строки) #
+    # (если в качестве заголовка указано более 1 строки, # 
+    # то производится объединение по вертикали           #
     ######################################################
     def get_new_header(self, rows_list: list) -> list | None:
         if not rows_list:
@@ -225,7 +230,7 @@ class DialogLoaderController:
         else:
             info = f"Лист '{self._current_sheet_name}': в качестве заголовка указана строка {selected_rows[0]}."
             
-        cur_ptxt_edit = cast(QPlainTextEdit, self.get_current_ptxt_edit())
+        cur_ptxt_edit = cast(QPlainTextEdit, self.view.tabInfo.widget(self._current_idx_tabs))
         cur_ptxt_edit.setPlainText(info)
 
     #############################################
@@ -237,21 +242,8 @@ class DialogLoaderController:
         cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
         cur_model = cast(ExcelToPandas, cur_table.model())
         cur_model.update_data(df)
-        cur_ptxt_edit = cast(QPlainTextEdit, self.get_current_ptxt_edit())
+        cur_ptxt_edit = cast(QPlainTextEdit, self.view.tabInfo.widget(self._current_idx_tabs))
         cur_ptxt_edit.setPlainText('')
-
-    ################################################################   
-    # Обработчик чекбокса Применять новые заголовки ко всем листам #
-    ################################################################
-    def on_chb_new_header_toggled(self):
-        for i in range(self.view.tabInfo.count()):
-            cur_widget = self.view.tabInfo.widget(i)
-            if cur_widget is not None:
-                cur_chb = cur_widget.findChild(QCheckBox)
-                if cur_chb is not None:
-                    cur_chb.setVisible(not self.view.chbNewHeaderSetAll.isChecked())
-
-                    
         
     ########################
     # Обработчик кнопки OK #
@@ -266,4 +258,9 @@ class DialogLoaderController:
             if self._new_headers_dict.get(sheet_name) is None:
                 row_list = cur_model._data.iloc[0].tolist()
                 self._new_headers_dict[sheet_name] = row_list
-        print(self._new_headers_dict)
+            if self._selected_rows_dict.get(sheet_name) is None:
+                self._selected_rows_dict[sheet_name] = [0]
+#        print(self._new_headers_dict)
+#        print(self._selected_rows_dict)
+        self.view.accept()
+

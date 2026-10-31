@@ -1,8 +1,9 @@
-from views import MainView, DialogLoaderView
+from views import MainView, DialogLoaderView, DialogChoiceSheets
 from loader_contr import DialogLoaderController
+from choice_sheets_contr import DialogChoiceSheetsController
 import pandas as pd
 from cleaning_excel import ExcelToPandas
-from PySide6.QtWidgets import (QApplication, QMainWindow, QTableView, 
+from PySide6.QtWidgets import (QApplication, QMainWindow, QTableView, QCheckBox,
                              QPushButton, QWidget, QFileDialog, QMessageBox, QLabel, QHeaderView)
 
 class MainController:
@@ -19,8 +20,18 @@ class MainController:
         if not file_path:
             return
         try:
+            # Если снята галочка Загружать все листы
+            if self.view.chbLoadAllSheets.isChecked() == False:
+                dialog_choice_sheets = DialogChoiceSheets(parent=self.view)
+                dialog_choice_sheets_contr = DialogChoiceSheetsController(file_path, dialog_choice_sheets)
+                if dialog_choice_sheets.exec() == DialogChoiceSheets.accepted:
+                    pass
+                else:
+                    return
             dialog_loader = DialogLoaderView(parent=self.view)
-            dialog_loader_contr = DialogLoaderController(file_path, self.view.width(), dialog_loader)
+            dialog_loader_contr = DialogLoaderController(file_path, 
+                                                         parent_width=self.view.width(), 
+                                                         dialog_view=dialog_loader)
             dialog_loader_contr.load_excel()
             # Подгонка ширины диалогового окна по ширине главного окна
             main_size = self.view.geometry()

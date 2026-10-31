@@ -89,7 +89,7 @@
           <number>0</number>
          </property>
          <item>
-          <layout class="QVBoxLayout" name="verticalLayout_2" stretch="0,0,0,0,0">
+          <layout class="QVBoxLayout" name="verticalLayout_2" stretch="0,0,0,0">
            <item>
             <widget class="QPlainTextEdit" name="ptxtForButtonApply">
              <property name="sizePolicy">
@@ -177,40 +177,6 @@ QTabWidget::pane {
                <string>Tab 2</string>
               </attribute>
              </widget>
-            </widget>
-           </item>
-           <item>
-            <widget class="QFrame" name="frNewHeaderSetAll">
-             <property name="minimumSize">
-              <size>
-               <width>0</width>
-               <height>40</height>
-              </size>
-             </property>
-             <property name="maximumSize">
-              <size>
-               <width>16777215</width>
-               <height>40</height>
-              </size>
-             </property>
-             <property name="frameShape">
-              <enum>QFrame::Shape::StyledPanel</enum>
-             </property>
-             <property name="frameShadow">
-              <enum>QFrame::Shadow::Raised</enum>
-             </property>
-             <layout class="QHBoxLayout" name="horizontalLayout_3">
-              <item>
-               <widget class="QCheckBox" name="chbNewHeaderSetAll">
-                <property name="text">
-                 <string>Применять новые заголовки ко всем листам</string>
-                </property>
-                <property name="checked">
-                 <bool>false</bool>
-                </property>
-               </widget>
-              </item>
-             </layout>
             </widget>
            </item>
           </layout>
