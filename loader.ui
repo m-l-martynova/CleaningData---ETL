@@ -98,10 +98,16 @@
                <verstretch>0</verstretch>
               </sizepolicy>
              </property>
+             <property name="minimumSize">
+              <size>
+               <width>0</width>
+               <height>200</height>
+              </size>
+             </property>
              <property name="maximumSize">
               <size>
                <width>16777215</width>
-               <height>125</height>
+               <height>200</height>
               </size>
              </property>
              <property name="styleSheet">
@@ -112,9 +118,12 @@
              </property>
              <property name="plainText">
               <string>Если заголовки колонок текущего листа находятся не в начале (не в нулевой строке):
-- Выделите на листе одну или несколько строк, соответствующих названиям колонок, и нажмите Применить. Строки должны идти друг за другом.
+- Выделите на листе одну или несколько строк, соответствующих названиям колонок, и нажмите кнопку Применить. Строки должны идти друг за другом.
 - Перейдите на следующий лист и повторите.
-Для загрузки первоначального варианта листа нажмите Загрузить первоначальный вариант.</string>
+
+Если на каком-то листе Вы не укажете заголовки колонок, то при импорте в качестве заголовка листа будет принята нулевая строка.
+
+Для загрузки первоначального варианта листа нажмите кнопку Загрузить исходный вариант текущего листа.</string>
              </property>
             </widget>
            </item>
@@ -128,7 +137,7 @@
            <item>
             <widget class="QPushButton" name="btnLoadSource">
              <property name="text">
-              <string>Загрузить первоначальный вариант</string>
+              <string>Загрузить исходный вариант текущего листа</string>
              </property>
             </widget>
            </item>
@@ -197,7 +206,7 @@ QTabWidget::pane {
                  <string>Применять новые заголовки ко всем листам</string>
                 </property>
                 <property name="checked">
-                 <bool>true</bool>
+                 <bool>false</bool>
                 </property>
                </widget>
               </item>

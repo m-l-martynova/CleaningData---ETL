@@ -12,15 +12,19 @@ class DialogLoaderController:
         self.file_path = file_path
         self.view = dialog_view
         self._selected_rows_dict = defaultdict(list)
+        self._new_headers_dict: dict = defaultdict(list)
         self._current_idx_tabs = 0
         self.estimated_width = parent_width
 
         # Связываем сигналы от вкладок
         self.view.tabData.currentChanged.connect(self._sync_tab_info)
         self.view.tabInfo.currentChanged.connect(self._sync_tab_data)
+        # Связываем сигнал от чекбокса
+        self.view.chbNewHeaderSetAll.toggled.connect(self.on_chb_new_header_toggled)
 
-        # Обработчики кнопок
+        # Обработчики кнопок и чекбокса
         self.view.btnApply.clicked.connect(self.on_apply_clicked)
+        self.view.btnLoadSource.clicked.connect(self.on_load_source_clicked)
 
         # Безопасно перенаправляем кнопку "ОК" из нижнего блока buttonBox.
         # Сначала пробуем отключить автозакрытие Дизайнера 
@@ -62,23 +66,20 @@ class DialogLoaderController:
             return ptxt_edit
         return None
 
-    def setup_equal_interactive_columns(self, table: QTableView, col_count: int):
+    # Выравнивание колонок для таблиц с листами Excel в tabData
+    def set_equal_interactive_columns(self, table: QTableView, col_count: int):
         header = table.horizontalHeader()
-        # 1. Убираем авто-растяжение последней колонки
+        # Убираем авто-растяжение последней колонки
         header.setStretchLastSection(False)
-
+        # Считаем ширину колонки из ширины главного окна (self.estimated_width)
         w = self.estimated_width - self.view.frRight.minimumWidth()
         w = (w - 100)//col_count
         if w < 85:
             w = 85
-
-        # 3. СНАЧАЛА устанавливаем дефолтный размер для колонок
+        # Устанавливаем дефолтный размер для колонок
         header.setDefaultSectionSize(w)
-    
-        # 4. И только ПОСЛЕ этого включаем интерактивный режим для мыши!
-        # Это принудительно отдаст контроль пользователю поверх установленного размера
+        # Включаем интерактивный режим для мыши!
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        
 
 
     ##################################
@@ -105,9 +106,8 @@ class DialogLoaderController:
                 cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
                 cur_table.setModel(cur_model)
                 cur_model.update_data(df)
-                #cur_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-
-                self.setup_equal_interactive_columns(cur_table, df.shape[1])
+                # Подбор ширины колонок текущей таблицы
+                self.set_equal_interactive_columns(cur_table, df.shape[1])
 
                 self.view.tabData.addTab(cur_table, str(sheet_name))
 
@@ -159,14 +159,13 @@ class DialogLoaderController:
         matrix_cells = [ ["" if val is None else str(val).strip() for val in row]  for row in rows_list]
         # Т.к. при объединении ячеек в Excel значение 
         # оказывается в левом верхнем углу, то заполняем пустые ячейки
-        # предыдущим значением в строке
-        for r in range(rows_count):
+        # предыдущим значением в первой выделенной строке
+        for c in range(columns_count):
             last_value = ''
-            for c in range(columns_count):
-                if matrix_cells[r][c] == '':
-                    matrix_cells[r][c] = last_value
-                else:
-                    last_value = matrix_cells[r][c]
+            if matrix_cells[0][c] == '':
+                matrix_cells[0][c] = last_value
+            else:
+                last_value = matrix_cells[0][c]
         # Объединяем ячейки по вертикали        
         all_columns_name = []
         for c in range(columns_count):
@@ -178,10 +177,9 @@ class DialogLoaderController:
             all_columns_name.append(' '.join(column_name).strip())
         return all_columns_name
 
-    ######################################################
-    # Установка заголовка                                #
-    # (если в качестве заголовка указано более 1 строки) #
-    ######################################################
+    ########################
+    # Установка заголовка  #
+    ########################
     def set_new_header(self, model: ExcelToPandas, selected_rows_: list, rows_list_: list):
         header_row = selected_rows_[0]
         columns_name_list = self.get_new_header(rows_list_)
@@ -190,6 +188,7 @@ class DialogLoaderController:
         if columns_name_list is not None:
             for c, column_name in enumerate(columns_name_list):
                 df.iat[header_row, c] = column_name
+                self._new_headers_dict[self._current_sheet_name].append(column_name)
             # Удаляем оставшиеся строки
             for r in selected_rows_[1:]:
                 for c in range(columns_count):
@@ -211,29 +210,60 @@ class DialogLoaderController:
         if not selected_rows:
             QMessageBox.warning(self.view, 'Предупреждение', 'Вы не выделили ни одной строки')
             return
-        # Если выделено больше 1 строки, то предполагаем,
-        # что имена колонок многоуровневые
-        if len(selected_rows)>1:
-            rows_list = self.create_rows_list(cur_model, selected_rows)
-            # В первую выделенную строку перезаписываем 
-            # отредактированные названия колонок
-            self.set_new_header(cur_model, selected_rows, rows_list)
+        # Формируем матрицу значений из выделенных строк
+        rows_list = self.create_rows_list(cur_model, selected_rows)
+        # В первую выделенную строку перезаписываем 
+        # отредактированные названия колонок (если выделено 
+        # более одной строки, то производится объединение по вертикали)
+        self.set_new_header(cur_model, selected_rows, rows_list)
         
         self._selected_rows_dict[self._current_sheet_name] = selected_rows
         if len(selected_rows) > 1:
             info = (
                 f"Лист '{self._current_sheet_name}': в качестве заголовка указан диапазон строк "
-                f"{selected_rows[0]}-{selected_rows[-1]}. Произведена корректировка заголовка")
+                f"{selected_rows[0]}-{selected_rows[-1]}. Произведена корректировка заголовка.")
         else:
             info = f"Лист '{self._current_sheet_name}': в качестве заголовка указана строка {selected_rows[0]}."
             
         cur_ptxt_edit = cast(QPlainTextEdit, self.get_current_ptxt_edit())
         cur_ptxt_edit.setPlainText(info)
+
+    #############################################
+    # Обработчик кнопки                         #
+    # Загрузить исходный вариант текущего листа #
+    #############################################
+    def on_load_source_clicked(self):
+        df = pd.read_excel(self.file_path, self._current_sheet_name, nrows=30, header=None)
+        cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
+        cur_model = cast(ExcelToPandas, cur_table.model())
+        cur_model.update_data(df)
+        cur_ptxt_edit = cast(QPlainTextEdit, self.get_current_ptxt_edit())
+        cur_ptxt_edit.setPlainText('')
+
+    ################################################################   
+    # Обработчик чекбокса Применять новые заголовки ко всем листам #
+    ################################################################
+    def on_chb_new_header_toggled(self):
+        for i in range(self.view.tabInfo.count()):
+            cur_widget = self.view.tabInfo.widget(i)
+            if cur_widget is not None:
+                cur_chb = cur_widget.findChild(QCheckBox)
+                if cur_chb is not None:
+                    cur_chb.setVisible(not self.view.chbNewHeaderSetAll.isChecked())
+
+                    
         
     ########################
     # Обработчик кнопки OK #
     ########################
     def on_accept_clicked(self):
-        pass
-
-        
+        # Проверяем что для всех листов установлен заголовок, 
+        # если заголовок не установлен, то берем нулевую строку
+        for i in range(self.view.tabData.count()):
+            sheet_name = self.view.tabData.tabText(i)
+            cur_table = cast(QTableView, self.view.tabData.widget(i))
+            cur_model = cast(ExcelToPandas, cur_table.model())
+            if self._new_headers_dict.get(sheet_name) is None:
+                row_list = cur_model._data.iloc[0].tolist()
+                self._new_headers_dict[sheet_name] = row_list
+        print(self._new_headers_dict)
