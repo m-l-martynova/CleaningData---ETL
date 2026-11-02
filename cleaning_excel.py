@@ -30,7 +30,8 @@ class ExcelToPandas(QAbstractTableModel):
                 return str(self._data.columns[section])
             if orientation == Qt.Orientation.Vertical:
                 return str(self._data.index[section])
-        return None
+        #return None
+        return super().headerData(section, orientation, role)
 
     #################################################
     # Пользовательские функции

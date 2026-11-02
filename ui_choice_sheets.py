@@ -66,7 +66,6 @@ class Ui_DialogChoiceSheets(object):
 
 
         self.retranslateUi(DialogChoiceSheets)
-        self.buttonBox.accepted.connect(DialogChoiceSheets.accept)
         self.buttonBox.rejected.connect(DialogChoiceSheets.reject)
 
         QMetaObject.connectSlotsByName(DialogChoiceSheets)

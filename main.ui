@@ -80,7 +80,14 @@
            </widget>
           </item>
           <item>
-           <widget class="QLineEdit" name="leChoiceFile"/>
+           <widget class="QLineEdit" name="leChoiceFile">
+            <property name="styleSheet">
+             <string notr="true">background-color: transparent;</string>
+            </property>
+            <property name="readOnly">
+             <bool>true</bool>
+            </property>
+           </widget>
           </item>
           <item>
            <widget class="QPushButton" name="btnChoiceFile">
@@ -110,7 +117,7 @@
          <property name="frameShadow">
           <enum>QFrame::Shadow::Raised</enum>
          </property>
-         <layout class="QVBoxLayout" name="verticalLayout_2" stretch="0,1">
+         <layout class="QVBoxLayout" name="verticalLayout_2">
           <property name="leftMargin">
            <number>0</number>
           </property>
@@ -236,10 +243,18 @@
            </widget>
           </item>
           <item>
-           <widget class="QTableView" name="tData">
-            <attribute name="horizontalHeaderStretchLastSection">
-             <bool>false</bool>
-            </attribute>
+           <widget class="QTabWidget" name="tabData">
+            <property name="toolTip">
+             <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;br/&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+            </property>
+            <property name="currentIndex">
+             <number>0</number>
+            </property>
+            <widget class="QWidget" name="tab">
+             <attribute name="title">
+              <string>Загрузите данные</string>
+             </attribute>
+            </widget>
            </widget>
           </item>
          </layout>

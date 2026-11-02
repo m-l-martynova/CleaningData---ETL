@@ -1,20 +1,23 @@
-import pandas as pd
 from typing import cast
+import pandas as pd
 from views import DialogLoaderView
 from cleaning_excel import ExcelToPandas
 from PySide6.QtWidgets import (QTableView, QPushButton, QWidget, QMessageBox, 
                                QPlainTextEdit, QTabWidget, QHeaderView, QFrame, QVBoxLayout)
 from PySide6.QtCore import QModelIndex, Qt
 from collections import defaultdict
+from util_files import clear_df
+from util_qt import set_equal_interactive_columns
 
 class DialogLoaderController:
-    def __init__(self, file_path: str, parent_width: int, dialog_view: DialogLoaderView):
+    def __init__(self, file_path: str, dialog_view: DialogLoaderView, parent_width: int, sheets_list: list):
         self.file_path = file_path
         self.view = dialog_view
+        self.estimated_width = parent_width
+        self.sheets_list = sheets_list
         self._selected_rows_dict = defaultdict(list)
         self._new_headers_dict: dict = defaultdict(list)
         self._current_idx_tabs = 0
-        self.estimated_width = parent_width
 
         # Связываем сигналы от вкладок
         self.view.tabData.currentChanged.connect(self._sync_tab_info)
@@ -24,16 +27,8 @@ class DialogLoaderController:
         self.view.btnApply.clicked.connect(self.on_apply_clicked)
         self.view.btnLoadSource.clicked.connect(self.on_load_source_clicked)
 
-        # Безопасно перенаправляем кнопку "ОК" из нижнего блока buttonBox.
-        # Сначала пробуем отключить автозакрытие Дизайнера 
-        # (чтобы не было ошибок, если оно не успело связаться)
-        try:
-            self.view.buttonBox.accepted.disconnect()
-        except TypeError:
-            pass # Если сигнал ещё не был ни к чему подключен, просто идем дальше
-            
         # Подключаем кнопку OK
-        self.view.buttonBox.accepted.connect(self.on_accept_clicked)        
+        self.view.buttonBox.accepted.connect(self.on_accept_clicked)
     
     #######################
     # Имя текущей вкладки #
@@ -75,24 +70,6 @@ class DialogLoaderController:
         self.view.tabData.setCurrentIndex(index)
         self.view.tabData.blockSignals(False)
 
-    #############################################################
-    # Выравнивание колонок для таблиц с листами Excel в tabData #
-    #############################################################
-    def set_equal_interactive_columns(self, table: QTableView, col_count: int):
-        header = table.horizontalHeader()
-        # Убираем авто-растяжение последней колонки
-        header.setStretchLastSection(False)
-        # Считаем ширину колонки из ширины главного окна (self.estimated_width)
-        w = self.estimated_width - self.view.frRight.minimumWidth()
-        w = (w - 100)//col_count
-        if w < 85:
-            w = 85
-        # Устанавливаем дефолтный размер для колонок
-        header.setDefaultSectionSize(w)
-        # Включаем интерактивный режим для мыши!
-        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-
-
     ##################################
     # Начальная загрузка файла Excel #
     ##################################
@@ -104,26 +81,25 @@ class DialogLoaderController:
                 return
             self.view.tabData.clear() 
             self.view.tabInfo.clear()
-            for sheet_name in excel_sheets.sheet_names:
+            sheets_to_loop = self.sheets_list if self.sheets_list else excel_sheets.sheet_names
+            for sheet_name in sheets_to_loop:
                 # Вывод листов Excel на закладки
                 df = excel_sheets.parse(sheet_name, nrows=30, header=None)
-                df = df.dropna(how='all', axis=0)
-                df = df.dropna(how='all', axis=1)
-                df = df.reset_index(drop=True)
-                df.columns = pd.RangeIndex(df.shape[1])
-                
+                df = clear_df(df)
+                if df.empty:
+                    continue
                 cur_model = ExcelToPandas(df)
                 cur_table = QTableView()
                 cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
                 cur_table.setModel(cur_model)
                 cur_model.update_data(df)
                 # Подбор ширины колонок текущей таблицы
-                self.set_equal_interactive_columns(cur_table, df.shape[1])
+                w = self.estimated_width - self.view.frRight.minimumWidth()
+                set_equal_interactive_columns(cur_table, df.shape[1], w)
 
                 self.view.tabData.addTab(cur_table, str(sheet_name))
 
                 # Создание закладок для информации 
-                # и чекбоксов для установки нового заголовка
                 cur_ptxt_info = QPlainTextEdit()
                 cur_ptxt_info.setReadOnly(True)
                 cur_ptxt_info.setStyleSheet("background-color: transparent; border: none;")
@@ -134,7 +110,7 @@ class DialogLoaderController:
             self.view.tabData.setCurrentIndex(0)
             self.view.tabInfo.setCurrentIndex(0)
         except Exception as e:
-            QMessageBox.critical(self.view, "Ошибка", f"При загрузке файла произошла ошибка:\n {e}")
+            QMessageBox.critical(self.view, "Ошибка", f"При загрузке файла Excel произошла ошибка:\n {e}")
 
     #####################################
     # Создание матрицы выделенных ячеек #

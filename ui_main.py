@@ -19,7 +19,7 @@ from PySide6.QtGui import (QAction, QBrush, QColor, QConicalGradient,
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QMainWindow, QMenuBar, QPushButton, QSizePolicy,
-    QStatusBar, QTableView, QTableWidget, QTableWidgetItem,
+    QStatusBar, QTabWidget, QTableWidget, QTableWidgetItem,
     QVBoxLayout, QWidget)
 
 class Ui_MainWindow(object):
@@ -58,6 +58,8 @@ class Ui_MainWindow(object):
 
         self.leChoiceFile = QLineEdit(self.frame)
         self.leChoiceFile.setObjectName(u"leChoiceFile")
+        self.leChoiceFile.setStyleSheet(u"background-color: transparent;")
+        self.leChoiceFile.setReadOnly(True)
 
         self.horizontalLayout_2.addWidget(self.leChoiceFile)
 
@@ -133,13 +135,14 @@ class Ui_MainWindow(object):
 
         self.verticalLayout_2.addWidget(self.frame_3)
 
-        self.tData = QTableView(self.frame_2)
-        self.tData.setObjectName(u"tData")
-        self.tData.horizontalHeader().setStretchLastSection(False)
+        self.tabData = QTabWidget(self.frame_2)
+        self.tabData.setObjectName(u"tabData")
+        self.tab = QWidget()
+        self.tab.setObjectName(u"tab")
+        self.tabData.addTab(self.tab, "")
 
-        self.verticalLayout_2.addWidget(self.tData)
+        self.verticalLayout_2.addWidget(self.tabData)
 
-        self.verticalLayout_2.setStretch(1, 1)
 
         self.verticalLayout.addWidget(self.frame_2)
 
@@ -251,6 +254,7 @@ class Ui_MainWindow(object):
 
         self.retranslateUi(MainWindow)
 
+        self.tabData.setCurrentIndex(0)
         self.btnOK.setDefault(False)
 
 
@@ -270,6 +274,10 @@ class Ui_MainWindow(object):
         self.pushButton_2.setText(QCoreApplication.translate("MainWindow", u"\u0423\u0434\u0430\u043b\u0438\u0442\u044c \u0432\u044b\u0434\u0435\u043b\u0435\u043d\u043d\u043e\u0435", None))
         self.pushButton_3.setText(QCoreApplication.translate("MainWindow", u"\u041e\u0442\u043c\u0435\u043d\u0438\u0442\u044c", None))
         self.pushButton_4.setText(QCoreApplication.translate("MainWindow", u"\u0412\u0435\u0440\u043d\u0443\u0442\u044c", None))
+#if QT_CONFIG(tooltip)
+        self.tabData.setToolTip(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><br/></p></body></html>", None))
+#endif // QT_CONFIG(tooltip)
+        self.tabData.setTabText(self.tabData.indexOf(self.tab), QCoreApplication.translate("MainWindow", u"\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0435 \u0434\u0430\u043d\u043d\u044b\u0435", None))
         self.label_3.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700; color:#00aa00;\">\u041f\u0440\u0430\u0432\u0438\u043b\u0430 \u0438\u043c\u043f\u043e\u0440\u0442\u0430 \u0434\u0430\u043d\u043d\u044b\u0445</span></p></body></html>", None))
         self.label_7.setText(QCoreApplication.translate("MainWindow", u"   \u041f\u0440\u0435\u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0435 \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u043e\u0432 \u0432 \u0441\u0442\u043e\u043b\u0431\u0446\u044b", None))
         self.chbSubtitleHorizont.setText(QCoreApplication.translate("MainWindow", u"\u041f\u0440\u0435\u0432\u0440\u0430\u0449\u0430\u0442\u044c \u0433\u043e\u0440\u0438\u0437\u043e\u043d\u0442\u0430\u043b\u044c\u043d\u044b\u0435 \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438", None))
