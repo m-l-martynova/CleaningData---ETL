@@ -4,7 +4,7 @@ import pandas as pd
 from views import DialogChoiceSheets
 from PySide6.QtWidgets import (QListView, QPushButton, QWidget, QMessageBox, QDialogButtonBox)
 from PySide6.QtCore import QStringListModel
-from util_files import get_file_info
+from util_files import get_excel_info
 
 class DialogChoiceSheetsController:
     def __init__(self, file_path: str, dialog_view: DialogChoiceSheets):
@@ -13,7 +13,7 @@ class DialogChoiceSheetsController:
         self._selected_sheets = []
         self.model = QStringListModel()
         # Получаем информацию о файле
-        self.excel_info: dict = get_file_info(self.file_path)
+        self.excel_info: dict = get_excel_info(self.file_path)
         # Формируем список для модели
         info_lines = [
             f"{sheet}  [Строк: {r} | Столбцов: {c}]"

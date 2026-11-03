@@ -8,7 +8,7 @@ class MainView(QMainWindow, Ui_MainWindow):
         super().__init__()
         self.setupUi(self)
 
-class DialogLoaderView(QDialog, Ui_DialogLoader):
+class DialogLoaderExcelView(QDialog, Ui_DialogLoader):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setupUi(self)
@@ -18,6 +18,11 @@ class DialogLoaderView(QDialog, Ui_DialogLoader):
         # Задаем для кнопки Cancel русское Отмена (т.к. был использован buttonBox)
         self.cancel_button = self.buttonBox.button(QDialogButtonBox.StandardButton.Cancel)
         if self.cancel_button: self.cancel_button.setText("Отмена")
+
+class DialogLoaderCsvView(QDialog, Ui_DialogLoader):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setupUi(self)
 
 class DialogChoiceSheets(QDialog, Ui_DialogChoiceSheets):
     def __init__(self, parent=None):

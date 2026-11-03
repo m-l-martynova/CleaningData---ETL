@@ -1,7 +1,7 @@
 from typing import cast
 import pandas as pd
-from views import DialogLoaderView
-from cleaning_excel import ExcelToPandas
+from views import DialogLoaderExcelView
+from cleaning_data import DataToPandas
 from PySide6.QtWidgets import (QTableView, QPushButton, QWidget, QMessageBox, 
                                QPlainTextEdit, QTabWidget, QHeaderView, QFrame, QVBoxLayout)
 from PySide6.QtCore import QModelIndex, Qt
@@ -9,8 +9,8 @@ from collections import defaultdict
 from util_files import clear_df
 from util_qt import set_equal_interactive_columns
 
-class DialogLoaderController:
-    def __init__(self, file_path: str, dialog_view: DialogLoaderView, parent_width: int, sheets_list: list):
+class DialogLoaderExcelController:
+    def __init__(self, file_path: str, dialog_view: DialogLoaderExcelView, parent_width: int, sheets_list: list):
         self.file_path = file_path
         self.view = dialog_view
         self.estimated_width = parent_width
@@ -75,12 +75,12 @@ class DialogLoaderController:
     ##################################
     def load_excel(self):
         try:
+            self.view.tabData.clear() 
+            self.view.tabInfo.clear()
             excel_sheets= pd.ExcelFile(self.file_path)
             if not excel_sheets.sheet_names:
                 QMessageBox.warning(self.view, 'Внимание', 'Пустой файл.')
                 return
-            self.view.tabData.clear() 
-            self.view.tabInfo.clear()
             sheets_to_loop = self.sheets_list if self.sheets_list else excel_sheets.sheet_names
             for sheet_name in sheets_to_loop:
                 # Вывод листов Excel на закладки
@@ -88,7 +88,7 @@ class DialogLoaderController:
                 df = clear_df(df)
                 if df.empty:
                     continue
-                cur_model = ExcelToPandas(df)
+                cur_model = DataToPandas(df)
                 cur_table = QTableView()
                 cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
                 cur_table.setModel(cur_model)
@@ -115,7 +115,7 @@ class DialogLoaderController:
     #####################################
     # Создание матрицы выделенных ячеек #
     #####################################
-    def create_rows_list(self, model: ExcelToPandas, rows: list)-> list[list]:
+    def create_rows_list(self, model: DataToPandas, rows: list)-> list[list]:
         columns_count = model.columnCount()
         result_list = []
         for r in rows:
@@ -123,6 +123,7 @@ class DialogLoaderController:
             for c in range(columns_count):
                 idx = model.index(r,c)
                 val = model.data(idx)
+                val = " ".join(str(val).split())
                 row_data.append(val)
             result_list.append(row_data)
         return result_list
@@ -137,22 +138,21 @@ class DialogLoaderController:
             return
         rows_count = len(rows_list)
         columns_count = len(rows_list[0])
-        matrix_cells = [ ["" if val is None else str(val).strip() for val in row]  for row in rows_list]
         # Т.к. при объединении ячеек в Excel значение 
         # оказывается в левом верхнем углу, то заполняем пустые ячейки
         # предыдущим значением в первой выделенной строке
+        last_value = ''
         for c in range(columns_count):
-            last_value = ''
-            if matrix_cells[0][c] == '':
-                matrix_cells[0][c] = last_value
+            if rows_list[0][c] == '':
+                rows_list[0][c] = last_value
             else:
-                last_value = matrix_cells[0][c]
+                last_value = rows_list[0][c]
         # Объединяем ячейки по вертикали        
         all_columns_name = []
         for c in range(columns_count):
             column_name = []
             for r in range(rows_count):
-                val = matrix_cells[r][c]
+                val = rows_list[r][c]
                 if not column_name or column_name[-1] != val:
                     column_name.append(val)
             all_columns_name.append(' '.join(column_name).strip())
@@ -161,7 +161,7 @@ class DialogLoaderController:
     ########################
     # Установка заголовка  #
     ########################
-    def set_new_header(self, model: ExcelToPandas, selected_rows_: list, rows_list_: list):
+    def set_new_header(self, model: DataToPandas, selected_rows_: list, rows_list_: list):
         header_row = selected_rows_[0]
         columns_name_list = self.get_new_header(rows_list_)
         df = model._data
@@ -183,7 +183,7 @@ class DialogLoaderController:
     ###############################
     def on_apply_clicked(self):
         cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
-        cur_model = cast(ExcelToPandas, cur_table.model())
+        cur_model = cast(DataToPandas, cur_table.model())
         # специальный контейнер QModelIndexList 
         # (типа списка объектов QModelIndex)
         selected_indexes = cur_table.selectionModel().selectedRows()
@@ -215,8 +215,9 @@ class DialogLoaderController:
     #############################################
     def on_load_source_clicked(self):
         df = pd.read_excel(self.file_path, self._current_sheet_name, nrows=30, header=None)
+        df = clear_df(df)
         cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
-        cur_model = cast(ExcelToPandas, cur_table.model())
+        cur_model = cast(DataToPandas, cur_table.model())
         cur_model.update_data(df)
         cur_ptxt_edit = cast(QPlainTextEdit, self.view.tabInfo.widget(self._current_idx_tabs))
         cur_ptxt_edit.setPlainText('')
@@ -230,7 +231,7 @@ class DialogLoaderController:
         for i in range(self.view.tabData.count()):
             sheet_name = self.view.tabData.tabText(i)
             cur_table = cast(QTableView, self.view.tabData.widget(i))
-            cur_model = cast(ExcelToPandas, cur_table.model())
+            cur_model = cast(DataToPandas, cur_table.model())
             if self._new_headers_dict.get(sheet_name) is None:
                 row_list = cur_model._data.iloc[0].tolist()
                 self._new_headers_dict[sheet_name] = row_list

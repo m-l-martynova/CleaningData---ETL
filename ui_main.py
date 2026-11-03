@@ -19,8 +19,8 @@ from PySide6.QtGui import (QAction, QBrush, QColor, QConicalGradient,
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QMainWindow, QMenuBar, QPushButton, QSizePolicy,
-    QStatusBar, QTabWidget, QTableWidget, QTableWidgetItem,
-    QVBoxLayout, QWidget)
+    QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QWidget)
 
 class Ui_MainWindow(object):
     def setupUi(self, MainWindow):
@@ -43,56 +43,85 @@ class Ui_MainWindow(object):
         self.verticalLayout = QVBoxLayout(self.frLeft)
         self.verticalLayout.setObjectName(u"verticalLayout")
         self.verticalLayout.setContentsMargins(0, 0, 0, 0)
-        self.frame = QFrame(self.frLeft)
-        self.frame.setObjectName(u"frame")
-        self.frame.setMinimumSize(QSize(0, 40))
-        self.frame.setFrameShape(QFrame.Shape.StyledPanel)
-        self.frame.setFrameShadow(QFrame.Shadow.Raised)
-        self.horizontalLayout_2 = QHBoxLayout(self.frame)
+        self.frTitleSource = QFrame(self.frLeft)
+        self.frTitleSource.setObjectName(u"frTitleSource")
+        self.frTitleSource.setMinimumSize(QSize(0, 30))
+        self.frTitleSource.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frTitleSource.setFrameShadow(QFrame.Shadow.Raised)
+        self.horizontalLayout_4 = QHBoxLayout(self.frTitleSource)
+        self.horizontalLayout_4.setObjectName(u"horizontalLayout_4")
+        self.horizontalLayout_4.setContentsMargins(0, 0, 0, 0)
+        self.label_6 = QLabel(self.frTitleSource)
+        self.label_6.setObjectName(u"label_6")
+
+        self.horizontalLayout_4.addWidget(self.label_6)
+
+
+        self.verticalLayout.addWidget(self.frTitleSource)
+
+        self.frWidgetsSourceData = QFrame(self.frLeft)
+        self.frWidgetsSourceData.setObjectName(u"frWidgetsSourceData")
+        self.frWidgetsSourceData.setMinimumSize(QSize(0, 40))
+        self.frWidgetsSourceData.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frWidgetsSourceData.setFrameShadow(QFrame.Shadow.Raised)
+        self.horizontalLayout_2 = QHBoxLayout(self.frWidgetsSourceData)
         self.horizontalLayout_2.setObjectName(u"horizontalLayout_2")
         self.horizontalLayout_2.setContentsMargins(0, 0, 0, 0)
-        self.label_2 = QLabel(self.frame)
+        self.label_2 = QLabel(self.frWidgetsSourceData)
         self.label_2.setObjectName(u"label_2")
 
         self.horizontalLayout_2.addWidget(self.label_2)
 
-        self.leChoiceFile = QLineEdit(self.frame)
+        self.cbxFileType = QComboBox(self.frWidgetsSourceData)
+        self.cbxFileType.addItem("")
+        self.cbxFileType.addItem("")
+        self.cbxFileType.setObjectName(u"cbxFileType")
+        self.cbxFileType.setMinimumSize(QSize(75, 0))
+
+        self.horizontalLayout_2.addWidget(self.cbxFileType)
+
+        self.label = QLabel(self.frWidgetsSourceData)
+        self.label.setObjectName(u"label")
+
+        self.horizontalLayout_2.addWidget(self.label)
+
+        self.leChoiceFile = QLineEdit(self.frWidgetsSourceData)
         self.leChoiceFile.setObjectName(u"leChoiceFile")
         self.leChoiceFile.setStyleSheet(u"background-color: transparent;")
         self.leChoiceFile.setReadOnly(True)
 
         self.horizontalLayout_2.addWidget(self.leChoiceFile)
 
-        self.btnChoiceFile = QPushButton(self.frame)
+        self.btnChoiceFile = QPushButton(self.frWidgetsSourceData)
         self.btnChoiceFile.setObjectName(u"btnChoiceFile")
 
         self.horizontalLayout_2.addWidget(self.btnChoiceFile)
 
-        self.chbLoadAllSheets = QCheckBox(self.frame)
+        self.chbLoadAllSheets = QCheckBox(self.frWidgetsSourceData)
         self.chbLoadAllSheets.setObjectName(u"chbLoadAllSheets")
         self.chbLoadAllSheets.setChecked(True)
 
         self.horizontalLayout_2.addWidget(self.chbLoadAllSheets)
 
 
-        self.verticalLayout.addWidget(self.frame)
+        self.verticalLayout.addWidget(self.frWidgetsSourceData)
 
-        self.frame_2 = QFrame(self.frLeft)
-        self.frame_2.setObjectName(u"frame_2")
-        self.frame_2.setFrameShape(QFrame.Shape.StyledPanel)
-        self.frame_2.setFrameShadow(QFrame.Shadow.Raised)
-        self.verticalLayout_2 = QVBoxLayout(self.frame_2)
+        self.frData = QFrame(self.frLeft)
+        self.frData.setObjectName(u"frData")
+        self.frData.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frData.setFrameShadow(QFrame.Shadow.Raised)
+        self.verticalLayout_2 = QVBoxLayout(self.frData)
         self.verticalLayout_2.setObjectName(u"verticalLayout_2")
         self.verticalLayout_2.setContentsMargins(0, 0, 0, 0)
-        self.frame_3 = QFrame(self.frame_2)
-        self.frame_3.setObjectName(u"frame_3")
-        self.frame_3.setMinimumSize(QSize(0, 40))
-        self.frame_3.setFrameShape(QFrame.Shape.StyledPanel)
-        self.frame_3.setFrameShadow(QFrame.Shadow.Raised)
-        self.horizontalLayout_3 = QHBoxLayout(self.frame_3)
+        self.frDataButtons = QFrame(self.frData)
+        self.frDataButtons.setObjectName(u"frDataButtons")
+        self.frDataButtons.setMinimumSize(QSize(0, 40))
+        self.frDataButtons.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frDataButtons.setFrameShadow(QFrame.Shadow.Raised)
+        self.horizontalLayout_3 = QHBoxLayout(self.frDataButtons)
         self.horizontalLayout_3.setObjectName(u"horizontalLayout_3")
         self.horizontalLayout_3.setContentsMargins(0, 0, 0, 0)
-        self.comboBox = QComboBox(self.frame_3)
+        self.comboBox = QComboBox(self.frDataButtons)
         self.comboBox.addItem("")
         self.comboBox.addItem("")
         self.comboBox.setObjectName(u"comboBox")
@@ -100,31 +129,31 @@ class Ui_MainWindow(object):
 
         self.horizontalLayout_3.addWidget(self.comboBox)
 
-        self.pushButton = QPushButton(self.frame_3)
+        self.pushButton = QPushButton(self.frDataButtons)
         self.pushButton.setObjectName(u"pushButton")
         self.pushButton.setMinimumSize(QSize(125, 0))
 
         self.horizontalLayout_3.addWidget(self.pushButton)
 
-        self.pushButton_2 = QPushButton(self.frame_3)
+        self.pushButton_2 = QPushButton(self.frDataButtons)
         self.pushButton_2.setObjectName(u"pushButton_2")
         self.pushButton_2.setMinimumSize(QSize(125, 0))
 
         self.horizontalLayout_3.addWidget(self.pushButton_2)
 
-        self.pushButton_3 = QPushButton(self.frame_3)
+        self.pushButton_3 = QPushButton(self.frDataButtons)
         self.pushButton_3.setObjectName(u"pushButton_3")
         self.pushButton_3.setMinimumSize(QSize(125, 0))
 
         self.horizontalLayout_3.addWidget(self.pushButton_3)
 
-        self.pushButton_4 = QPushButton(self.frame_3)
+        self.pushButton_4 = QPushButton(self.frDataButtons)
         self.pushButton_4.setObjectName(u"pushButton_4")
         self.pushButton_4.setMinimumSize(QSize(125, 0))
 
         self.horizontalLayout_3.addWidget(self.pushButton_4)
 
-        self.frame_4 = QFrame(self.frame_3)
+        self.frame_4 = QFrame(self.frDataButtons)
         self.frame_4.setObjectName(u"frame_4")
         self.frame_4.setFrameShape(QFrame.Shape.StyledPanel)
         self.frame_4.setFrameShadow(QFrame.Shadow.Raised)
@@ -133,9 +162,9 @@ class Ui_MainWindow(object):
 
         self.horizontalLayout_3.setStretch(5, 1)
 
-        self.verticalLayout_2.addWidget(self.frame_3)
+        self.verticalLayout_2.addWidget(self.frDataButtons)
 
-        self.tabData = QTabWidget(self.frame_2)
+        self.tabData = QTabWidget(self.frData)
         self.tabData.setObjectName(u"tabData")
         self.tab = QWidget()
         self.tab.setObjectName(u"tab")
@@ -144,9 +173,9 @@ class Ui_MainWindow(object):
         self.verticalLayout_2.addWidget(self.tabData)
 
 
-        self.verticalLayout.addWidget(self.frame_2)
+        self.verticalLayout.addWidget(self.frData)
 
-        self.verticalLayout.setStretch(1, 1)
+        self.verticalLayout.setStretch(2, 1)
 
         self.horizontalLayout.addWidget(self.frLeft)
 
@@ -248,9 +277,6 @@ class Ui_MainWindow(object):
         self.menubar.setObjectName(u"menubar")
         self.menubar.setGeometry(QRect(0, 0, 1106, 22))
         MainWindow.setMenuBar(self.menubar)
-        self.statusbar = QStatusBar(MainWindow)
-        self.statusbar.setObjectName(u"statusbar")
-        MainWindow.setStatusBar(self.statusbar)
 
         self.retranslateUi(MainWindow)
 
@@ -264,7 +290,12 @@ class Ui_MainWindow(object):
     def retranslateUi(self, MainWindow):
         MainWindow.setWindowTitle(QCoreApplication.translate("MainWindow", u"CleaningExcel - \u0438\u043c\u043f\u043e\u0440\u0442 \u0444\u0430\u0439\u043b\u043e\u0432 Excel \u0441 \u043f\u0440\u0435\u043e\u0431\u0440\u0430\u0437\u043e\u0432\u0430\u043d\u0438\u0435\u043c", None))
         self.actSelectRows.setText(QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0434\u0435\u043b\u0438\u0442\u044c \u0441\u0442\u0440\u043e\u043a\u0438", None))
-        self.label_2.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700; color:#00aa00;\">\u0418\u0441\u0445\u043e\u0434\u043d\u044b\u0435 \u0434\u0430\u043d\u043d\u044b\u0435</span></p></body></html>", None))
+        self.label_6.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700; color:#00aa00;\">\u0418\u0441\u0445\u043e\u0434\u043d\u044b\u0435 \u0434\u0430\u043d\u043d\u044b\u0435</span></p></body></html>", None))
+        self.label_2.setText(QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0438\u043f \u0444\u0430\u0439\u043b\u0430", None))
+        self.cbxFileType.setItemText(0, QCoreApplication.translate("MainWindow", u"Excel", None))
+        self.cbxFileType.setItemText(1, QCoreApplication.translate("MainWindow", u"CSV", None))
+
+        self.label.setText(QCoreApplication.translate("MainWindow", u"\u041f\u0443\u0442\u044c \u0434\u043e \u0442\u0435\u043a\u0443\u0449\u0435\u0433\u043e \u0444\u0430\u0439\u043b\u0430", None))
         self.btnChoiceFile.setText(QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0444\u0430\u0439\u043b", None))
         self.chbLoadAllSheets.setText(QCoreApplication.translate("MainWindow", u"\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0442\u044c \u0432\u0441\u0435 \u043b\u0438\u0441\u0442\u044b", None))
         self.comboBox.setItemText(0, QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0434\u0435\u043b\u0435\u043d\u0438\u0435 \u0441\u0442\u0440\u043e\u043a", None))

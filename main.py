@@ -1,13 +1,13 @@
 import sys
 from PySide6.QtWidgets import QApplication, QMainWindow
-from cleaning_excel import ExcelToPandas
+from cleaning_data import DataToPandas
 from main_contr import MainController
 import pandas as pd
 #from ui_main import Ui_MainWindow
 
 def main():
     app = QApplication(sys.argv)
-    model = ExcelToPandas(pd.DataFrame())
+    model = DataToPandas(pd.DataFrame())
     main_contr = MainController(model)
     main_contr.view.showMaximized()
     sys.exit((app.exec()))
