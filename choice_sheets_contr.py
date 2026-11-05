@@ -6,47 +6,56 @@ from PySide6.QtWidgets import (QListView, QPushButton, QWidget, QMessageBox, QDi
 from PySide6.QtCore import QStringListModel
 from util_files import get_excel_info
 
+#############################################
+#############################################
+## Контроллер выбора листов из файла Excel ##
+#############################################
+#############################################
+
 class DialogChoiceSheetsController:
-    def __init__(self, file_path: str, dialog_view: DialogChoiceSheets):
+    def __init__(self, file_path: str, dialog_view: DialogChoiceSheets, sheets_info: dict):
         self.file_path = file_path
         self.view = dialog_view
-        self._selected_sheets = []
+        self._selected_sheets = {}
         self.model = QStringListModel()
-        # Получаем информацию о файле
-        self.excel_info: dict = get_excel_info(self.file_path)
+        self.sheets_info: dict = sheets_info
         # Формируем список для модели
         info_lines = [
             f"{sheet}  [Строк: {r} | Столбцов: {c}]"
-            for sheet, (r, c) in self.excel_info.items()
+            for sheet, (r, c) in self.sheets_info.items()
         ]
         self.model.setStringList(info_lines)
         self.view.lstvChoice.setModel(self.model)
 
-        # Т.к. в дизайнере был использован buttonBox, 
-        # то приходится вытаскивать кнопку OK
-        self.ok_button = self.view.buttonBox.button(QDialogButtonBox.StandardButton.Ok)
-        if self.ok_button:
-            # Подключаем кнопку OK
-            self.ok_button.clicked.connect(self.on_accept_clicked)
+        # Подключаем кнопки
+        self.view.btnOK.clicked.connect(self.on_ok_clicked)
+        self.view.btnCancel.clicked.connect(self.on_cancel_clicked)
+
 
     ####################################
     # Получаем список выбранных листов #
     # ##################################
-    def get_selected_sheets(self) -> list:
+    def get_selected_sheets(self) -> dict:
         # Получаем список выбранных индексов из ListView
         selected_indexes = self.view.lstvChoice.selectedIndexes()
-        sheet_names = list(self.excel_info.keys())
-        self._selected_sheets = [sheet_names[index.row()] for index in selected_indexes]
+        sheet_names = list(self.sheets_info.keys())
+        selected_sheets = [sheet_names[index.row()] for index in selected_indexes]
+        self._selected_sheets = {name: (r, c) for name, (r,c) in self.sheets_info.items() if name in selected_sheets }
         return self._selected_sheets
         
     
     ########################
     # Обработчик кнопки OK #
     ########################
-    def on_accept_clicked(self):
+    def on_ok_clicked(self):
         if not self.view.lstvChoice.selectionModel().hasSelection():
             QMessageBox.warning(self.view, 'Внимание', 'Выберите хотя бы один лист или нажмите Отмена.')
             return
         self.view.accept()
 
 
+    ############################
+    # Обработчик кнопки Cancel #
+    ############################
+    def on_cancel_clicked(self):
+        self.view.reject()

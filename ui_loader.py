@@ -15,9 +15,9 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
     QFont, QFontDatabase, QGradient, QIcon,
     QImage, QKeySequence, QLinearGradient, QPainter,
     QPalette, QPixmap, QRadialGradient, QTransform)
-from PySide6.QtWidgets import (QAbstractButton, QApplication, QDialog, QDialogButtonBox,
-    QFrame, QHBoxLayout, QPlainTextEdit, QPushButton,
-    QSizePolicy, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout,
+    QPlainTextEdit, QPushButton, QSizePolicy, QTabWidget,
+    QVBoxLayout, QWidget)
 
 class Ui_DialogLoader(object):
     def setupUi(self, DialogLoader):
@@ -26,13 +26,13 @@ class Ui_DialogLoader(object):
         DialogLoader.resize(1122, 458)
         self.verticalLayout = QVBoxLayout(DialogLoader)
         self.verticalLayout.setObjectName(u"verticalLayout")
-        self.frame = QFrame(DialogLoader)
-        self.frame.setObjectName(u"frame")
-        self.frame.setFrameShape(QFrame.Shape.StyledPanel)
-        self.frame.setFrameShadow(QFrame.Shadow.Raised)
-        self.horizontalLayout = QHBoxLayout(self.frame)
+        self.frTop = QFrame(DialogLoader)
+        self.frTop.setObjectName(u"frTop")
+        self.frTop.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frTop.setFrameShadow(QFrame.Shadow.Raised)
+        self.horizontalLayout = QHBoxLayout(self.frTop)
         self.horizontalLayout.setObjectName(u"horizontalLayout")
-        self.frLeft = QFrame(self.frame)
+        self.frLeft = QFrame(self.frTop)
         self.frLeft.setObjectName(u"frLeft")
         self.frLeft.setFrameShape(QFrame.Shape.StyledPanel)
         self.frLeft.setFrameShadow(QFrame.Shadow.Raised)
@@ -53,7 +53,7 @@ class Ui_DialogLoader(object):
 
         self.horizontalLayout.addWidget(self.frLeft)
 
-        self.frRight = QFrame(self.frame)
+        self.frRight = QFrame(self.frTop)
         self.frRight.setObjectName(u"frRight")
         self.frRight.setMinimumSize(QSize(500, 0))
         self.frRight.setFrameShape(QFrame.Shape.StyledPanel)
@@ -72,7 +72,7 @@ class Ui_DialogLoader(object):
         self.ptxtForButtonApply.setSizePolicy(sizePolicy)
         self.ptxtForButtonApply.setMinimumSize(QSize(0, 200))
         self.ptxtForButtonApply.setMaximumSize(QSize(16777215, 200))
-        self.ptxtForButtonApply.setStyleSheet(u"")
+        self.ptxtForButtonApply.setStyleSheet(u"background-color: transparent; border: none;")
         self.ptxtForButtonApply.setReadOnly(True)
 
         self.verticalLayout_2.addWidget(self.ptxtForButtonApply)
@@ -127,19 +127,48 @@ class Ui_DialogLoader(object):
 
         self.horizontalLayout.setStretch(0, 1)
 
-        self.verticalLayout.addWidget(self.frame)
+        self.verticalLayout.addWidget(self.frTop)
 
-        self.buttonBox = QDialogButtonBox(DialogLoader)
-        self.buttonBox.setObjectName(u"buttonBox")
-        self.buttonBox.setOrientation(Qt.Orientation.Horizontal)
-        self.buttonBox.setStandardButtons(QDialogButtonBox.StandardButton.Cancel|QDialogButtonBox.StandardButton.Ok)
+        self.frBottom = QFrame(DialogLoader)
+        self.frBottom.setObjectName(u"frBottom")
+        self.frBottom.setMinimumSize(QSize(0, 40))
+        self.frBottom.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frBottom.setFrameShadow(QFrame.Shadow.Raised)
+        self.horizontalLayout_3 = QHBoxLayout(self.frBottom)
+        self.horizontalLayout_3.setObjectName(u"horizontalLayout_3")
+        self.horizontalLayout_3.setContentsMargins(0, 0, 0, 0)
+        self.frame_2 = QFrame(self.frBottom)
+        self.frame_2.setObjectName(u"frame_2")
+        self.frame_2.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frame_2.setFrameShadow(QFrame.Shadow.Raised)
 
-        self.verticalLayout.addWidget(self.buttonBox)
+        self.horizontalLayout_3.addWidget(self.frame_2)
+
+        self.frButtonsOkCancel = QFrame(self.frBottom)
+        self.frButtonsOkCancel.setObjectName(u"frButtonsOkCancel")
+        self.frButtonsOkCancel.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frButtonsOkCancel.setFrameShadow(QFrame.Shadow.Raised)
+        self.horizontalLayout_4 = QHBoxLayout(self.frButtonsOkCancel)
+        self.horizontalLayout_4.setObjectName(u"horizontalLayout_4")
+        self.btnOK = QPushButton(self.frButtonsOkCancel)
+        self.btnOK.setObjectName(u"btnOK")
+
+        self.horizontalLayout_4.addWidget(self.btnOK)
+
+        self.btnCancel = QPushButton(self.frButtonsOkCancel)
+        self.btnCancel.setObjectName(u"btnCancel")
+
+        self.horizontalLayout_4.addWidget(self.btnCancel)
+
+
+        self.horizontalLayout_3.addWidget(self.frButtonsOkCancel)
+
+        self.horizontalLayout_3.setStretch(0, 1)
+
+        self.verticalLayout.addWidget(self.frBottom)
 
 
         self.retranslateUi(DialogLoader)
-        self.buttonBox.accepted.connect(DialogLoader.accept)
-        self.buttonBox.rejected.connect(DialogLoader.reject)
 
         self.tabInfo.setCurrentIndex(0)
 
@@ -164,5 +193,7 @@ class Ui_DialogLoader(object):
         self.btnLoadSource.setText(QCoreApplication.translate("DialogLoader", u"\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0438\u0441\u0445\u043e\u0434\u043d\u044b\u0439 \u0432\u0430\u0440\u0438\u0430\u043d\u0442 \u0442\u0435\u043a\u0443\u0449\u0435\u0433\u043e \u043b\u0438\u0441\u0442\u0430", None))
         self.tabInfo.setTabText(self.tabInfo.indexOf(self.tab_3), QCoreApplication.translate("DialogLoader", u"Tab 1", None))
         self.tabInfo.setTabText(self.tabInfo.indexOf(self.tab_4), QCoreApplication.translate("DialogLoader", u"Tab 2", None))
+        self.btnOK.setText(QCoreApplication.translate("DialogLoader", u"OK", None))
+        self.btnCancel.setText(QCoreApplication.translate("DialogLoader", u"\u041e\u0442\u043c\u0435\u043d\u0430", None))
     # retranslateUi
 

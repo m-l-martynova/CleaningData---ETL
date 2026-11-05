@@ -9,14 +9,24 @@ from collections import defaultdict
 from util_files import clear_df
 from util_qt import set_equal_interactive_columns
 
+#####################################
+#####################################
+## Контроллер загрузки файла Excel ##
+#####################################
+#####################################
+
 class DialogLoaderExcelController:
-    def __init__(self, file_path: str, dialog_view: DialogLoaderExcelView, parent_width: int, sheets_list: list):
+    def __init__(self, file_path: str, dialog_view: DialogLoaderExcelView, parent_width: int, sheets_dict: dict):
         self.file_path = file_path
         self.view = dialog_view
         self.estimated_width = parent_width
-        self.sheets_list = sheets_list
+        # Информация о листах (имя: кол-во строк, столбцов)
+        self.sheets_dict = sheets_dict
+        # Строки, выделенные как заголовки
         self._selected_rows_dict = defaultdict(list)
+        # Новые заголовки
         self._new_headers_dict: dict = defaultdict(list)
+        # Текущий индекс вкладок с данными и информацией
         self._current_idx_tabs = 0
 
         # Связываем сигналы от вкладок
@@ -26,9 +36,8 @@ class DialogLoaderExcelController:
         # Обработчики кнопок
         self.view.btnApply.clicked.connect(self.on_apply_clicked)
         self.view.btnLoadSource.clicked.connect(self.on_load_source_clicked)
-
-        # Подключаем кнопку OK
-        self.view.buttonBox.accepted.connect(self.on_accept_clicked)
+        self.view.btnOK.clicked.connect(self.on_ok_clicked)
+        self.view.btnCancel.clicked.connect(self.on_cancel_clicked)
     
     #######################
     # Имя текущей вкладки #
@@ -70,6 +79,14 @@ class DialogLoaderExcelController:
         self.view.tabData.setCurrentIndex(index)
         self.view.tabData.blockSignals(False)
 
+    ################################
+    # Получении информации о листе #
+    # (количество колонок, строк)  #
+    ################################
+    def get_info_sheet_text(self, sheet_name: str) -> str | None:
+        r, c = self.sheets_dict[sheet_name]
+        return f'На исходном листе (до удаления полностью пустых строк и колонок): строк = {r}, колонок = {c}.'
+
     ##################################
     # Начальная загрузка файла Excel #
     ##################################
@@ -77,11 +94,11 @@ class DialogLoaderExcelController:
         try:
             self.view.tabData.clear() 
             self.view.tabInfo.clear()
-            excel_sheets= pd.ExcelFile(self.file_path)
+            excel_sheets = pd.ExcelFile(self.file_path)
             if not excel_sheets.sheet_names:
                 QMessageBox.warning(self.view, 'Внимание', 'Пустой файл.')
                 return
-            sheets_to_loop = self.sheets_list if self.sheets_list else excel_sheets.sheet_names
+            sheets_to_loop: list = list(self.sheets_dict.keys()) if self.sheets_dict else excel_sheets.sheet_names
             for sheet_name in sheets_to_loop:
                 # Вывод листов Excel на закладки
                 df = excel_sheets.parse(sheet_name, nrows=30, header=None)
@@ -103,6 +120,7 @@ class DialogLoaderExcelController:
                 cur_ptxt_info = QPlainTextEdit()
                 cur_ptxt_info.setReadOnly(True)
                 cur_ptxt_info.setStyleSheet("background-color: transparent; border: none;")
+                cur_ptxt_info.setPlainText(str(self.get_info_sheet_text(sheet_name)))
                 self.view.tabInfo.addTab(cur_ptxt_info, str(sheet_name))
             
             # Устанавливаем закладки на нулевые позиции
@@ -182,6 +200,12 @@ class DialogLoaderExcelController:
     # Обработчик кнопки Применить #
     ###############################
     def on_apply_clicked(self):
+        # Проверяем, что заголовок еще не сформирован
+        count_selected_rows = len(self._selected_rows_dict[self._current_sheet_name])
+        if count_selected_rows > 0:
+            QMessageBox.warning(self.view, 'Внимание', 'Строки для заголовка уже созданы.\nДля пересоздания загрузите исходный лист.')
+            return
+        
         cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
         cur_model = cast(DataToPandas, cur_table.model())
         # специальный контейнер QModelIndexList 
@@ -201,31 +225,34 @@ class DialogLoaderExcelController:
         self._selected_rows_dict[self._current_sheet_name] = selected_rows
         if len(selected_rows) > 1:
             info = (
-                f"Лист '{self._current_sheet_name}': в качестве заголовка указан диапазон строк "
+                f"В качестве заголовка указан диапазон строк: "
                 f"{selected_rows[0]}-{selected_rows[-1]}. Произведена корректировка заголовка.")
         else:
-            info = f"Лист '{self._current_sheet_name}': в качестве заголовка указана строка {selected_rows[0]}."
+            info = f"В качестве заголовка указана строка {selected_rows[0]}."
             
         cur_ptxt_edit = cast(QPlainTextEdit, self.view.tabInfo.widget(self._current_idx_tabs))
-        cur_ptxt_edit.setPlainText(info)
+        cur_ptxt_edit.setPlainText(f'{self.get_info_sheet_text(self._current_sheet_name)}\n{info}')
 
     #############################################
     # Обработчик кнопки                         #
     # Загрузить исходный вариант текущего листа #
     #############################################
     def on_load_source_clicked(self):
+        # Очищаем список выделенных строк
+        self._selected_rows_dict[self._current_sheet_name] = []
+        cur_ptxt_edit = cast(QPlainTextEdit, self.view.tabInfo.widget(self._current_idx_tabs))
+        cur_ptxt_edit.setPlainText(str(self.get_info_sheet_text(self._current_sheet_name)))
+
         df = pd.read_excel(self.file_path, self._current_sheet_name, nrows=30, header=None)
         df = clear_df(df)
         cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
         cur_model = cast(DataToPandas, cur_table.model())
         cur_model.update_data(df)
-        cur_ptxt_edit = cast(QPlainTextEdit, self.view.tabInfo.widget(self._current_idx_tabs))
-        cur_ptxt_edit.setPlainText('')
         
     ########################
     # Обработчик кнопки OK #
     ########################
-    def on_accept_clicked(self):
+    def on_ok_clicked(self):
         # Проверяем что для всех листов установлен заголовок, 
         # если заголовок не установлен, то берем нулевую строку
         for i in range(self.view.tabData.count()):
@@ -237,7 +264,10 @@ class DialogLoaderExcelController:
                 self._new_headers_dict[sheet_name] = row_list
             if self._selected_rows_dict.get(sheet_name) is None:
                 self._selected_rows_dict[sheet_name] = [0]
-#        print(self._new_headers_dict)
-#        print(self._selected_rows_dict)
         self.view.accept()
 
+    ############################
+    # Обработчик кнопки Cancel #
+    ############################
+    def on_cancel_clicked(self):
+        self.view.reject()

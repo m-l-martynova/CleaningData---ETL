@@ -18,9 +18,9 @@ from PySide6.QtGui import (QAction, QBrush, QColor, QConicalGradient,
     QTransform)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-    QMainWindow, QMenuBar, QPushButton, QSizePolicy,
-    QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout,
-    QWidget)
+    QMainWindow, QMenuBar, QProgressBar, QPushButton,
+    QSizePolicy, QTabWidget, QTableWidget, QTableWidgetItem,
+    QVBoxLayout, QWidget)
 
 class Ui_MainWindow(object):
     def setupUi(self, MainWindow):
@@ -59,7 +59,14 @@ class Ui_MainWindow(object):
 
         self.verticalLayout.addWidget(self.frTitleSource)
 
-        self.frWidgetsSourceData = QFrame(self.frLeft)
+        self.frSourceData = QFrame(self.frLeft)
+        self.frSourceData.setObjectName(u"frSourceData")
+        self.frSourceData.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frSourceData.setFrameShadow(QFrame.Shadow.Raised)
+        self.horizontalLayout_5 = QHBoxLayout(self.frSourceData)
+        self.horizontalLayout_5.setObjectName(u"horizontalLayout_5")
+        self.horizontalLayout_5.setContentsMargins(0, 0, 0, 0)
+        self.frWidgetsSourceData = QFrame(self.frSourceData)
         self.frWidgetsSourceData.setObjectName(u"frWidgetsSourceData")
         self.frWidgetsSourceData.setMinimumSize(QSize(0, 40))
         self.frWidgetsSourceData.setFrameShape(QFrame.Shape.StyledPanel)
@@ -103,8 +110,28 @@ class Ui_MainWindow(object):
 
         self.horizontalLayout_2.addWidget(self.chbLoadAllSheets)
 
+        self.frProgress = QFrame(self.frWidgetsSourceData)
+        self.frProgress.setObjectName(u"frProgress")
+        self.frProgress.setMinimumSize(QSize(100, 0))
+        self.frProgress.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frProgress.setFrameShadow(QFrame.Shadow.Raised)
+        self.horizontalLayout_6 = QHBoxLayout(self.frProgress)
+        self.horizontalLayout_6.setObjectName(u"horizontalLayout_6")
+        self.horizontalLayout_6.setContentsMargins(0, 0, 0, 0)
+        self.progressBar = QProgressBar(self.frProgress)
+        self.progressBar.setObjectName(u"progressBar")
+        self.progressBar.setValue(24)
 
-        self.verticalLayout.addWidget(self.frWidgetsSourceData)
+        self.horizontalLayout_6.addWidget(self.progressBar)
+
+
+        self.horizontalLayout_2.addWidget(self.frProgress)
+
+
+        self.horizontalLayout_5.addWidget(self.frWidgetsSourceData)
+
+
+        self.verticalLayout.addWidget(self.frSourceData)
 
         self.frData = QFrame(self.frLeft)
         self.frData.setObjectName(u"frData")

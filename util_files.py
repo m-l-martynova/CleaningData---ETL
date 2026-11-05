@@ -4,12 +4,28 @@ import openpyxl
 import xlrd
 import pandas as pd
 import os
+from dataclasses import dataclass
+
+######################################
+# Класс для структуры словаря        #
+# с обзорной информацией о CSV файле #
+######################################
+@dataclass
+class CsvConfig:
+    review_status: bool
+    message: str
+    rows: int = 0
+    cols: int = 0
+    encoding: str = "utf-8"
+    separator: str = ";"
+    has_header: bool = False
 
 ###############################
 # Определяем расширение файла #
 ###############################
 def get_extension(file_path: str) -> str:
     return Path(file_path).suffix.lower()
+
 
 ########################################
 # Обзор файла данных Excel             #
@@ -18,7 +34,6 @@ def get_extension(file_path: str) -> str:
 def get_excel_info(file_path: str) -> dict:
     path = Path(file_path)
     ext = path.suffix.lower()
-    
     # Проверяем базовые ошибки (существование и пустоту)
     try:
         if not path.exists():
@@ -58,19 +73,23 @@ def get_excel_info(file_path: str) -> dict:
 # Обзор файла данных CSV (кодировка, разделитель, #
 # количество строк и столбцов, флаг заголовка)    #
 ###################################################
-def get_csv_info(path: str) -> dict:
+def get_csv_info(path: str) -> CsvConfig:
     # Получаем точный размер файла на диске
     try:
         file_size_bytes = os.path.getsize(path)
     except FileNotFoundError:
-        return {"status": "failure", "message": "Файл не найден или недоступен."}
+        return CsvConfig(review_status=False, message="Файл не найден или недоступен.")
 
     if file_size_bytes == 0:
-        return {
-            "status": "failure", "message": "Файл пуст.",
-            "rows": 0, "cols": 0, 
-            "encoding": "utf-8", "separator": ";", "has_header": False
-        }
+        return CsvConfig(review_status=False, message="Файл пуст.")
+    
+    # Перехватываем битые строки в CSV
+    bad_lines_list = []
+    def handle_bad_lines(bad_line):
+        # bad_line — это список элементов строки, которую не удалось распарсить
+        bad_lines_list.append(bad_line)
+        # Возвращаем None, чтобы Pandas пропустил эту строку в финальном DataFrame
+        return None
 
     # Определяем кодировку
     encoding = "utf-8"
@@ -84,11 +103,7 @@ def get_csv_info(path: str) -> dict:
     with open(path, "r", encoding=encoding, errors="ignore") as f:
         sample = f.read(4096)  
         if not sample:
-            return {
-                "status": "failure", "message": "Файл пуст.",
-                "rows": 0, "cols": 0, 
-                "encoding": encoding, "separator": ";", "has_header": False
-            }
+            return CsvConfig(review_status=False, message="Файл пуст.")
 
         sniffer = csv.Sniffer()
         try:
@@ -128,26 +143,42 @@ def get_csv_info(path: str) -> dict:
             estimated_rows = round(file_size_bytes / avg_row_size)
 
     # Возвращаем полный набор параметров
-    return {
-            "status": "success",
-            "message": "Файл загружен успешно:",
-            "rows": estimated_rows,
-            "cols": num_cols,
-            "encoding": encoding,
-            "separator": dialect.delimiter,
-            "has_header": has_header
-        }
+    return CsvConfig(
+            review_status = True,
+            message = "Обзор файла выполнен успешно.",
+            rows = estimated_rows,
+            cols = num_cols,
+            encoding = encoding,
+            separator = dialect.delimiter,
+            has_header = has_header
+             )
+
 
 ###############################################################
 # Очистка DataFrame (пустые строки, столбцы, пропуск шапки) #
 ###############################################################
 def clear_df(df: pd.DataFrame, row_skip: int=0)-> pd.DataFrame:
-    if row_skip > 0:
-        df = df.iloc[row_skip+1:]
+    # Поиск колонок со скрытыми пробелами, \t и \n
+    for col in df.columns:
+        # Проверяем только текстовые колонки
+        if pd.api.types.is_object_dtype(df[col]) or pd.api.types.is_string_dtype(df[col]):
+            # Хитрый синтаксис без if от ИИ Google 
+            # (векторизация - работает сразу со всем столбцом, а не построчно).
+            # Если очистить строку от пробелов (.str.strip()), и её длина станет равна 0
+            has_no_letters_or_digits = df[col].fillna("").astype(str).str.strip().str.len() == 0
+            # То заменяем такие "пустые" ячейки на NaN
+            df.loc[has_no_letters_or_digits, col] = pd.NA
+            
     df = df.dropna(how='all', axis=0)
     df = df.dropna(how='all', axis=1)
     df = df.reset_index(drop=True)
-    df.columns = pd.RangeIndex(df.shape[1])
+    # row_skip использовать для пропуска строки с новым заголовком при условии, 
+    # что на всех этапах данные очищаются этой функцией, т.е. df = clear_df(df)
+    # (в остальных случаях при вызове функции row_skip уменьшать на 1)
+    if row_skip > 0:
+        df = df.iloc[row_skip+1:]
+        df = df.reset_index(drop=True)
+    df.columns = pd.RangeIndex(stop=df.shape[1])
     return df
 
 ############################################################
@@ -155,12 +186,20 @@ def clear_df(df: pd.DataFrame, row_skip: int=0)-> pd.DataFrame:
 ############################################################
 def get_excel_data(file_path: str, new_header: dict, rows_old_header: dict) -> dict:
     sheets_list = list(new_header.keys()) 
+    # Читаем весь файл
     excel_sheets = pd.read_excel(file_path, sheets_list, header=None)
     result_sheets_dict = {}
     for sheet_name, df in excel_sheets.items():
+        # Определяем сколько пропустить строк сверху
         row_skip = rows_old_header[sheet_name][-1]
+        # Получаем список с заголовком
         new_header_list = new_header.get(sheet_name)
-        df = clear_df(df, row_skip=6)
+        # Читаем текущий лист
+        df = clear_df(df, row_skip)
+        if new_header_list is not None and len(df.columns) > len(new_header_list):
+            difference = len(df.columns) - len(new_header_list)
+            for _ in range(difference):
+                new_header_list.append(None)
         if new_header_list is not None and len(new_header_list) == len(df.columns):
             df.columns = new_header_list
         result_sheets_dict[sheet_name] = df
@@ -169,5 +208,16 @@ def get_excel_data(file_path: str, new_header: dict, rows_old_header: dict) -> d
 
 
 # Загрузка файла CSV
-def load_csv(file_path):
-    print('csv')
+def load_csv_file(file_path, count_rows: int | None, csv_config: CsvConfig) -> dict | None:
+    # Перехватываем битые строки в CSV
+    bad_lines_list: list[list[str]] = []
+    def handle_bad_lines(bad_line):
+        # bad_line — это список элементов строки, которую не удалось распарсить
+        bad_lines_list.append(bad_line)
+        # Возвращаем None, чтобы Pandas пропустил эту строку в финальном DataFrame
+        return None
+    
+    df = pd.read_csv(file_path, sep=csv_config.separator, encoding=csv_config.encoding, 
+                        nrows=count_rows, header=None, on_bad_lines=handle_bad_lines, engine='python')
+    
+    return {'bad_lines_list': bad_lines_list, 'df': df}
