@@ -434,6 +434,45 @@
           <number>0</number>
          </property>
          <item>
+          <widget class="QTabWidget" name="tabInfo">
+           <property name="minimumSize">
+            <size>
+             <width>0</width>
+             <height>200</height>
+            </size>
+           </property>
+           <property name="styleSheet">
+            <string notr="true">/* Окрашиваем панель в цвет окна и полностью убираем рамку */
+QTabWidget::pane { 
+    background-color: palette(window); 
+    border: none; 
+}
+
+/* Оставляем внутренние контейнеры прозрачными */
+QTabWidget &gt; QWidget {
+    background-color: transparent;
+}
+
+/* Задаем эффект углубления для самой панели виджета */
+QTabWidget::pane {
+    border: 1px solid #7a7a7a;        /* Темная верхняя/левая граница */
+    border-bottom: 1px solid #ffffff; /* Светлая нижняя граница (блик) */
+    border-right: 1px solid #ffffff;  /* Светлая правая граница (блик) */
+    background-color: #f0f0f0;        /* Цвет фона внутри панели */
+}</string>
+           </property>
+           <property name="currentIndex">
+            <number>0</number>
+           </property>
+           <widget class="QWidget" name="tab_2">
+            <attribute name="title">
+             <string>Tab 1</string>
+            </attribute>
+            <layout class="QHBoxLayout" name="horizontalLayout_7"/>
+           </widget>
+          </widget>
+         </item>
+         <item>
           <widget class="QLabel" name="label_3">
            <property name="text">
             <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:700; color:#00aa00;&quot;&gt;Правила импорта данных&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
@@ -515,7 +554,7 @@
           </widget>
          </item>
          <item>
-          <widget class="QPushButton" name="btnOK">
+          <widget class="QPushButton" name="btnSave">
            <property name="text">
             <string>Сохранить</string>
            </property>

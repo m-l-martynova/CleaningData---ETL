@@ -153,6 +153,41 @@ def get_csv_info(path: str) -> CsvConfig:
             has_header = has_header
              )
 
+#########################################################
+# Обзор большого файла данных Excel                     #
+# (листы, количество строк и столбцов, первые 30 строк) #
+#########################################################
+def get_excel_info_from_calamine (file_path) -> dict:
+    preview_data = {}
+    try:
+        # Открываем файл через Pandas с быстрым движком Calamine
+        excel_file = pd.ExcelFile(file_path, engine='calamine')
+        workbook = excel_file.book  # Получаем доступ к метаданным Rust-движка без сторонних импортов
+        
+        for sheet in excel_file.sheet_names:
+            # Получаем точные размеры сетки из метаданных листа
+            total_rows, total_cols = workbook.get_sheet_size(sheet)
+            
+            # Читаем строго первые 30 строк "как есть" (без обработки заголовков)
+            df_preview = pd.read_excel(
+                file_path, 
+                sheet_name=sheet, 
+                engine='calamine', 
+                nrows=30, 
+                header=None
+            )
+            
+            # Сохраняем всё в удобный словарь для диалога
+            preview_data[sheet] = {
+                "df": df_preview,
+                "total_rows": total_rows,
+                "total_cols": total_cols
+            }
+            
+    except Exception as e:
+        print(f"Ошибка при генерации превью Excel: {e}")
+        
+    return preview_data
 
 ###############################################################
 # Очистка DataFrame (пустые строки, столбцы, пропуск шапки) #
@@ -195,20 +230,26 @@ def get_excel_data(file_path: str, new_header: dict, rows_old_header: dict) -> d
         # Получаем список с заголовком
         new_header_list = new_header.get(sheet_name)
         # Читаем текущий лист
-        df = clear_df(df, row_skip)
+        if row_skip>0:
+            df = clear_df(df, row_skip)
+        else:
+            df = clear_df(df)
         if new_header_list is not None and len(df.columns) > len(new_header_list):
             difference = len(df.columns) - len(new_header_list)
             for _ in range(difference):
                 new_header_list.append(None)
         if new_header_list is not None and len(new_header_list) == len(df.columns):
             df.columns = new_header_list
+        # Результат в виде простого словаря:
+        # имя листа: DataFame
         result_sheets_dict[sheet_name] = df
-
     return result_sheets_dict
 
 
-# Загрузка файла CSV
-def load_csv_file(file_path, count_rows: int | None, csv_config: CsvConfig) -> dict | None:
+######################
+# Загрузка файла CSV #
+######################
+def get_csv_file(file_path, new_header: dict | None, count_rows: int | None, csv_config: CsvConfig) -> dict | None:
     # Перехватываем битые строки в CSV
     bad_lines_list: list[list[str]] = []
     def handle_bad_lines(bad_line):
@@ -218,6 +259,15 @@ def load_csv_file(file_path, count_rows: int | None, csv_config: CsvConfig) -> d
         return None
     
     df = pd.read_csv(file_path, sep=csv_config.separator, encoding=csv_config.encoding, 
-                        nrows=count_rows, header=None, on_bad_lines=handle_bad_lines, engine='python')
-    
+                        nrows=count_rows, header=None, on_bad_lines=handle_bad_lines, engine='python') 
+    if new_header is not None:
+        df = clear_df(df, row_skip=1)
+        # Получаем список с заголовком
+        new_header_list = new_header.get('csv')
+        if new_header_list is not None and len(new_header_list) == len(df.columns):
+            df.columns = new_header_list
+    else:
+        df = clear_df(df)
+    # можно добавить names=range(csv_config.cols), если данные начинаются не с нулевой строки 
+    # при условии, что csv_config.cols будет определяться, как максимум от нескольких фрагментов
     return {'bad_lines_list': bad_lines_list, 'df': df}

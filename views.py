@@ -11,19 +11,16 @@ class MainView(QMainWindow, Ui_MainWindow):
         self.setupUi(self)
         self.progressBar.setVisible(False)
 
-# Загрузка файлов Excel
-class DialogLoaderExcelView(QDialog, Ui_DialogLoader):
-    def __init__(self, parent=None):
+# Загрузка файлов Excel и CSV
+class DialogLoaderView(QDialog, Ui_DialogLoader):
+    def __init__(self, mode: str, parent=None):
         super().__init__(parent)
         self.setupUi(self)
+        self.mode = mode # excel или csv
+        if mode == 'csv':
+            self.ptxtForButtonApply.setPlainText('Укажите заголовок и нажмите кнопку Применить')
+            self.btnLoadSource.setText('Загрузить первоначальный вариант данных')
 
-# Загрузка файлов CSV
-class DialogLoaderCsvView(QDialog, Ui_DialogLoader):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setupUi(self)
-        self.ptxtForButtonApply.setPlainText('Укажите заголовок и нажмите кнопку Применить')
-        self.btnLoadSource.setText('Загрузить первоначальный вариант данных')
 
 # Выбор листов для загрузки файла Excel 
 # (создается по шаблону, созданному в дизайнере)

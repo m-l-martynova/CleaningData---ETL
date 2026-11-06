@@ -65,4 +65,33 @@ class DataToPandas(QAbstractTableModel):
         self.beginResetModel()
         self._data = self._data.drop(self._data.index[rows_indices]).reset_index(drop=True)
         self.endResetModel()
+
+    # Перерисовка талицы для больших файлов
+    # Добавляет порцию данных (DataFrame) в конец существующей структуры
+    # и уведомляет QTableView для мгновенной отрисовки
+    # нужно установить: pip install pandas python-calamine PyQt6
+    def update_data_chunk(self, chunk_df):
+        # Если прилетел пустой чанк, ничего не делаем
+        if chunk_df is None or chunk_df.empty:
+            return
+        
+        # 1. Если модель еще пустая, инициализируем ее структуру
+        if self._df.empty:
+            self.beginResetModel()
+            self._df = chunk_df.copy()
+            self.endResetModel()
+            return
+
+        # 2. Вычисляем индексы строк для Qt (индексация с 0)
+        start_row = len(self._df)
+        end_row = start_row + len(chunk_df) - 1
+        
+        # 3. Оповещаем представление (QTableView), что сейчас будут добавлены строки
+        self.beginInsertRows(self.index(start_row, 0).parent(), start_row, end_row)
+        
+        # 4. Объединяем старый DataFrame с новым чанком
+        self._df = pd.concat([self._df, chunk_df], ignore_index=True)
+        
+        # 5. Завершаем добавление строк (Qt обновляет скроллбар и отрисовывает новые строки)
+        self.endInsertRows()
     

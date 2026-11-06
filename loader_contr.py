@@ -1,13 +1,14 @@
+#from pathlib import Path
 from typing import cast
-import pandas as pd
-from views import DialogLoaderExcelView
+from views import DialogLoaderView
 from cleaning_data import DataToPandas
 from PySide6.QtWidgets import (QTableView, QPushButton, QWidget, QMessageBox, 
                                QPlainTextEdit, QTabWidget, QHeaderView, QFrame, QVBoxLayout)
 from PySide6.QtCore import QModelIndex, Qt
 from collections import defaultdict
-from util_files import clear_df
-from util_qt import set_equal_interactive_columns
+from util_files import clear_df, CsvConfig, get_csv_file
+from util_qt import set_equal_interactive_columns, set_model_to_table
+import pandas as pd
 
 #####################################
 #####################################
@@ -15,19 +16,30 @@ from util_qt import set_equal_interactive_columns
 #####################################
 #####################################
 
-class DialogLoaderExcelController:
-    def __init__(self, file_path: str, dialog_view: DialogLoaderExcelView, parent_width: int, sheets_dict: dict):
+class DialogLoaderController:
+    def __init__(self, file_path: str, dialog_view: DialogLoaderView, parent_width: int, mode: str,
+                 sheets_dict: dict | None = None, csv_config: CsvConfig | None = None):
         self.file_path = file_path
         self.view = dialog_view
         self.estimated_width = parent_width
-        # Информация о листах (имя: кол-во строк, столбцов)
-        self.sheets_dict = sheets_dict
+        self.mode = mode # excel или csv
         # Строки, выделенные как заголовки
         self._selected_rows_dict = defaultdict(list)
         # Новые заголовки
         self._new_headers_dict: dict = defaultdict(list)
         # Текущий индекс вкладок с данными и информацией
         self._current_idx_tabs = 0
+        # Словарь с информацией о листах Excel 
+        # (имя: кол-во строк, столбцов)
+        self.sheets_dict = sheets_dict
+        # Словарь с информацией о CSV файле 
+        self.csv_config = csv_config
+
+        if self.csv_config is not None and self.mode == 'csv':
+            self.txt_info_csv = (f'В файле количество строк (приблизительно) = {self.csv_config.rows}, столбцов = {self.csv_config.cols}.\n'
+                                f'Кодировка: {self.csv_config.encoding}, разделитель: {self.csv_config.separator}')
+
+
 
         # Связываем сигналы от вкладок
         self.view.tabData.currentChanged.connect(self._sync_tab_info)
@@ -84,14 +96,20 @@ class DialogLoaderExcelController:
     # (количество колонок, строк)  #
     ################################
     def get_info_sheet_text(self, sheet_name: str) -> str | None:
-        r, c = self.sheets_dict[sheet_name]
-        return f'На исходном листе (до удаления полностью пустых строк и колонок): строк = {r}, колонок = {c}.'
+        if self.sheets_dict is not None and self.mode == 'excel':
+            r, c = self.sheets_dict[sheet_name]
+            result = f'На исходном листе (до удаления полностью пустых строк и колонок): строк = {r}, колонок = {c}.'
+        if self.csv_config is not None and self.mode == 'csv':
+            result = self.txt_info_csv
+        return result
 
     ##################################
     # Начальная загрузка файла Excel #
     ##################################
     def load_excel(self):
         try:
+            # Определяем ширину для таблиц
+            width_table = self.estimated_width - self.view.frRight.minimumWidth()
             self.view.tabData.clear() 
             self.view.tabInfo.clear()
             excel_sheets = pd.ExcelFile(self.file_path)
@@ -105,30 +123,54 @@ class DialogLoaderExcelController:
                 df = clear_df(df)
                 if df.empty:
                     continue
-                cur_model = DataToPandas(df)
-                cur_table = QTableView()
-                cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
-                cur_table.setModel(cur_model)
-                cur_model.update_data(df)
-                # Подбор ширины колонок текущей таблицы
-                w = self.estimated_width - self.view.frRight.minimumWidth()
-                set_equal_interactive_columns(cur_table, df.shape[1], w)
-
-                self.view.tabData.addTab(cur_table, str(sheet_name))
-
-                # Создание закладок для информации 
-                cur_ptxt_info = QPlainTextEdit()
-                cur_ptxt_info.setReadOnly(True)
-                cur_ptxt_info.setStyleSheet("background-color: transparent; border: none;")
-                cur_ptxt_info.setPlainText(str(self.get_info_sheet_text(sheet_name)))
-                self.view.tabInfo.addTab(cur_ptxt_info, str(sheet_name))
+                cur_table = set_model_to_table(df, width_table)
+                if cur_table is not None:
+                    self.view.tabData.addTab(cur_table, str(sheet_name))
+                    # Создание закладок для информации 
+                    cur_ptxt_info = QPlainTextEdit()
+                    cur_ptxt_info.setReadOnly(True)
+                    cur_ptxt_info.setStyleSheet("background-color: transparent; border: none;")
+                    cur_ptxt_info.setPlainText(str(self.get_info_sheet_text(sheet_name)))
+                    self.view.tabInfo.addTab(cur_ptxt_info, str(sheet_name))
             
             # Устанавливаем закладки на нулевые позиции
             self._current_idx_tabs = 0
-            self.view.tabData.setCurrentIndex(0)
-            self.view.tabInfo.setCurrentIndex(0)
+            if self.view.tabData.count() > 0: 
+                self.view.tabData.setCurrentIndex(0)
+            if self.view.tabInfo.count() > 0: 
+                self.view.tabInfo.setCurrentIndex(0)
         except Exception as e:
             QMessageBox.critical(self.view, "Ошибка", f"При загрузке файла Excel произошла ошибка:\n {e}")
+
+    ################################
+    # Начальная загрузка файла CSV #
+    ################################
+    def load_csv(self, file_path):
+        try:
+            # Определяем ширину таблицы
+            width_table = self.estimated_width - self.view.frRight.minimumWidth()
+            self.view.tabData.clear()
+            self.view.tabInfo.clear()
+
+            if self.csv_config is not None:
+                result_load = get_csv_file(file_path, new_header=None, count_rows=30, csv_config=self.csv_config)
+            if result_load is None or result_load['df'] is None:
+                return QMessageBox.critical(self.view, 'Ошибка', f'Не удалось загрузить первые 30 строк файла:\n{file_path}')
+            df = result_load['df']
+            df = clear_df(df)
+            table = set_model_to_table(df, width_table)
+            if table is not None and self.csv_config is not None:
+                self.view.tabData.addTab(table, 'csv')
+                # Создание закладки для информации 
+                ptxt_info = QPlainTextEdit()
+                ptxt_info.setReadOnly(True)
+                ptxt_info.setStyleSheet("background-color: transparent; border: none;")
+                txt = self.txt_info_csv
+                ptxt_info.setPlainText(txt)
+                self.view.tabInfo.addTab(ptxt_info, 'Информация')
+        except Exception as e:
+            QMessageBox.critical(self.view, 'Ошибка', f'При загрузке файла CSV произошла ошибка:\n {e}')
+
 
     #####################################
     # Создание матрицы выделенных ячеек #
@@ -151,7 +193,7 @@ class DialogLoaderExcelController:
     # (если в качестве заголовка указано более 1 строки, # 
     # то производится объединение по вертикали           #
     ######################################################
-    def get_new_header(self, rows_list: list) -> list | None:
+    def get_new_header_list(self, rows_list: list) -> list | None:
         if not rows_list:
             return
         rows_count = len(rows_list)
@@ -176,12 +218,12 @@ class DialogLoaderExcelController:
             all_columns_name.append(' '.join(column_name).strip())
         return all_columns_name
 
-    ########################
-    # Установка заголовка  #
-    ########################
-    def set_new_header(self, model: DataToPandas, selected_rows_: list, rows_list_: list):
+    ####################################################
+    # Замена строки, соответствующей новому заголовку  #
+    ####################################################
+    def set_new_header_row(self, model: DataToPandas, selected_rows_: list, rows_list_: list):
         header_row = selected_rows_[0]
-        columns_name_list = self.get_new_header(rows_list_)
+        columns_name_list = self.get_new_header_list(rows_list_)
         df = model._data
         columns_count = model.columnCount()
         if columns_name_list is not None:
@@ -220,7 +262,7 @@ class DialogLoaderExcelController:
         # В первую выделенную строку перезаписываем 
         # отредактированные названия колонок (если выделено 
         # более одной строки, то производится объединение по вертикали)
-        self.set_new_header(cur_model, selected_rows, rows_list)
+        self.set_new_header_row(cur_model, selected_rows, rows_list)
         
         self._selected_rows_dict[self._current_sheet_name] = selected_rows
         if len(selected_rows) > 1:
@@ -238,8 +280,9 @@ class DialogLoaderExcelController:
     # Загрузить исходный вариант текущего листа #
     #############################################
     def on_load_source_clicked(self):
-        # Очищаем список выделенных строк
+        # Очищаем список выделенных строк и заголовков
         self._selected_rows_dict[self._current_sheet_name] = []
+        self._new_headers_dict[self._current_sheet_name] = []
         cur_ptxt_edit = cast(QPlainTextEdit, self.view.tabInfo.widget(self._current_idx_tabs))
         cur_ptxt_edit.setPlainText(str(self.get_info_sheet_text(self._current_sheet_name)))
 
@@ -253,17 +296,20 @@ class DialogLoaderExcelController:
     # Обработчик кнопки OK #
     ########################
     def on_ok_clicked(self):
-        # Проверяем что для всех листов установлен заголовок, 
-        # если заголовок не установлен, то берем нулевую строку
-        for i in range(self.view.tabData.count()):
-            sheet_name = self.view.tabData.tabText(i)
-            cur_table = cast(QTableView, self.view.tabData.widget(i))
-            cur_model = cast(DataToPandas, cur_table.model())
-            if self._new_headers_dict.get(sheet_name) is None:
-                row_list = cur_model._data.iloc[0].tolist()
-                self._new_headers_dict[sheet_name] = row_list
-            if self._selected_rows_dict.get(sheet_name) is None:
-                self._selected_rows_dict[sheet_name] = [0]
+        if self.mode == 'excel':
+            # Проверяем что для всех листов Excel установлен заголовок, 
+            # если заголовок не установлен, то берем нулевую строку
+            for i in range(self.view.tabData.count()):
+                sheet_name = self.view.tabData.tabText(i)
+                cur_table = cast(QTableView, self.view.tabData.widget(i))
+                cur_model = cast(DataToPandas, cur_table.model())
+                if self._new_headers_dict.get(sheet_name) is None:
+                    row_list = cur_model._data.iloc[0].tolist()
+                    self._new_headers_dict[sheet_name] = row_list
+                if self._selected_rows_dict.get(sheet_name) is None:
+                    self._selected_rows_dict[sheet_name] = [0]
+            # Если self.mode == 'csv', то оставляем как есть: 
+            # если пользователь установил заголовок, то будет заголовок
         self.view.accept()
 
     ############################

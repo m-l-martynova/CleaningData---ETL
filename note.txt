@@ -1,0 +1,351 @@
+Отлично, то, что для каждой вкладки используется своя независимая модель — это самый правильный подход с точки зрения архитектуры Qt.
+Поскольку модели у вас раздельные, при закрытии/очистке вкладок в QTabWidget (через .clear()) ссылки на виджеты таблиц и 
+привязанные к ним модели уничтожаются. Однако в Python из-за сложных внутренних связей (например, 
+связей между QTableView -> QAbstractTableModel -> Pandas DataFrame) память может освобождаться с большой задержкой.
+Чтобы гарантировать мгновенное и полное освобождение оперативной памяти, вам достаточно перед вызовом self.view.tabData.clear() 
+явно обнулить данные в моделях и запустить сборщик мусора.
+Вот готовый универсальный код функции очистки для вашего случая:
+python
+import gc
+import pandas as pd
+from PyQt6.QtWidgets import QTableView
+
+def clear_tabs_and_free_memory(self):
+    """
+    Полностью очищает QTabWidget и гарантирует, 
+    что миллионы строк из моделей удалены из оперативной памяти.
+    """
+    # 1. Пробегаемся по всем текущим вкладкам
+    for i in range(self.view.tabData.count()):
+        tab_widget = self.view.tabData.widget(i)
+        if tab_widget:
+            # Находим QTableView на этой вкладке
+            table_view = tab_widget.findChild(QTableView)
+            if table_view and table_view.model():
+                model = table_view.model()
+                
+                # Сообщаем Qt, что модель сейчас обнулится (снимает выделения, скролл)
+                model.beginResetModel()
+                
+                # Находим переменную, где хранятся ваши данные, и очищаем её.
+                # Замените '_df' или '_data' на имя вашей переменной в модели.
+                if hasattr(model, '_df'):
+                    model._df = pd.DataFrame()  # Удаляем старый DataFrame
+                elif hasattr(model, '_data'):
+                    model._data.clear()         # Если у вас там список/словарь
+                
+                model.endResetModel()
+                
+                # Отвязываем модель от таблицы, разрушая связь
+                table_view.setModel(None)
+
+    # 2. Удаляем сами вкладки из графического интерфейса
+    self.view.tabData.clear()
+    
+    # 3. Принудительно заставляем Python очистить память и вернуть её системе
+    gc.collect()
+Используйте код с осторожностью.
+
+Почему это сработает идеально:
+
+1. model.beginResetModel() и endResetModel() корректно сбрасывают состояние отображения в Qt, предотвращая возможные краши (Segfault) 
+при уничтожении таблиц.
+2. Присвоение model._df = pd.DataFrame() удаляет единственную тяжелую ссылку на миллионы строк в памяти.
+3. gc.collect() завершает процесс — он находит осиротевшие после очистки вкладок объекты моделей и мгновенно вычищает их из ОЗУ.
+
+
+1. Универсальная функция предпросмотра (в отдельном файле или модуле)
+
+Эта функция мгновенно считывает размеры и первые 30 строк без фризов. Она возвращает данные для вашего TabWidget в диалоге.
+python
+import pandas as pd
+
+def get_excel_preview_and_sizes(file_path):
+    """
+    Мгновенно (за сотые доли секунды) извлекает размеры листов 
+    и первые 30 строк для диалога предпросмотра.
+    """
+    preview_data = {}
+    try:
+        # Открываем файл через Pandas с быстрым движком Calamine
+        excel_file = pd.ExcelFile(file_path, engine='calamine')
+        workbook = excel_file.book  # Получаем доступ к метаданным Rust-движка без сторонних импортов
+        
+        for sheet in excel_file.sheet_names:
+            # Получаем точные размеры сетки из метаданных листа
+            total_rows, total_cols = workbook.get_sheet_size(sheet)
+            
+            # Читаем строго первые 30 строк "как есть" (без обработки заголовков)
+            df_preview = pd.read_excel(
+                file_path, 
+                sheet_name=sheet, 
+                engine='calamine', 
+                nrows=30, 
+                header=None
+            )
+            
+            # Сохраняем всё в удобный словарь для диалога
+            preview_data[sheet] = {
+                "df": df_preview,
+                "total_rows": total_rows,
+                "total_cols": total_cols
+            }
+            
+    except Exception as e:
+        print(f"Ошибка при генерации превью Excel: {e}")
+        
+    return preview_data
+Используйте код с осторожностью.
+
+2. Класс фонового рабочего потока ExcelReaderWorker
+
+Этот класс занимается тяжелым построчным чтением в фоне и плавно считает прогресс-бар. Поместите его в ваш главный модуль.
+python
+import pandas as pd
+from PyQt6.QtCore import QThread, pyqtSignal
+
+class ExcelReaderWorker(QThread):
+    # Сигналы-"провода" для безопасной отправки данных в главный GUI-поток
+    progress_changed = pyqtSignal(int)      # Передает процент выполнения (0-100)
+    status_changed = pyqtSignal(str)        # Передает текстовый статус для QLabel
+    chunk_loaded = pyqtSignal(pd.DataFrame) # Передает порцию данных в модель таблицы
+    finished_loading = pyqtSignal()         # Сигнализирует о полном окончании работы
+
+    def __init__(self, file_path, selected_sheets, headers_dict, chunk_size=25000):
+        super().__init__()
+        self.file_path = file_path
+        self.selected_sheets = selected_sheets  # Список выбранных листов, напр: ['Лист1', 'Лист3']
+        self.headers_dict = headers_dict        # Словарь заголовков, напр: {'Лист1': 2, 'Лист3': 0}
+        self.chunk_size = chunk_size            # Размер порции строк
+
+    def run(self):
+        """Этот метод выполняется в отдельном потоке и не замораживает интерфейс"""
+        try:
+            self.status_changed.emit("Анализ структуры и расчет строк...")
+            
+            excel_file = pd.ExcelFile(self.file_path, engine='calamine')
+            workbook = excel_file.book
+            
+            # 1. Считаем суммарное количество ПОЛЕЗНЫХ строк (за вычетом шапок) только для выбранных листов
+            total_rows_to_process = 0
+            for sheet in self.selected_sheets:
+                t_rows, _ = workbook.get_sheet_size(sheet)
+                header_row = self.headers_dict.get(sheet, 0)
+                # Полезные строки = всего строк на листе минус индекс шапки минус 1 строка самой шапки
+                useful_rows = max(0, t_rows - header_row - 1)
+                total_rows_to_process += useful_rows
+
+            rows_processed = 0
+
+            # 2. Поочередно читаем чанками только выбранные пользователем листы
+            for sheet in self.selected_sheets:
+                self.status_changed.emit(f"Загрузка листа: {sheet}...")
+                header_row = self.headers_dict.get(sheet, 0)
+                
+                # Инициализируем генератор чанков Pandas
+                chunks = pd.read_excel(
+                    self.file_path,
+                    sheet_name=sheet,
+                    engine='calamine',
+                    chunksize=self.chunk_size,
+                    header=header_row  # Применяем индивидуальный заголовок для этого листа
+                )
+                
+                for chunk in chunks:
+                    # Отправляем порцию данных напрямую в слот главной модели данных
+                    self.chunk_loaded.emit(chunk)
+                    
+                    # Пересчитываем общий прогресс
+                    rows_processed += len(chunk)
+                    if total_rows_to_process > 0:
+                        pct = int((rows_processed / total_rows_to_process) * 100)
+                        self.progress_changed.emit(min(pct, 100))
+            
+            self.status_changed.emit("Импорт успешно завершен!")
+            self.finished_loading.emit()
+
+        except Exception as e:
+            self.status_changed.emit(f"Ошибка импорта: {str(e)}")
+            self.finished_loading.emit()
+Используйте код с осторожностью.
+
+3. Логика в Главном Контроллере (Окне)
+
+Сюда встроена полная логика вызова диалогов, запуска потока и безопасной очистки памяти, чтобы избежать MemoryError.
+python
+import gc
+import pandas as pd
+from PyQt6.QtWidgets import QMainWindow, QFileDialog, QDialog, QTableView
+
+class MainController(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        # ... инициализация вашего UI (кнопки, прогресс-бар, лейблы, self.view.tabData) ...
+        self.loading_thread = None  # Ссылка для удержания потока в памяти
+
+    def handle_file_selection(self):
+        """Точка входа: вызывается при нажатии кнопки 'Открыть файл'"""
+        file_path, _ = QFileDialog.getOpenFileName(
+            self, "Открыть Excel", "", "Excel Files (*.xlsx *.xls *.xlsb)"
+        )
+        if not file_path:
+            return
+
+        # 1. Перед новой загрузкой ПОЛНОСТЬЮ очищаем старые вкладки и освобождаем ОЗУ
+        self.clear_tabs_and_free_memory()
+
+        # 2. Вызываем ваш диалог (он сам внутри себя или через функцию выше получает превью)
+        # Предположим, ваш класс диалога называется PreviewDialog
+        dialog = PreviewDialog(file_path, parent=self)
+        
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            # Забираем результаты настроек из закрывшегося диалога
+            selected_sheets = dialog.get_selected_sheets() # напр: ['Лист1', 'Лист2']
+            headers_dict = dialog.get_chosen_headers()     # напр: {'Лист1': 2, 'Лист2': 0}
+            
+            # 3. Передаем настройки в функцию запуска фонового импорта
+            self.start_background_loading(file_path, selected_sheets, headers_dict)
+
+    def start_background_loading(self, file_path, selected_sheets, headers_dict):
+        """Конфигурирует, связывает сигналами и запускает фоновый QThread"""
+        self.btn_open.setEnabled(False)  # Блокируем интерфейс на время загрузки
+        self.progress_bar.setValue(0)
+        
+        # Создаем динамические вкладки в вашем QTabWidget на основе выбранных листов
+        # Для каждой созданной вкладки вы создаете СВОЮ модель данных (DynamicTableModel)
+        self.setup_tabs_for_import(selected_sheets) 
+
+        # Инициализируем поток
+        self.loading_thread = ExcelReaderWorker(
+            file_path=file_path,
+            selected_sheets=selected_sheets,
+            headers_dict=headers_dict,
+            chunk_size=25000  # Читаем блоками по 25 тыс. строк (оптимально по скорости/ОЗУ)
+        )
+        
+        # Подключаем "провода" (сигналы) фонового потока к виджетам и логике главного окна
+        self.loading_thread.status_changed.connect(self.status_label.setText)
+        self.loading_thread.progress_changed.connect(self.progress_bar.setValue)
+        
+        # Перенаправляем чанки данных в метод распределения по вкладкам
+        self.loading_thread.chunk_loaded.connect(self.distribute_chunk_to_model)
+        
+        # По завершении потока вызываем метод очистки
+        self.loading_thread.finished_loading.connect(self.on_loading_finished)
+        
+        # Поехали! Поток уходит в бэкграунд
+        self.loading_thread.start()
+
+    def distribute_chunk_to_model(self, chunk_df):
+        """
+        Слот, который принимает очередной чанк. Так как в чанке pandas хранит 
+        имя листа, мы легко находим нужную вкладку и дописываем данные в её модель.
+        """
+        # Pandas при использовании chunksize сохраняет имя текущего обрабатываемого листа в метаданных чанка
+        # Но для надежности, если имя листа теряется, вы можете передавать его отдельным сигналом,
+        # либо ваша модель DynamicTableModel может обновляться последовательно.
+        # Ниже — стандартный поиск нужной модели на вкладке по имени:
+        
+        # (Конкретная реализация поиска зависит от того, как вы назвали вкладки. 
+        # Допустим, мы ищем QTableView на активной или соответствующей вкладке)
+        current_sheet_name = self.loading_thread.current_sheet_being_read # или вытаскиваем из логики потока
+        
+        # Пример: Передаем чанк в модель таблицы, которая сейчас заполняется
+        # В вашей реализации вызовите метод вашей модели:
+        # active_model.update_data_chunk(chunk_df)
+        pass
+
+    def on_loading_finished(self):
+        """Вызывается автоматически, когда поток успешно закончил или упал с ошибкой"""
+        self.btn_open.setEnabled(True)  # Разблокируем интерфейс
+        self.loading_thread = None       # Удаляем поток из памяти
+
+    def clear_tabs_and_free_memory(self):
+        """Гарантирует полную очистку QTabWidget и моментальное освобождение гигабайт ОЗУ"""
+        if not hasattr(self.view, 'tabData'):
+            return
+            
+        # 1. Обнуляем хранилища данных внутри моделей на каждой вкладке перед их удалением
+        for i in range(self.view.tabData.count()):
+            tab_widget = self.view.tabData.widget(i)
+            if tab_widget:
+                table_view = tab_widget.findChild(QTableView)
+                if table_view and table_view.model():
+                    model = table_view.model()
+                    
+                    model.beginResetModel()
+                    # Очищаем внутренний DataFrame (или список) конкретной модели
+                    if hasattr(model, '_df'):
+                        model._df = pd.DataFrame()
+                    elif hasattr(model, '_data'):
+                        model._data.clear()
+                    model.endResetModel()
+                    
+                    table_view.setModel(None) # Рвем связи Qt
+
+        # 2. Стираем сами вкладки с экрана
+        self.view.tabData.clear()
+        
+        # 3. Принудительно возвращаем всю память операционной системе прямо сейчас
+        gc.collect()
+
+
+Как адаптировать архитектуру под CSV?
+
+Вам не нужно менять архитектуру потоков и моделей. Всё, что мы построили (QThread, QProgressBar, чанки, update_data_chunk), будет работать точно так же. Изменится только функция чтения превью и сам фоновый поток.
+Вот как это реализуется:
+
+1. Мгновенное превью для CSV (без прогресс-бара)
+
+Вместо nrows=30 для Excel, в pd.read_csv используется точно такой же параметр. Он читает только первые 30 строк, поэтому работает мгновенно даже для файлов размером в 5 ГБ:
+python
+import pandas as pd
+
+def get_csv_preview(file_path, sep=';'):
+    """Мгновенно читает первые 30 строк CSV для диалога шапки"""
+    df_preview = pd.read_csv(
+        file_path, 
+        sep=sep,        # Укажите ваш разделитель (; или ,)
+        nrows=30,       # Читаем только верхушку
+        header=None,    # Как и для Excel
+        encoding='utf-8' # Или 'cp1251' для файлов из старого Excel
+    )
+    return df_preview
+Используйте код с осторожностью.
+
+2. Определение количества строк в CSV (для прогресс-бара)
+
+В отличие от Excel, в CSV нет готовых метаданных с количеством строк. Чтобы узнать точное число строк для прогресс-бара, нужно быстро «пробежаться» по файлу и посчитать символы переноса строки \n.
+Этот код работает на чистом Python со скоростью сотен мегабайт в секунду и добавляется в метод run вашего QThread:
+python
+def count_csv_rows(file_path):
+    """Быстрый подсчет строк в текстовом файле для прогресс-бара"""
+    with open(file_path, 'rb') as f:
+        # Считаем количество символов новой строки \n блоками
+        return sum(bl.count(b'\n') for bl in iter(lambda: f.read(1024 * 1024), b''))
+Используйте код с осторожностью.
+
+3. Изменение в фоновом потоке для CSV
+
+Внутри метода run вашего QThread вы просто заменяете чтение Excel на чтение CSV чанками (chunksize):
+python
+# Внутри метода run() фонового потока для CSV:
+total_rows = count_csv_rows(self.file_path)
+useful_rows = max(0, total_rows - self.header_row)
+
+chunks = pd.read_csv(
+    self.file_path,
+    sep=';',
+    chunksize=self.chunk_size, # Читаем порциями по 25000 строк
+    header=self.header_row,    # Применяем выбранный юзером заголовок
+    encoding='utf-8'
+)
+
+rows_processed = 0
+for chunk in chunks:
+    self.chunk_loaded.emit(chunk) # Отправляем чанк в модель таблицы
+    
+    rows_processed += len(chunk)
+    pct = int((rows_processed / useful_rows) * 100)
+    self.progress_changed.emit(min(pct, 100))
+Используйте код с осторожностью.

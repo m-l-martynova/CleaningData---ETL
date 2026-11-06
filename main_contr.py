@@ -1,15 +1,15 @@
 from typing import cast, Iterator, TypedDict, Optional
-from views import MainView, DialogLoaderExcelView, DialogLoaderCsvView, DialogChoiceSheets
-from loader_excel_contr import DialogLoaderExcelController
-from loader_csv_contr import DialogLoaderCsvController
+from views import MainView, DialogLoaderView, DialogChoiceSheets
+from loader_contr import DialogLoaderController
 from choice_sheets_contr import DialogChoiceSheetsController
 from cleaning_data import DataToPandas
-import pandas as pd
 from PySide6.QtWidgets import (QApplication, QMainWindow, QTableView, QCheckBox, QDialog,
                              QPushButton, QWidget, QFileDialog, QMessageBox, QLabel, QHeaderView)
 from PySide6.QtCore import Qt, QThread, Signal, Slot
-from util_files import get_extension, get_excel_data, get_excel_info, get_csv_info, clear_df, load_csv_file, CsvConfig
-from util_qt import set_equal_interactive_columns
+from util_files import get_extension, get_excel_data, get_excel_info, get_csv_info, clear_df, get_csv_file, CsvConfig
+from util_qt import set_equal_interactive_columns, customize_window_size, set_model_to_table
+import pandas as pd
+import os
 
 ###################################
 # Класс потока загрузки CSV файла #
@@ -65,7 +65,7 @@ class CsvLoaderThread(QThread):
             return
         
         # 100% и отправка результата
-        self.progress_changed.emit(100)
+        self.progress_changed.emit(95)
         self.loading_finished.emit({'bad_lines_list': bad_lines_list, 'df': df})
         return
 
@@ -80,10 +80,12 @@ class MainController:
         self.model = model
         self.view = MainView()
         self.loader_thread: Optional[CsvLoaderThread] = None
-        self.file_path:str = '' 
+        self.file_path:str = ''
+        self.big_size: bool = False
         # Ширина для настройки отображения таблиц с данными
         self.width_table = 0
-
+        # Словарь с новыми заголовками
+        self.new_headers_dict = {}
 
         # Обработчик кнопки Выберите файл
         self.view.btnChoiceFile.clicked.connect(self.load_data)
@@ -132,42 +134,30 @@ class MainController:
         print(f"Загрузка завершена! Успешно прочитано строк: {len(df)}")
         print(f"Найдено битых строк: {len(bad_lines_list)}")
 
-        # Разблокируем кнопку назад
+        # Разблокируем кнопку выбора файла
         self.view.btnChoiceFile.setEnabled(True)
         
-        df = clear_df(df)
-        model = DataToPandas(df)
-        table = QTableView()
-        table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
-        table.setModel(model)
-        model.update_data(df)
-        
-        # Настройка отображения колонок (равные столбцы)
-        set_equal_interactive_columns(table, df.shape[1], self.width_table)
-        
-        self.view.tabData.addTab(table, 'Данные')
-        self.view.leChoiceFile.setText(self.file_path)
-        self.view.progressBar.setVisible(False)
+        if self.new_headers_dict is not None:
+            df = clear_df(df, row_skip=1)
+            # Получаем список с заголовком
+            new_header_list = self.new_headers_dict.get('csv')
+            if new_header_list is not None and len(new_header_list) == len(df.columns):
+                df.columns = new_header_list
+        else:
+            df = clear_df(df)
 
+        table = set_model_to_table(df, self.width_table)
+        if table is not None:
+            self.view.tabData.addTab(table, 'csv')
+            self.view.leChoiceFile.setText(self.file_path)
+            self.view.progressBar.setVisible(False)
+        # Если есть битые строки
         if len(bad_lines_list) > 0:
             QMessageBox.warning(self.view, 'Предупреждение', 
                                 f'При загрузке файла\n{self.file_path}\n'         
                                 f'обнаружены строки, не соответствующие общему формату.')
             print(bad_lines_list)
 
-    #########################################
-    # Подгонка ширины диалогового окна      #
-    # предпросмотра по ширине главного окна #
-    #########################################
-    def customize_window_size(self, dialog_view: QDialog):
-        main_size = self.view.geometry()
-        dialog_loader_size = dialog_view.geometry()
-        dialog_view.setGeometry(
-            main_size.x(),          
-            main_size.y(),        
-            main_size.width()-20,      
-            main_size.height()-20 
-        )
 
     ################################################
     # Загрузка файла данных (.xlsx, .xls или .csv) #
@@ -185,10 +175,16 @@ class MainController:
                                                    "", extension)
         if not self.file_path:
             return
-        
+        # Определяем размер файла в мегабайтах
+        file_size_mb = os.path.getsize(self.file_path) / (1024 * 1024)
+        if file_size_mb > 15:
+            self.big_size = True
+        # Определяем расширение файла
         file_ext = get_extension(self.file_path)
         try:
-            # Если расширение файла - это Excel
+            # Если расширение файла - это Excel (".xlsx", ".xls")
+            # При необходимости можно добавить xlsb, 
+            # но надо добавлять в функцию обзора, а может и чтения
             if file_ext in (".xlsx", ".xls"):
                 # Получаем информацию о файле
                 excel_info = get_excel_info(self.file_path)
@@ -215,15 +211,15 @@ class MainController:
                 
                 # Создаем окно просмотра первых 30 строк каждой страницы Excel
                 # (чтобы пользователь мог указать заголовки для листов)
-                dialog_loader_excel_veiw = DialogLoaderExcelView(parent=self.view)
-                dialog_loader_excel_contr = DialogLoaderExcelController(self.file_path, dialog_loader_excel_veiw,
-                                                            parent_width=self.view.width(), sheets_dict=sheets_info)
+                dialog_loader_excel_veiw = DialogLoaderView('excel', parent=self.view)
+                dialog_loader_excel_contr = DialogLoaderController(self.file_path, dialog_loader_excel_veiw,
+                                                            parent_width=self.view.width(), mode='excel', sheets_dict=sheets_info)
                 
                 dialog_loader_excel_contr.load_excel()
 
                 # Подгонка ширины диалогового окна предпросмотра
                 # по ширине главного окна
-                self.customize_window_size(dialog_loader_excel_veiw)
+                customize_window_size(self.view, dialog_loader_excel_veiw)
 
                 # Настраиваем автоудаление диалога предпросмотра Excel
                 dialog_loader_excel_veiw.finished.connect(dialog_loader_excel_veiw.deleteLater)
@@ -231,26 +227,20 @@ class MainController:
                 # Берем результат работы диалога предпросмотра Excel
                 result_dialog = dialog_loader_excel_veiw.exec()
                 if result_dialog == QDialog.DialogCode.Accepted:
-                    new_headers = dialog_loader_excel_contr.get_new_headers_dict()
+                    self.new_headers_dict = dialog_loader_excel_contr.get_new_headers_dict()
                     selected_rows = dialog_loader_excel_contr.get_selected_rows_dict()
                     # Получаем полные данные из Excel с учетом новых заголовков
-                    excel_sheets = get_excel_data(self.file_path, new_headers, selected_rows)
+                    excel_sheets = get_excel_data(self.file_path, self.new_headers_dict, selected_rows)
                     self.view.tabData.clear() 
                     # Выводим данные на закладки
                     for sheet_name, df in excel_sheets.items():
-                        cur_model = DataToPandas(df)
-                        cur_table = QTableView()
-                        cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
-                        cur_table.setModel(cur_model)
-                        cur_model.update_data(df)
-                        # Настройка отображения колонок (равные столбцы)
-                        set_equal_interactive_columns(cur_table, df.shape[1], self.width_table)
-                        # На всякий случай гарантируем жирность через CSS (если стили ОС попытаются его перекрыть)
-                        cur_table.setStyleSheet("QHeaderView::section { font-weight: bold; }")
-                        self.view.tabData.addTab(cur_table, str(sheet_name))
+                        cur_table = set_model_to_table(df, self.width_table)
+                        if cur_table is not None:
+                            self.view.tabData.addTab(cur_table, str(sheet_name))
                     # После загрузки данных устанавливаем
                     # первую вкладку
-                    self.view.tabData.setCurrentIndex(0) 
+                    if self.view.tabData.count() > 0: 
+                        self.view.tabData.setCurrentIndex(0) 
                     # Обновляем информацию о пути к файлу
                     self.view.leChoiceFile.setText(self.file_path)   
                 else:
@@ -264,36 +254,32 @@ class MainController:
                     QMessageBox.critical(self.view, 'Ошибка', csv_config.message)
                     return
                 
-                dialog_loader_csv_view = DialogLoaderCsvView(self.view)
-                dialog_loader_csv_contr = DialogLoaderCsvController(self.file_path, dialog_loader_csv_view, 
-                                                                    parent_width=self.view.width(), csv_config=csv_config)
+                dialog_loader_csv_view = DialogLoaderView('csv', self.view)
+                dialog_loader_csv_contr = DialogLoaderController(self.file_path, dialog_loader_csv_view, 
+                                                                    parent_width=self.view.width(), mode='csv', csv_config=csv_config)
                 dialog_loader_csv_contr.load_csv(self.file_path)
 
                 # Подгонка ширины диалогового окна предпросмотра
                 # по ширине главного окна
-                self.customize_window_size(dialog_loader_csv_view)
+                customize_window_size(self.view, dialog_loader_csv_view)
 
                 # Настраиваем автоудаление диалога предпросмотра CSV
                 dialog_loader_csv_view.finished.connect(dialog_loader_csv_view.deleteLater)
                 result_dialog = dialog_loader_csv_view.exec()
                 if result_dialog == QDialog.DialogCode.Accepted:
                     self.view.tabData.clear()
+                    self.new_headers_dict = dialog_loader_csv_contr.get_new_headers_dict()
                     # Загрузка данных CSV
-                    if csv_config.rows < 20000:
+                    if csv_config.rows < 20000 and csv_config.cols < 50:
                         # Загрузка маленького файла
-                        result_load = load_csv_file(self.file_path, count_rows=None, csv_config=csv_config)
+                        result_load = get_csv_file(self.file_path, self.new_headers_dict, count_rows=None, csv_config=csv_config)
                         if result_load is None or result_load['df'] is None:
                             return QMessageBox.critical(self.view, 'Ошибка', f'Не удалось загрузить файл:\n{self.file_path}')
                         df = result_load['df']
-                        df = clear_df(df)
-                        model = DataToPandas(df)
-                        table = QTableView()
-                        table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
-                        table.setModel(model)
-                        model.update_data(df)
-                        # Настройка отображения колонок (равные столбцы)
-                        set_equal_interactive_columns(table, df.shape[1], self.width_table)
-                        self.view.tabData.addTab(table, 'Данные')
+                        table = set_model_to_table(df, self.width_table)
+                        if table is not None:
+                            self.view.tabData.addTab(table, 'csv')
+                        # Если есть битые строки    
                         if result_load['bad_lines_list'] is not None:
                             QMessageBox.warning(self.view, 'Предупреждение', 
                                                 f'При загрузке файла\n{self.file_path}\n'         
@@ -302,7 +288,7 @@ class MainController:
                     else:
                         # Загрузка большого файла
                         self.load_big_csv(csv_config)
-
+                    # Обновляем информацию о пути к файлу
                     self.view.leChoiceFile.setText(self.file_path)
                 else:
                     return
