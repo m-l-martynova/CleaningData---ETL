@@ -1,7 +1,7 @@
 #from pathlib import Path
 from typing import cast
 from views import DialogLoaderView
-from cleaning_data import DataToPandas
+from data_to_pandas import DataToPandas
 from PySide6.QtWidgets import (QTableView, QPushButton, QWidget, QMessageBox, 
                                QPlainTextEdit, QTabWidget, QHeaderView, QFrame, QVBoxLayout)
 from PySide6.QtCore import QModelIndex, Qt

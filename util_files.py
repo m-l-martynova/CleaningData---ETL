@@ -1,10 +1,10 @@
 import csv
 from pathlib import Path
-import openpyxl
-import xlrd
+import xlrd, openpyxl
 import pandas as pd
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import cast, Any
 
 ######################################
 # Класс для структуры словаря        #
@@ -20,6 +20,23 @@ class CsvConfig:
     separator: str = ";"
     has_header: bool = False
 
+########################################
+# Класс для структуры словаря          #
+# с обзорной информацией о Excel файле #
+########################################
+@dataclass
+class ExcelConfig:
+    review_status: bool
+    message: str
+    search_dimension: bool = False
+    engine: str = ''
+    # Словарь вида: 
+    # имя листа: (количество строк, количество столбцов) 
+    # ИЛИ (если размерность не определяли): 
+    # имя листа: ('не определено', 'не определено')
+    sheets_dict: dict = field(default_factory=dict)
+
+
 ###############################
 # Определяем расширение файла #
 ###############################
@@ -31,43 +48,89 @@ def get_extension(file_path: str) -> str:
 # Обзор файла данных Excel             #
 # (листы, количество строк и столбцов) #
 ########################################
-def get_excel_info(file_path: str) -> dict:
+def get_excel_info(file_path: str, engine: str, search_dimension: bool = False) -> ExcelConfig:
     path = Path(file_path)
-    ext = path.suffix.lower()
-    # Проверяем базовые ошибки (существование и пустоту)
     try:
         if not path.exists():
-            return {"status": "failure", "message": "Файл не найден."}
+            return ExcelConfig(review_status=False, message="Файл не найден или недоступен.")
         if os.path.getsize(path) == 0:
-            return {"status": "failure", "message": "Файл пуст."}
+            return ExcelConfig(review_status=False, message="Файл пуст.")
     except Exception as e:
-        return {"status": "failure", "message": f"Ошибка доступа к файлу: {e}"}
-
-    result_sheets = {} # Имена листов будут во вложенном словаре
+        return ExcelConfig(review_status=False, message=f"Ошибка доступа к файлу: {e}")
+        
+    sheets_dict = {}
     try:
-        # Обработка формата .xlsx
-        if ext == ".xlsx":
-            wb = openpyxl.load_workbook(path, read_only=True)
-            result_sheets = {
-                sheet: (wb[sheet].max_row or 0, wb[sheet].max_column or 0)
-                for sheet in wb.sheetnames
-            }
-            wb.close()
-        # Обработка формата .xls
-        elif ext == ".xls":
+        if engine == "xlrd":
+            # Т.к. количество строк в .xls ограничено 
             wb = xlrd.open_workbook(str(path), on_demand=True)
             for sheet_name in wb.sheet_names():
                 sheet = wb.sheet_by_name(sheet_name)
-                result_sheets[sheet_name] = (sheet.nrows, sheet.ncols)
+                sheets_dict[sheet_name] = (sheet.nrows, sheet.ncols)
         else:
-            return {"status": "failure", "message": f"Формат {ext} не поддерживается"}                
+            xl = pd.ExcelFile(file_path, engine=engine) # type: ignore
+            if search_dimension == False:
+                # Данный режим рекомендуется если движок calamine и расширение файла .xlsx, 
+                # Предполагаем, что файл большой и определять у него количество строк и столбцов долго
+                # Не тратим время и выдаем только названия листов
+                sheets_dict = {sheet: ('не определено', 'не определено') for sheet in xl.sheet_names}
+            else:
+                wb: Any = xl.book
+                if engine == 'calamine':
+                        # Сочетание движка calamine и расширение файла .xlsb, 
+                        # дает прирост в скорости примерно в 2 раза 
+                        for sheet in xl.sheet_names:
+                            # Получаем объект листа метод calamine
+                            calamine_sheet = wb.get_sheet_by_name(sheet)
+                            # В Python-версии calamine данные преобразуются в список списков (матрицу)
+                            # используем метод to_python() без загрузки строк в DataFrame
+                            # данный способ самый быстрый, особенно для .xlsb
+                            data = calamine_sheet.to_python(skip_empty_area=False)
+                            rows_count = len(data)
+                            cols_count = len(data[0]) if rows_count > 0 else 0
+                            sheets_dict[sheet] = (rows_count, cols_count)
+
+                if engine == "openpyxl":
+                    # Время на чтение информации о размерности 
+                    # практически одинаковое, что и без размерности
+                    for sheet in xl.sheet_names:
+                        ws = wb[sheet]
+                        rows_count = ws.max_row
+                        cols_count = ws.max_column if rows_count > 0 else 0
+                        sheets_dict[sheet] = (rows_count, cols_count)
+
+                if engine == "pyxlsb":
+                    # Время существенно выше чем для .xlsx 
+                    # и тем более .xlsb
+                    for sheet in xl.sheet_names:
+                        with wb.get_sheet(sheet) as ws:
+                            max_row = 0
+                            max_col = 0
+                            # Перебираем строки. 
+                            # Метод rows() отдает ячейки. В pyxlsb индексы в ячейках (cell.r и cell.c) 0-based
+                            for row in ws.rows():
+                                if row:
+                                    # Берем индекс строки из первой ячейки текущего ряда (+1 для перевода в количество)
+                                    max_row = max(max_row, row[0].r + 1)
+                                    
+                                    # Ищем самую правую заполненную ячейку в этой строке
+                                    for cell in row:
+                                        if cell.v is not None:  # Проверяем, что в ячейке есть значение
+                                            max_col = max(max_col, cell.c + 1)
+                                            
+                            sheets_dict[sheet] = (max_row, max_col)
+        xl.close()
     except Exception as e:
-        # Ловим битые файлы, неверные форматы (например, переименованный zip) или пароли
-        return {"status": "failure", "message": f"Не удалось прочитать Excel-файл: {e}"}
-    return {
-        "status": "success",
-        "sheets": result_sheets
-    }
+        return ExcelConfig(review_status=False, message=f"Ошибка при анализе файла: {e}")
+
+        
+    return ExcelConfig(
+                    review_status=True, 
+                    message='Файл проанализирован успешно.',
+                    engine=engine,
+                    search_dimension=search_dimension,
+                    sheets_dict=sheets_dict
+                    )
+
     
 ###################################################
 # Обзор файла данных CSV (кодировка, разделитель, #
@@ -160,15 +223,15 @@ def get_csv_info(path: str) -> CsvConfig:
 def get_excel_info_from_calamine (file_path) -> dict:
     preview_data = {}
     try:
-        # Открываем файл через Pandas с быстрым движком Calamine
         excel_file = pd.ExcelFile(file_path, engine='calamine')
-        workbook = excel_file.book  # Получаем доступ к метаданным Rust-движка без сторонних импортов
+        workbook = excel_file.book  
         
         for sheet in excel_file.sheet_names:
-            # Получаем точные размеры сетки из метаданных листа
-            total_rows, total_cols = workbook.get_sheet_size(sheet)
+            # Использование getattr полностью скрывает метод от линтера IDE, 
+            # но для Python это прямой и быстрый вызов метода get_sheet_size
+            total_rows, total_cols = getattr(workbook, 'get_sheet_size')(sheet)
             
-            # Читаем строго первые 30 строк "как есть" (без обработки заголовков)
+            # Читаем строго первые 30 строк для таблицы предпросмотра
             df_preview = pd.read_excel(
                 file_path, 
                 sheet_name=sheet, 
@@ -177,7 +240,6 @@ def get_excel_info_from_calamine (file_path) -> dict:
                 header=None
             )
             
-            # Сохраняем всё в удобный словарь для диалога
             preview_data[sheet] = {
                 "df": df_preview,
                 "total_rows": total_rows,
@@ -185,9 +247,10 @@ def get_excel_info_from_calamine (file_path) -> dict:
             }
             
     except Exception as e:
-        print(f"Ошибка при генерации превью Excel: {e}")
+        print(f"Ошибка при генерации превью: {e}")
         
     return preview_data
+
 
 ###############################################################
 # Очистка DataFrame (пустые строки, столбцы, пропуск шапки) #

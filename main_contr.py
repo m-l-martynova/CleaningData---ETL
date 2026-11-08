@@ -1,8 +1,8 @@
-from typing import cast, Iterator, TypedDict, Optional
+from typing import cast, Iterator, Optional
 from views import MainView, DialogLoaderView, DialogChoiceSheets
 from loader_contr import DialogLoaderController
 from choice_sheets_contr import DialogChoiceSheetsController
-from cleaning_data import DataToPandas
+from data_to_pandas import DataToPandas
 from PySide6.QtWidgets import (QApplication, QMainWindow, QTableView, QCheckBox, QDialog,
                              QPushButton, QWidget, QFileDialog, QMessageBox, QLabel, QHeaderView)
 from PySide6.QtCore import Qt, QThread, Signal, Slot
@@ -64,10 +64,30 @@ class CsvLoaderThread(QThread):
             df = pd.DataFrame()
             return
         
-        # 100% и отправка результата
+        # 95% и отправка результата
         self.progress_changed.emit(95)
         self.loading_finished.emit({'bad_lines_list': bad_lines_list, 'df': df})
         return
+
+###############################
+# Класс потока загрузки Excel #
+###############################
+class ExcelLoaderThread(QThread):
+    progress_changed = Signal(int)       # Передает процент выполнения (0-100)
+    loading_finished = Signal(dict)      # Передает итоговый словарь с DataFrame и битыми строками
+    status_changed = Signal(str)
+    chunk_loaded = Signal(pd.DataFrame)
+
+    def __init__(self, file_path: str, new_header: dict, rows_old_header: dict, chunk_size: int=25000):
+        super().__init__()
+        self.file_path = file_path
+        self.new_header = new_header
+        self.rows_old_header = rows_old_header
+        self.chunk_size = chunk_size
+        self.sheets_list = new_header.keys()
+
+    def run(self):
+        pass
 
 
 ##############################

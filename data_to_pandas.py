@@ -12,8 +12,10 @@ class DataToPandas(QAbstractTableModel):
     ###########################################
 
     # Количество строк и колонок
-    def rowCount(self, parent=None): return self._data.shape[0]
-    def columnCount(self, parent=None): return self._data.shape[1]
+    def rowCount(self, parent=None): 
+        return self._data.shape[0]
+    def columnCount(self, parent=None): 
+        return self._data.shape[1]
     
     # Данные для отрисовки таблицы
     #def data(self, index, role=Qt.ItemDataRole.DisplayRole):
@@ -60,10 +62,17 @@ class DataToPandas(QAbstractTableModel):
         self.beginResetModel()
         self._data = new_df
         self.endResetModel()
+
     # Пользовательское удаление строк из таблицы
     def remove_rows(self, rows_indices: list):
         self.beginResetModel()
         self._data = self._data.drop(self._data.index[rows_indices]).reset_index(drop=True)
+        self.endResetModel()
+
+    # Очистка модели
+    def clear_data(self):
+        self.beginResetModel()
+        self._data = pd.DataFrame()
         self.endResetModel()
 
     # Перерисовка талицы для больших файлов

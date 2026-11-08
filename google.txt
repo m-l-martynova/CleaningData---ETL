@@ -1,0 +1,163 @@
+import pandas as pd
+import gc
+from PyQt6.QtWidgets import QTableView
+
+from PyQt6.QtCore import QThread, pyqtSignal
+
+class ExcelReaderWorker(QThread):
+    progress_changed = pyqtSignal(int)      
+    status_changed = pyqtSignal(str)        
+    chunk_loaded = pyqtSignal(pd.DataFrame) 
+    finished_loading = pyqtSignal()         
+
+    def __init__(self, file_path, selected_sheets, headers_dict, chunk_size=25000):
+        super().__init__()
+        self.file_path = file_path
+        self.selected_sheets = selected_sheets  
+        self.headers_dict = headers_dict        
+        self.chunk_size = chunk_size
+
+    def run(self):
+        try:
+            self.status_changed.emit("Анализ структуры файла...")
+            
+            excel_file = pd.ExcelFile(self.file_path, engine='calamine')
+            workbook = excel_file.book 
+            
+            # 1. Расчет общего числа строк через getattr (чтобы ничего не подчеркивалось)
+            total_rows_to_process = 0
+            for sheet in self.selected_sheets:
+                t_rows, _ = getattr(workbook, 'get_sheet_size')(sheet)
+                header_row = self.headers_dict.get(sheet, 0)
+                useful_rows = max(0, t_rows - header_row - 1)
+                total_rows_to_process += useful_rows
+
+            rows_processed = 0
+
+            # 2. Потоковое чтение порциями через nrows и skiprows
+            for sheet in self.selected_sheets:
+                self.status_changed.emit(f"Загрузка листа: {sheet}...")
+                header_row = self.headers_dict.get(sheet, 0)
+                
+                current_skip = 0  # Сброс счетчика прочитанных строк для нового листа
+                
+                while True:
+                    # Читаем фиксированную порцию (например, 25 000 строк)
+                    # Вырезаем заголовок, а skiprows указывает, сколько строк данных пропустить дальше
+                    chunk = pd.read_excel(
+                        self.file_path,
+                        sheet_name=sheet,
+                        engine='calamine',
+                        nrows=self.chunk_size,
+                        header=header_row,
+                        skiprows=range(header_row + 1, header_row + 1 + current_skip) if current_skip > 0 else None
+                    )
+                    
+                    # Если порция пустая — лист закончился, переходим к следующему
+                    if chunk.empty:
+                        break
+                        
+                    # Отправляем готовую порцию (DataFrame) напрямую в вашу модель QTableView
+                    self.chunk_loaded.emit(chunk)
+                    
+                    # Суммируем прогресс
+                    current_skip += len(chunk)
+                    rows_processed += len(chunk)
+                    
+                    if total_rows_to_process > 0:
+                        pct = int((rows_processed / total_rows_to_process) * 100)
+                        self.progress_changed.emit(min(pct, 100))
+                        
+                    # Если прочитанный кусок меньше размера чанка, значит это был финал листа
+                    if len(chunk) < self.chunk_size:
+                        break
+            
+            self.status_changed.emit("Импорт успешно завершен!")
+            self.finished_loading.emit()
+
+        except Exception as e:
+            self.status_changed.emit(f"Ошибка импорта: {str(e)}")
+            self.finished_loading.emit()
+
+"""
+Когда будете внедрять код, держите в голове три ключевых ориентира для успешной интеграции:
+1. Связь сигналов: Направляйте сигнал chunk_loaded строго на метод вашей модели (наподобие update_data_chunk), а выполнение этого метода обязательно должно происходить в главном потоке.
+2. Индивидуальные заголовки: Не забудьте передавать из диалога разметки именно словарь (например, {'Лист1': 2, 'Лист2': 0}), чтобы фоновый поток правильно рассчитывал skiprows для каждого листа в отдельности.
+3. Очистка памяти: Всегда вызывайте gc.collect() при закрытии вкладок, чтобы гигабайты старых данных не оседали мертвым грузом в оперативной памяти.
+"""
+
+def clear_tabs_and_free_memory(self):
+    """
+    Полностью очищает QTabWidget и гарантирует, 
+    что миллионы строк из моделей удалены из оперативной памяти.
+    """
+    # 1. Пробегаемся по всем текущим вкладкам
+    for i in range(self.view.tabData.count()):
+        tab_widget = self.view.tabData.widget(i)
+        if tab_widget:
+            # Находим QTableView на этой вкладке
+            table_view = tab_widget.findChild(QTableView)
+            if table_view and table_view.model():
+                model = table_view.model()
+                
+                # Сообщаем Qt, что модель сейчас обнулится (снимает выделения, скролл)
+                model.beginResetModel()
+                
+                # Находим переменную, где хранятся ваши данные, и очищаем её.
+                # Замените '_df' или '_data' на имя вашей переменной в модели.
+                if hasattr(model, '_df'):
+                    model._df = pd.DataFrame()  # Удаляем старый DataFrame
+                elif hasattr(model, '_data'):
+                    model._data.clear()         # Если у вас там список/словарь
+                
+                model.endResetModel()
+                
+                # Отвязываем модель от таблицы, разрушая связь
+                table_view.setModel(None)
+
+    # 2. Удаляем сами вкладки из графического интерфейса
+    self.view.tabData.clear()
+    
+    # 3. Принудительно заставляем Python очистить память и вернуть её системе
+    gc.collect()
+
+    import gc
+import pandas as pd
+
+def clear_tabwidget(tab_widget: QTabWidget) -> None:
+    for i in range(tab_widget.count()):
+        tab = tab_widget.widget(i)
+        if tab is None:
+            continue
+
+        # 1. Сбрасываем модели у всех таблиц внутри таба
+        for table in tab.findChildren(QTableView):
+            model = table.model()
+            table.setModel(None)
+            if model is not None:
+                # тяжёлое — в модели, обнуляем до того, как она умрёт
+                if hasattr(model, "_df"):
+                    model._df = pd.DataFrame()
+                # если модель без родителя — убираем и её
+                if model.parent() is None:
+                    model.deleteLater()
+
+        # 2. Уничтожаем сам таб
+        tab.setParent(None)
+        tab.deleteLater()
+
+    tab_widget.clear()
+    gc.collect()
+
+    
+    
+import tracemalloc, gc
+# трейс на необходимость gc.collect()#
+def check():
+    tracemalloc.start()
+    clear_tabwidget(tab_widget)   # вариант с gc.collect()
+    snap1 = tracemalloc.take_snapshot()
+    gc.collect()
+    snap2 = tracemalloc.take_snapshot()
+    print("после gc:", sum(s2.size for s in snap2.statistics('lineno')) / 1024**2, "МБ")
+    print("до   gc:", sum(s.size for s in snap1.statistics('lineno')) / 1024**2, "МБ")

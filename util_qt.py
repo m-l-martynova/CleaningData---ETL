@@ -1,6 +1,7 @@
-from PySide6.QtWidgets import QTableView, QHeaderView, QWidget, QDialog, QTableView
-from cleaning_data import DataToPandas
+from PySide6.QtWidgets import QTableView, QHeaderView, QWidget, QDialog, QTableView, QTabWidget, QApplication
+from data_to_pandas import DataToPandas
 import pandas as pd
+import gc
 
 #############################################################
 # Выравнивание колонок для таблиц с листами Excel в tabData #
@@ -37,7 +38,9 @@ def customize_window_size(parent: QWidget, dialog_view: QDialog, percent_width: 
         y = main_size.y()
     dialog_view.setGeometry(x, y, w, h)
 
-
+################################
+# Передача данных в QTableView #
+################################
 def set_model_to_table(df: pd.DataFrame, width_table: int) -> QTableView | None:
     cur_model = DataToPandas(df)
     cur_table = QTableView()
@@ -48,3 +51,31 @@ def set_model_to_table(df: pd.DataFrame, width_table: int) -> QTableView | None:
     set_equal_interactive_columns(cur_table, df.shape[1], width_table)
     cur_table.setStyleSheet("QHeaderView::section { font-weight: bold; }")
     return cur_table
+
+###############################
+# Очистка данных в QTableView #
+# (после больших файлов)      #
+###############################
+def clear_tabwidget (tab_widget: QTabWidget):
+    for i in range(tab_widget.count()):
+        tab = tab_widget.widget(i)
+        if tab is None:
+            continue
+        for table in tab.findChildren(QTableView):
+            model = table.model()
+            table.setModel(None)
+            if model is not None:
+                if isinstance(model, DataToPandas):
+                    model.clear_data()
+                if model.parent() is None:
+                    model.deleteLater()
+        tab.setParent(None)
+        tab.deleteLater()
+
+    tab_widget.clear()
+    # Выполняем удаление данных из модели незамедлительно 
+    # (возможно это избыточно, надо посмотреть)
+    QApplication.processEvents()
+    # Принудительно вызываем сборщик мусора
+    # (возможно это избыточно, надо посмотреть)
+    gc.collect()
