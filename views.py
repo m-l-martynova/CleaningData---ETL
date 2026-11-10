@@ -11,6 +11,8 @@ class MainView(QMainWindow, Ui_MainWindow):
         self.setupUi(self)
         self.progressBar.setVisible(False)
 
+    #def set_enabled 
+
 # Загрузка файлов Excel и CSV
 class DialogLoaderView(QDialog, Ui_DialogLoader):
     def __init__(self, mode: str, parent=None):

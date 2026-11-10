@@ -1,4 +1,5 @@
-from PySide6.QtWidgets import QTableView, QHeaderView, QWidget, QDialog, QTableView, QTabWidget, QApplication
+from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QApplication, 
+                               QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit)
 from data_to_pandas import DataToPandas
 import pandas as pd
 import gc
@@ -56,7 +57,9 @@ def set_model_to_table(df: pd.DataFrame, width_table: int) -> QTableView | None:
 # Очистка данных в QTableView #
 # (после больших файлов)      #
 ###############################
-def clear_tabwidget (tab_widget: QTabWidget):
+def _clear_tabwidget (tab_widget: QTabWidget):
+    if tab_widget.count() == 0:
+        return
     for i in range(tab_widget.count()):
         tab = tab_widget.widget(i)
         if tab is None:
@@ -79,3 +82,44 @@ def clear_tabwidget (tab_widget: QTabWidget):
     # Принудительно вызываем сборщик мусора
     # (возможно это избыточно, надо посмотреть)
     gc.collect()
+
+def clear_tabwidget(tab_widget: QTabWidget):
+    if tab_widget.count() == 0:
+        return
+    # Идем с конца к началу, чтобы индексы не плыли при удалении
+    for i in range(tab_widget.count() - 1, -1, -1):
+        tab = tab_widget.widget(i)
+        if tab is None:
+            continue
+        for table in tab.findChildren(QTableView):
+            model = table.model()
+            table.setModel(None)  # Отвязываем модель от отображения
+            if model is not None:
+                # Очищаем тяжелый DataFrame внутри модели
+                if isinstance(model, DataToPandas):
+                    model.clear_data()
+                # Проверяем, что это именно объект Qt (имеет метод deleteLater)
+                if hasattr(model, 'deleteLater'):
+                    if model.parent() is None:
+                        model.deleteLater()
+        # Удаляем саму вкладку
+        tab_widget.removeTab(i) 
+        tab.deleteLater()       
+    # Просим Qt обработать все deleteLater() прямо сейчас
+    QApplication.processEvents()
+    # Вызываем сборщик мусора
+    gc.collect()
+
+
+####################################
+# Массово включает или выключает   #
+# все элементы управления на форме #
+####################################
+def set_enabled_controls(parent: QWidget, enabled: bool):
+    # Перечисляем основные типы интерактивных виджетов
+    control_types = (QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit)
+    
+    # Ищем их по всему главному окну self.view
+    for widget_type in control_types:
+        for widget in parent.findChildren(widget_type):
+            widget.setEnabled(enabled)

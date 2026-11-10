@@ -1,16 +1,15 @@
 # Разные функции
-import xlrd
+import xlrd, csv, openpyxl
 from pathlib import Path
-import openpyxl
 import os
 import pandas as pd
-from typing import Any
+from typing import Any, cast
 import gc
 import time
-import openpyxl, xlrd
 from python_calamine import CalamineWorkbook
-from typing import cast
-
+from util_files import CsvConfig
+from PySide6 import QTabWidget, QTableView, QApplication
+from data_to_pandas import DataToPandas
 
 ########################################
 # Обзор файла данных Excel             #
@@ -218,4 +217,121 @@ def get_excel_info_from_calamine (file_path) -> dict:
         print(f"Ошибка при генерации превью: {e}")
         
     return preview_data
+
+####################################################
+# Обзор файла данных CSV (кодировка, разделитель,  #
+# количество строк и столбцов, флаг заголовка)     #
+# первоначальный вариант с приблизительным         #
+# определением количества строк через размер файла #
+####################################################
+def get_csv_info(path: str) -> CsvConfig:
+    # Получаем точный размер файла на диске
+    try:
+        file_size_bytes = os.path.getsize(path)
+    except FileNotFoundError:
+        return CsvConfig(review_status=False, message="Файл не найден или недоступен.")
+
+    if file_size_bytes == 0:
+        return CsvConfig(review_status=False, message="Файл пуст.")
+    
+    # Перехватываем битые строки в CSV
+    bad_lines_list = []
+    def handle_bad_lines(bad_line):
+        # bad_line — это список элементов строки, которую не удалось распарсить
+        bad_lines_list.append(bad_line)
+        # Возвращаем None, чтобы Pandas пропустил эту строку в финальном DataFrame
+        return None
+
+    # Определяем кодировку
+    encoding = "utf-8"
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            f.read(2048)
+    except UnicodeDecodeError:
+        encoding = "windows-1251"
+
+    # Анализируем кусочек файла (разделитель и заголовки)
+    with open(path, "r", encoding=encoding, errors="ignore") as f:
+        sample = f.read(4096)  
+        if not sample:
+            return CsvConfig(review_status=False, message="Файл пуст.")
+
+        sniffer = csv.Sniffer()
+        try:
+            dialect = sniffer.sniff(sample, delimiters=",;\t")
+            # Проверяем, есть ли заголовки (True/False)
+            has_header = sniffer.has_header(sample)
+        except csv.Error:
+            dialect = csv.excel
+            dialect.delimiter = ";"
+            has_header = False  # Если структура сложная, безопаснее считать, что заголовков нет
+
+    # Считаем примерный вес строк (первые 100 строк)
+    with open(path, "r", encoding=encoding, errors="ignore") as f:
+        reader = csv.reader(f, dialect)
+        
+        sample_rows_count = 0
+        sample_bytes_count = 0
+        num_cols = 0
+        
+        for row in reader:
+            if sample_rows_count == 0:
+                num_cols = len(row)
+                
+            # Оценка веса строки в байтах
+            row_length = sum(len(cell) for cell in row) + len(row) + 2
+            sample_bytes_count += row_length
+            sample_rows_count += 1
+            
+            if sample_rows_count >= 100:
+                break
+
+        if sample_rows_count == 0:
+            avg_row_size = 1
+            estimated_rows = 0
+        else:
+            avg_row_size = sample_bytes_count / sample_rows_count
+            estimated_rows = round(file_size_bytes / avg_row_size)
+
+    # Возвращаем полный набор параметров
+    return CsvConfig(
+            review_status = True,
+            message = "Обзор файла выполнен успешно.",
+            rows = estimated_rows,
+            cols = num_cols,
+            encoding = encoding,
+            separator = dialect.delimiter,
+            has_header = has_header
+             )
+
+###############################
+# Очистка данных в QTableView #
+# (после больших файлов)      #
+###############################
+# первый вариант
+def clear_tabwidget (tab_widget: QTabWidget): # # type: ignore
+    if tab_widget.count() == 0:
+        return
+    for i in range(tab_widget.count()):
+        tab = tab_widget.widget(i)
+        if tab is None:
+            continue
+        for table in tab.findChildren(QTableView):
+            model = table.model()
+            table.setModel(None)
+            if model is not None:
+                if isinstance(model, DataToPandas):
+                    model.clear_data()
+                if model.parent() is None:
+                    model.deleteLater()
+        tab.setParent(None)
+        tab.deleteLater()
+
+    tab_widget.clear()
+    # Выполняем удаление данных из модели незамедлительно 
+    # (возможно это избыточно, надо посмотреть)
+    QApplication.processEvents() # type: ignore
+    # Принудительно вызываем сборщик мусора
+    # (возможно это избыточно, надо посмотреть)
+    gc.collect()
 

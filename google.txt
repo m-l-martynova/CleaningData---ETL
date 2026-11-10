@@ -161,3 +161,314 @@ def check():
     snap2 = tracemalloc.take_snapshot()
     print("после gc:", sum(s2.size for s in snap2.statistics('lineno')) / 1024**2, "МБ")
     print("до   gc:", sum(s.size for s in snap1.statistics('lineno')) / 1024**2, "МБ")
+
+
+
+    Второй способ (потоковая отправка листов по одному через сигналы) — это действительно лучшее инженерное решение для больших файлов. Оно экономит оперативную память и делает интерфейс живым.
+При таком подходе QProgressDialog меняет свою роль: вместо «застывшей крутилки» (режим 0, 0) он превращается в честный пошаговый прогресс-бар, который наглядно показывает пользователю: «Загружается лист 2 из 5...».
+Окошко ожидания создается один раз в самом начале, а закрывается только тогда, когда поток полностью закончит работу.
+
+Как это работает (Пошаговый алгоритм)
+
+1. В самом начале (перед стартом потока) вы создаете и показываете QProgressDialog. Но теперь вы передаете ему реальное количество листов.
+2. Поток читает первый лист и через сигнал sheet_loaded отправляет его в главный поток.
+3. Главный поток принимает DataFrame, мгновенно создает вкладку, рисует таблицу и делает progress.setValue(текущий_индекс). Окно обновляет текст и двигает полосу.
+4. Поток читает следующий лист, и всё повторяется.
+5. Когда поток сигнализирует о полном завершении (loading_finished), вы окончательно закрываете окно прогресса и разблокируете интерфейс.
+
+Полный пример реализации
+
+
+Шаг 1. Сигналы в вашем Excel-потоке (ExcelLoaderThread)
+
+Ваш поток теперь должен иметь два сигнала: один для каждого листа, второй — финальный.
+python
+class ExcelLoaderThread(QThread):
+    # Сигнал отправляет: (имя_листа, dataframe, общее_количество_листов)
+    sheet_loaded = Signal(str, pd.DataFrame, int)
+    # Финальный сигнал завершения всего потока
+    loading_finished = Signal()
+
+    def run(self):
+        # Получаем список всех листов без загрузки самих данных (это быстро)
+        excel_file = pd.ExcelFile(self.file_path)
+        sheet_names = excel_file.sheet_names
+        total_sheets = len(sheet_names)
+
+        for i, sheet_name in enumerate(sheet_names):
+            # Читаем листы по одному
+            df = pd.read_excel(self.file_path, sheet_name=sheet_name)
+            
+            # Отправляем лист в главный интерфейс
+            # i + 1 — это номер текущего шага для прогресс-бара
+            self.sheet_loaded.emit(sheet_name, df, total_sheets)
+            
+        self.loading_finished.emit()
+Используйте код с осторожностью.
+
+Шаг 2. Логика в Главном Контроллере (MainController)
+
+Чтобы окно прогресса было доступно между разными сигналами, мы сохраняем ссылку на него в self.progress_dialog.
+python
+# 1. Метод, который запускает загрузку (например, по кнопке)
+def start_excel_loading(self):
+    # Мгновенно блокируем все кнопки
+    toggle_ui_controls(self.view, False)
+    
+    # Сначала очищаем старые вкладки
+    self.clear_tabwidget(self.view.tabData)
+
+    # Создаем диалог прогресса БЕЗ режима крутилки. Задаем диапазон от 0 до 100
+    # Значения минимума/максимума мы перепишем динамически, когда узнаем число листов
+    self.progress_dialog = QProgressDialog("Подготовка к чтению файла...", "", 0, 100, self.view)
+    self.progress_dialog.setWindowTitle("Загрузка листов Excel")
+    self.progress_dialog.setModal(True)
+    self.progress_dialog.setCancelButton(None)
+    self.progress_dialog.setMinimumDuration(0)
+    self.progress_dialog.show()
+    
+    QApplication.processEvents()
+
+    # Запускаем поток
+    self.loader_thread = ExcelLoaderThread(self.file_path)
+    # Подключаем два разных сигнала!
+    self.loader_thread.sheet_loaded.connect(self.on_sheet_loaded)
+    self.loader_thread.loading_finished.connect(self.on_all_loading_complete)
+    self.loader_thread.start()
+
+
+# 2. Слот, который ловит КАЖДЫЙ ЛИСТ по отдельности
+@Slot(str, pd.DataFrame, int)
+def on_sheet_loaded(self, sheet_name: str, df: pd.DataFrame, total_sheets: int):
+    # Обновляем диапазон прогресс-бара под реальное количество листов
+    self.progress_dialog.setMaximum(total_sheets)
+    
+    # Меняем текст: пользователь видит, какой конкретно лист сейчас обрабатывается
+    self.progress_dialog.setLabelText(f"Отрисовка листа: {sheet_name}...")
+    
+    # --- ОТРИСОВКА В КЛАДКИ (Происходит пошагово) ---
+    tab = QWidget()
+    tab_layout = QVBoxLayout(tab)
+    tab_layout.setContentsMargins(0, 0, 0, 0)
+    
+    table_view = QTableView(tab)
+    tab_layout.addWidget(table_view)
+    
+    sheet_model = DataToPandas(pd.DataFrame())
+    sheet_model.set_data(df)
+    table_view.setModel(sheet_model)
+    
+    self.set_equal_interactive_columns(table_view, len(df.columns), self.width_table)
+    self.view.tabData.addTab(tab, sheet_name)
+    # ------------------------------------------------
+
+    # Двигаем ползунок прогресс-бара вперед. 
+    # Так как мы в главном потоке, он гарантированно сделает шаг анимации!
+    current_value = self.view.tabData.count() # Количество уже созданных вкладок
+    self.progress_dialog.setValue(current_value)
+    
+    # Даем интерфейсу перерисоваться перед тем, как поток пришлет следующий лист
+    QApplication.processEvents()
+
+
+# 3. Слот, который срабатывает, когда ВСЕ листы загружены
+@Slot()
+def on_all_loading_complete(self):
+    # Закрываем наше окно прогресса
+    if self.progress_dialog:
+        self.progress_dialog.close()
+        
+    # Разблокируем кнопки
+    toggle_ui_controls(self.view, True)
+    
+    # Восстанавливаем зависимости чекбоксов
+    current_type = self.view.cbxFileType.currentText()
+    self.on_chb_file_type_changed(current_type)
+Используйте код с осторожностью.
+
+Почему при этом способе прогресс-бару ХВАТИТ сил мигать и двигаться?
+
+В первом способе интерфейс зависал, потому что мы отдавали ему огромный массив данных целиком, и метод table_render забивал поток на несколько секунд непрерывной работы.
+Во втором способе нагрузка дробная. Программа работает по схеме: «Чуть-чуть посчитали в потоке -> Отдали один лист в GUI -> GUI отрисовал одну вкладку -> Сделал шаг прогресс-бара -> Вызвал processEvents() (интерфейс ожил и моргнул) -> Повторили». Благодаря QApplication.processEvents() после каждого листа, операционная система видит, что программа постоянно «дышит», и прогресс-бар будет двигаться плавно, красиво изменяя текст прямо на глазах у пользователя.
+Для CSV-файла этот же алгоритм отработает идеально: total_sheets будет равен 1, полоса мгновенно заполнится до 1/1 и окно закроется. Понятна ли вам логика разделения на sheet_loaded (для каждого листа) и loading_finished (финал)?
+
+
+Отлично! Переход на единый конфиг и пошаговую отправку данных — это лучшее архитектурное решение.
+Давайте напишем внутреннюю структуру метода run() для CsvLoaderThread так, чтобы он работал по точно такой же схеме, как и Excel (через сигнал sheet_loaded), но выполнял всего одну итерацию (так как у CSV всегда один условный «лист»).
+Вот готовый код для обновленного CSV-потока, принимающего универсальный FileConfig:
+python
+import os
+import pandas as pd
+from typing import Iterator
+from PySide6.QtCore import QThread, Signal
+# Если используете dataclasses:
+# from your_config_module import FileConfig 
+
+class CsvLoaderThread(QThread):
+    # Сигналы полностью совпадают с Excel-потоком для унификации!
+    # Передает: (имя_вкладки, dataframe, общее_количество_листов)
+    sheet_loaded = Signal(str, pd.DataFrame, int)
+    
+    # Сигнал об окончании всей работы (передаем битые строки, если они есть)
+    loading_finished = Signal(list) 
+
+    def __init__(self, config: FileConfig):
+        super().__init__()
+        self.config = config
+
+    def run(self):
+        bad_lines_list: list[list[str]] = []
+        
+        def handle_bad_lines(bad_line: list[str]) -> None:
+            bad_lines_list.append(bad_line)
+            return None
+        
+        chunk_size = 5000 
+        chunks = []
+        rows_read = 0
+        
+        # Получаем красивое имя для будущей вкладки (просто имя файла без пути)
+        sheet_name = os.path.basename(self.config.file_path)
+        
+        try:
+            # Используем настройки из нашего универсального конфига
+            reader: Iterator[pd.DataFrame] = pd.read_csv(
+                self.config.file_path, 
+                sep=self.config.separator, 
+                encoding=self.config.encoding, 
+                header=None, 
+                on_bad_lines=handle_bad_lines, 
+                engine='python',
+                chunksize=chunk_size
+            )
+            
+            for chunk in reader:
+                chunks.append(chunk)
+                rows_read += len(chunk)
+                
+                # Опционально: здесь можно было бы слать промежуточный прогресс,
+                # но так как мы унифицируем логику под "постраничную" загрузку листов,
+                # мы соберем этот единственный лист и отправим его целиком.
+
+            # Объединяем все чанки в один DataFrame
+            df = pd.concat(chunks, ignore_index=True) if chunks else pd.DataFrame()
+            
+        except Exception as e:
+            print(f"Ошибка чтения CSV: {e}")
+            df = pd.DataFrame()
+        
+        # --- ГЛАВНАЯ УНИФИКАЦИЯ ---
+        # Отправляем единственный "лист" CSV в главный поток. 
+        # Передаем: имя файла, получившийся DataFrame и число 1 (всего один лист)
+        self.sheet_loaded.emit(sheet_name, df, 1)
+        
+        # Завершаем работу потока и передаем список битых строк
+        self.loading_finished.emit(bad_lines_list)
+Используйте код с осторожностью.
+
+Как теперь выглядит прием сигналов в MainController?
+
+Поскольку сигналы sheet_loaded у обоих классов теперь абсолютно идентичны по типам данных (str, pd.DataFrame, int), ваш контроллер обрабатывает их в одном общем методе без единого if-else:
+python
+# Этот слот теперь вызывается И для CSV (1 раз), И для Excel (по разу на каждый лист)
+@Slot(str, pd.DataFrame, int)
+def on_sheet_loaded(self, sheet_name: str, df: pd.DataFrame, total_sheets: int):
+    # Настраиваем максимум нашего прогресс-бара
+    self.progress_dialog.setMaximum(total_sheets)
+    self.progress_dialog.setLabelText(f"Отрисовка: {sheet_name}...")
+    
+    if df.empty:
+        return
+
+    # Создаем вкладку динамически
+    tab = QWidget()
+    tab_layout = QVBoxLayout(tab)
+    tab_layout.setContentsMargins(0, 0, 0, 0)
+    
+    table_view = QTableView(tab)
+    tab_layout.addWidget(table_view)
+    
+    # Создаем изолированную модель под этот конкретный лист
+    sheet_model = DataToPandas(pd.DataFrame())
+    sheet_model.set_data(df)
+    table_view.setModel(sheet_model)
+    
+    # Применяем ваше ровное интерактивное выравнивание колонок
+    self.set_equal_interactive_columns(table_view, len(df.columns), self.width_table)
+    
+    # Добавляем вкладку в ваш QTabWidget
+    self.view.tabData.addTab(tab, sheet_name)
+    
+    # Шагаем по прогресс-бару вперед
+    current_value = self.view.tabData.count()
+    self.progress_dialog.setValue(current_value)
+    
+    # Даем прогресс-бару моргнуть и отрисовать изменения
+    QApplication.processEvents()
+Используйте код с осторожностью.
+
+Отлично. Чтобы завершить эту универсальную схему, нам нужно настроить финальный метод on_all_loading_complete так, чтобы он умел принимать отчет о «битых» строках от CSV-потока, но при этом не падал и корректно работал с Excel-потоком, у которого таких строк нет.
+Для этого в Python мы можем использовать необязательный аргумент со значением по умолчанию (None или пустой список None).
+Вот как будет выглядеть правильная настройка сигналов и финального слота в вашем MainController:
+
+Шаг 1. Унификация сигналов в потоках
+
+Убедитесь, что сигнал loading_finished в ваших потоках объявлен с поддержкой передачи списка (или словаря), но отправляет разные данные:
+• В CsvLoaderThread:python
+loading_finished = Signal(list)  # Передает list[list[str]]
+# В конце метода run():
+self.loading_finished.emit(bad_lines_list)
+Используйте код с осторожностью.
+• В ExcelLoaderThread:python
+loading_finished = Signal(list)  # Тот же тип сигнала для унификации!
+# В конце метода run():
+self.loading_finished.emit([])  # У Excel нет битых строк, передаем пустой список
+Используйте код с осторожностью.
+
+Шаг 2. Универсальный финальный слот в MainController
+
+Теперь настроим сам приемник. Мы добавим проверку: если список битых строк не пустой, мы можем как-то обработать его (например, вывести предупреждение пользователю или просто записать в лог).
+python
+from PySide6.QtCore import Slot
+from PySide6.QtWidgets import QMessageBox
+
+@Slot(list)
+def on_all_loading_complete(self, bad_lines_list: list):
+    """
+    Вызывается, когда поток (CSV или Excel) полностью завершил чтение и отправку всех листов.
+    """
+    # 1. Закрываем окно прогресса (оно больше не нужно)
+    if self.progress_dialog:
+        self.progress_dialog.close()
+        
+    # 2. Разблокируем все кнопки и элементы интерфейса (наша утилита)
+    toggle_ui_controls(self.view, True)
+    
+    # 3. Восстанавливаем индивидуальные зависимости чекбоксов в зависимости от комбобокса
+    current_type = self.view.cbxFileType.currentText()
+    self.on_chb_file_type_changed(current_type)
+
+    # 4. --- ОБРАБОТКА РЕЗУЛЬТАТОВ АНАЛИЗА (Специфика CSV) ---
+    if bad_lines_list:
+        total_bad = len(bad_lines_list)
+        # Выводим красивое стандартное диалоговое окно с предупреждением
+        msg = QMessageBox(self.view)
+        msg.setIcon(QMessageBox.Warning)
+        msg.setWindowTitle("Внимание")
+        msg.setText(f"Файл успешно загружен, но обнаружены поврежденные строки.")
+        msg.setInformativeText(f"Пропущено строк из-за несоответствия разделителю: {total_bad}")
+        msg.setStandardButtons(QMessageBox.Ok)
+        msg.exec()
+        
+        # Здесь вы можете сохранить bad_lines_list в переменную класса, 
+        # если планируете в будущем открывать их на отдельной вкладке:
+        self.bad_lines_cache = bad_lines_list
+    else:
+        self.bad_lines_cache = []
+Используйте код с осторожностью.
+
+Как это работает в связке:
+
+1. Для CSV: Поток находит, к примеру, 12 ломаных строк. Он отправляет их через emit(bad_lines_list). Слот закрывает прогресс-бар, включает интерфейс и показывает пользователю аккуратное всплывающее окошко: «Пропущено строк: 12».
+2. Для Excel: Поток присылает пустой список []. Блок if bad_lines_list: просто пропускается. Интерфейс разблокируется мгновенно и бесшумно, без каких-либо всплывающих окон.
+

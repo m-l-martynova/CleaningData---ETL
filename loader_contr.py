@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QTableView, QPushButton, QWidget, QMessageBox,
                                QPlainTextEdit, QTabWidget, QHeaderView, QFrame, QVBoxLayout)
 from PySide6.QtCore import QModelIndex, Qt
 from collections import defaultdict
-from util_files import clear_df, CsvConfig, get_csv_file
+from util_files import clear_df, CsvConfig, get_csv_file, ExcelConfig
 from util_qt import set_equal_interactive_columns, set_model_to_table
 import pandas as pd
 
@@ -17,8 +17,7 @@ import pandas as pd
 #####################################
 
 class DialogLoaderController:
-    def __init__(self, file_path: str, dialog_view: DialogLoaderView, parent_width: int, mode: str,
-                 sheets_dict: dict | None = None, csv_config: CsvConfig | None = None):
+    def __init__(self, file_path: str, dialog_view: DialogLoaderView, parent_width: int, mode: str, excel_config: ExcelConfig | None, csv_config: CsvConfig | None = None):
         self.file_path = file_path
         self.view = dialog_view
         self.estimated_width = parent_width
@@ -29,16 +28,14 @@ class DialogLoaderController:
         self._new_headers_dict: dict = defaultdict(list)
         # Текущий индекс вкладок с данными и информацией
         self._current_idx_tabs = 0
-        # Словарь с информацией о листах Excel 
-        # (имя: кол-во строк, столбцов)
-        self.sheets_dict = sheets_dict
+        # Словарь с информацией о Excel файле
+        self.excel_config = excel_config
         # Словарь с информацией о CSV файле 
         self.csv_config = csv_config
-
+                
         if self.csv_config is not None and self.mode == 'csv':
-            self.txt_info_csv = (f'В файле количество строк (приблизительно) = {self.csv_config.rows}, столбцов = {self.csv_config.cols}.\n'
+            self.txt_info_csv = (f'В файле количество строк = {self.csv_config.rows}, столбцов = {self.csv_config.cols}.\n'
                                 f'Кодировка: {self.csv_config.encoding}, разделитель: {self.csv_config.separator}')
-
 
 
         # Связываем сигналы от вкладок
@@ -65,15 +62,15 @@ class DialogLoaderController:
     # Получить словарь с номерами строк,#
     # соответствующих заголовку         #
     #####################################
-    def get_selected_rows_dict(self):
-        return self._selected_rows_dict
+    #def get_selected_rows_dict(self):
+     #   return self._selected_rows_dict
     
 
     #####################################
     # Получить словарь с заголовками    #
     #####################################
-    def get_new_headers_dict(self):
-        return self._new_headers_dict
+    #def get_new_headers_dict(self):
+     #   return self._new_headers_dict
 
     #########################
     # Синхронизация вкладок #
@@ -91,13 +88,13 @@ class DialogLoaderController:
         self.view.tabData.setCurrentIndex(index)
         self.view.tabData.blockSignals(False)
 
-    ################################
-    # Получении информации о листе #
-    # (количество колонок, строк)  #
-    ################################
+    ######################################
+    # Получении информации о листе Excel #
+    # (количество колонок, строк)        #
+    ######################################
     def get_info_sheet_text(self, sheet_name: str) -> str | None:
-        if self.sheets_dict is not None and self.mode == 'excel':
-            r, c = self.sheets_dict[sheet_name]
+        if self.excel_config is not None and self.excel_config.sheets_dict is not None:
+            r, c = self.excel_config.sheets_dict[sheet_name]
             result = f'На исходном листе (до удаления полностью пустых строк и колонок): строк = {r}, колонок = {c}.'
         if self.csv_config is not None and self.mode == 'csv':
             result = self.txt_info_csv
@@ -112,14 +109,14 @@ class DialogLoaderController:
             width_table = self.estimated_width - self.view.frRight.minimumWidth()
             self.view.tabData.clear() 
             self.view.tabInfo.clear()
-            excel_sheets = pd.ExcelFile(self.file_path)
-            if not excel_sheets.sheet_names:
-                QMessageBox.warning(self.view, 'Внимание', 'Пустой файл.')
-                return
-            sheets_to_loop: list = list(self.sheets_dict.keys()) if self.sheets_dict else excel_sheets.sheet_names
-            for sheet_name in sheets_to_loop:
+            if self.excel_config is not None:
+                nrows= self.excel_config.count_rows_preview 
+                engine = self.excel_config.engine 
+                sheets_list = list(self.excel_config.sheets_dict.keys())
+            # Читаем файл Excel
+            excel_sheets = pd.read_excel(self.file_path, sheets_list, engine=engine, nrows=nrows, header=None) # type: ignore
+            for sheet_name, df in excel_sheets.items():
                 # Вывод листов Excel на закладки
-                df = excel_sheets.parse(sheet_name, nrows=30, header=None)
                 df = clear_df(df)
                 if df.empty:
                     continue
@@ -153,9 +150,10 @@ class DialogLoaderController:
             self.view.tabInfo.clear()
 
             if self.csv_config is not None:
-                result_load = get_csv_file(file_path, new_header=None, count_rows=30, csv_config=self.csv_config)
+                # Устанавливаем количество строк для предпросмотра
+                result_load = get_csv_file(file_path, csv_config=self.csv_config, mode_previw=True)
             if result_load is None or result_load['df'] is None:
-                return QMessageBox.critical(self.view, 'Ошибка', f'Не удалось загрузить первые 30 строк файла:\n{file_path}')
+                return QMessageBox.critical(self.view, 'Ошибка', f'Не удалось загрузить файл для предпросмотра:\n{file_path}')
             df = result_load['df']
             df = clear_df(df)
             table = set_model_to_table(df, width_table)
@@ -291,6 +289,7 @@ class DialogLoaderController:
         cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
         cur_model = cast(DataToPandas, cur_table.model())
         cur_model.update_data(df)
+
         
     ########################
     # Обработчик кнопки OK #
@@ -308,8 +307,17 @@ class DialogLoaderController:
                     self._new_headers_dict[sheet_name] = row_list
                 if self._selected_rows_dict.get(sheet_name) is None:
                     self._selected_rows_dict[sheet_name] = [0]
-            # Если self.mode == 'csv', то оставляем как есть: 
-            # если пользователь установил заголовок, то будет заголовок
+            # Передаем информацию о заголовках в excel_config
+            if self.excel_config is not None and self._selected_rows_dict is not None:
+                self.excel_config.rows_old_header = {sheet_name:  row_list for sheet_name, row_list in self._selected_rows_dict.items()}
+                self.excel_config.new_header = {sheet_name:  col_name_list for sheet_name, col_name_list in self._new_headers_dict.items()}
+        
+        # Передаем информацию о заголовках в csv_config
+        if self.mode == 'csv':
+            if self.csv_config is not None and self._selected_rows_dict is not None:
+                self.csv_config.rows_old_header = {sheet_name:  row_list for sheet_name, row_list in self._selected_rows_dict.items()}
+                self.csv_config.new_header = {sheet_name:  col_name_list for sheet_name, col_name_list in self._new_headers_dict.items()}
+        
         self.view.accept()
 
     ############################
