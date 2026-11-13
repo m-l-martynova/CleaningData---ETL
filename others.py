@@ -1,4 +1,4 @@
-# Разные функции
+# Старые (измененные) функции
 import xlrd, csv, openpyxl
 from pathlib import Path
 import os
@@ -7,9 +7,71 @@ from typing import Any, cast
 import gc
 import time
 from python_calamine import CalamineWorkbook
-from util_files import CsvConfig
-from PySide6 import QTabWidget, QTableView, QApplication
+from PySide6 import QTabWidget, QTableView, QApplication, QPlainTextEdit, QMessageBox
+from PySide6.QtCore import QModelIndex, Qt
 from data_to_pandas import DataToPandas
+from dataclasses import dataclass, field, asdict
+from util_data import set_new_header, DataConfig, clear_df, get_info_sheet_text
+from util_qt import set_model_to_table
+import zipfile
+
+######################################
+# Класс для структуры словаря        #
+# с обзорной информацией о CSV файле #
+######################################
+@dataclass
+class CsvConfig:
+    review_status: bool = False
+    message: str = ''
+    rows: int = 0
+    cols: int = 0
+    encoding: str = "utf-8"
+    separator: str = ";"
+    has_header: bool = False
+    # Количество строк для предпросмотра
+    count_rows_preview: int | None = 30
+    # Количество строк для загрузки после предпросмотра
+    count_rows: int | None = None
+    # Строки выделенные пользователем как изначальный заголовок
+    # csv: [список строк]
+    rows_old_header: dict = field(default_factory=dict)
+    # Новый заголовок
+    # csv: [список имен колонок]
+    new_header: dict = field(default_factory=dict)
+
+########################################
+# Класс для структуры словаря          #
+# с обзорной информацией о Excel файле #
+########################################
+@dataclass
+class ExcelConfig:
+    review_status: bool = False
+    message: str = ''
+    search_dimension: bool = False
+    engine: str = ""
+    # Количество строк для предпросмотра
+    count_rows_preview: int | None = 30
+    # Количество строк для загрузки после предпросмотра
+    count_rows: int | None = None
+    # Информация о листах (словарь) имя листа: (количество строк, количество столбцов) 
+    # ИЛИ (если размерность не определяли) имя листа: ('не определено', 'не определено')
+    # текущие листы (все или выделенные для предпросмотра)
+    sheets_dict: dict = field(default_factory=dict) 
+    # все
+    all_sheets_dict: dict = field(default_factory=dict)
+    # Строки выделенные пользователем как изначальный заголовок
+    # имя листа: [список строк]
+    rows_old_header: dict = field(default_factory=dict)
+    # Новый заголовок
+    # имя_листа: [список имен колонок]
+    new_header: dict = field(default_factory=dict)
+
+    # Возвращает копию словаря с информацией о листах 
+    # (написано для получения all_sheets_dict)
+    def copy_sheets_list(self):
+        return {sheets_name: (c, r) for sheets_name, (c, r) in self.sheets_dict.items()}
+
+
 
 ########################################
 # Обзор файла данных Excel             #
@@ -334,4 +396,328 @@ def clear_tabwidget (tab_widget: QTabWidget): # # type: ignore
     # Принудительно вызываем сборщик мусора
     # (возможно это избыточно, надо посмотреть)
     gc.collect()
+
+############################################################
+# Получение данных из Excel файла с учетом нового загловка #
+############################################################
+def get_excel_data(excel_config: DataConfig, count_rows: int | None) -> dict:
+    if excel_config is not None:
+        file_path = excel_config.file_path
+        new_headers = excel_config.new_headers
+        engine = excel_config.engine
+    else:
+        return
+    sheets_list = list(new_headers.keys()) 
+    # Читаем файл
+    excel_sheets = pd.read_excel(file_path, sheets_list, nrows=count_rows, engine=engine, header=None) # type: ignore
+    result_sheets_dict = {}
+    for sheet_name, df in excel_sheets.items():
+        set_new_header(df, excel_config, sheet_name)
+        # Результат в виде простого словаря:
+        # имя листа: DataFame
+        result_sheets_dict[sheet_name] = df
+    return result_sheets_dict
+
+
+###########################################
+# Загрузка файла CSV                      #
+# (для главного окна и для предпросмотра) #
+###########################################
+def get_csv_file(csv_config: DataConfig, count_rows: int | None) -> dict | None:
+    if csv_config is not None:
+        file_path = csv_config.file_path
+        engine = csv_config.engine
+        csv_name = csv_config.csv_name
+    else:
+        return
+    # Перехватываем битые строки в CSV
+    bad_lines_list: list[list[str]] = []
+    def handle_bad_lines(bad_line):
+        # bad_line — это список элементов строки, которую не удалось распарсить
+        bad_lines_list.append(bad_line)
+        # Возвращаем None, чтобы Pandas пропустил эту строку в финальном DataFrame
+        return None
+
+    # Читаем файл
+    # можно добавить names=range(csv_config.cols), если в данных большие куски с разным количеством столбцов
+    # при условии, что csv_config.cols будет определяться, как максимальное количество колонок из всего файла
+    df = pd.read_csv(file_path, sep=csv_config.csv_separator, encoding=csv_config.csv_encoding, 
+                        nrows=count_rows, header=None, on_bad_lines=handle_bad_lines, engine=engine) # type: ignore
+    
+    set_new_header(df, csv_config, csv_name)
+    return {'bad_lines_list': bad_lines_list, csv_name: df}
+
+
+##################################
+# Начальная загрузка файла Excel #
+##################################
+def load_excel(self):
+    self.view.tabData.clear() 
+    self.view.tabInfo.clear()
+    try:
+        if self.data_config is not None:
+            file_path = self.data_config.file_path
+            nrows= self.count_rows
+            engine = self.data_config.engine 
+            sheets_list = list(self.data_config.sheets_dict.keys())
+
+            # Определяем ширину для таблиц
+            width_table = self.estimated_width - self.view.frRight.minimumWidth()
+
+            # Читаем файл Excel
+            excel_sheets = pd.read_excel(file_path, sheets_list, engine=engine, nrows=nrows, header=None) # type: ignore
+            for sheet_name, df in excel_sheets.items():
+                # Вывод листов Excel на закладки
+                df = clear_df(df)
+                if df.empty:
+                    continue
+                cur_table = set_model_to_table(df, width_table)
+                if cur_table is not None:
+                    self.view.tabData.addTab(cur_table, str(sheet_name))
+                    # Создание закладок для информации 
+                    cur_ptxt_info = QPlainTextEdit() # type: ignore
+                    cur_ptxt_info.setReadOnly(True)
+                    cur_ptxt_info.setStyleSheet("background-color: transparent; border: none;")
+                    cur_ptxt_info.setPlainText(str(get_info_sheet_text(self.data_config, sheet_name)))
+                    self.view.tabInfo.addTab(cur_ptxt_info, str(sheet_name))
+            
+            # Устанавливаем закладки на нулевые позиции
+            self._current_idx_tabs = 0
+            if self.view.tabData.count() > 0: 
+                self.view.tabData.setCurrentIndex(0)
+            if self.view.tabInfo.count() > 0: 
+                self.view.tabInfo.setCurrentIndex(0)
+        else:
+            return
+    except Exception as e:
+        QMessageBox.critical(self.view, "Ошибка", f"При загрузке файла Excel произошла ошибка:\n {e}") # type: ignore
+
+################################
+# Начальная загрузка файла CSV #
+################################
+def load_csv(self):
+    self.view.tabData.clear()
+    self.view.tabInfo.clear()
+    try:
+        if self.data_config is not None:
+            #sheet_name = os.path.basename(self.data_config.file_path)
+            csv_name = self.data_config.csv_name
+            result_load = get_csv_file(self.data_config, self.count_rows)
+            if result_load is None or result_load[csv_name] is None:
+                return QMessageBox.critical(self.view, 'Ошибка', f'Не удалось загрузить файл для предпросмотра:\n{self.data_config.file_path}') # type: ignore
+            df = result_load['df']
+            df = clear_df(df)
+            if df.empty:
+                return QMessageBox.warning(self.view, 'Предупреждение', f'Пустой файл.') # type: ignore
+
+            # Определяем ширину таблицы
+            width_table = self.estimated_width - self.view.frRight.minimumWidth()
+
+            table = set_model_to_table(df, width_table)
+            if table is not None:
+                self.view.tabData.addTab(table, csv_name)
+                # Создание закладки для информации 
+                ptxt_info = QPlainTextEdit() # type: ignore
+                ptxt_info.setReadOnly(True)
+                ptxt_info.setStyleSheet("background-color: transparent; border: none;")
+                txt = get_info_sheet_text(self.data_config, csv_name)
+                if txt is not None:
+                    ptxt_info.setPlainText(txt)
+                self.view.tabInfo.addTab(ptxt_info, csv_name)
+        else:
+            return
+    except Exception as e:
+        QMessageBox.critical(self.view, 'Ошибка', f'При загрузке файла CSV произошла ошибка:\n {e}') # type: ignore
+
+
+###################################################
+# Быстрый подсчет строк в файле Excel (ИИ Google) # 
+# (вариант подсчета общего количества строк)      #
+###################################################
+def fast_excel_row_count(file_path: str) -> int:
+    total_rows = 0
+    with zipfile.ZipFile(file_path, 'r') as z:
+        # Находим все файлы листов внутри архива
+        sheet_files = [
+            f for f in z.namelist() 
+            if f.startswith('xl/worksheets/sheet') and f.endswith('.xml')
+        ]
+        
+        for sheet in sheet_files:
+            with z.open(sheet) as f:
+                # Читаем файл чанками по 1 МБ, чтобы не тратить RAM
+                while chunk := f.read(1024 * 1024):
+                    total_rows += chunk.count(b'<row ')
+                    
+    return total_rows
+
+###################################
+# Вариант загрузки CSV с очисткой #
+###################################
+def load_clean_csv(filepath: str, sep: str = ";") -> pd.DataFrame:
+    bad_lines_log = []
+    # Кастомный обработчик для отлова строк с лишними разделителями
+    def handle_bad_lines(bad_line: list[str]):
+        bad_lines_log.append(bad_line)
+        return None  # Пропускаем строку, чтобы не ронять скрипт
+    # Список значений, которые нужно считать пустыми (NaN)
+    custom_na = ["", " ", "null", "NULL", "None", "nan", "NaN", "-", "N/A", "n/a"]
+    df = pd.read_csv(
+        filepath,
+        sep=sep,
+        engine="python",             # Нужен для работы функции в on_bad_lines
+        index_col=False,             # Защита от сдвига данных в индекс
+        on_bad_lines=handle_bad_lines,
+        skip_blank_lines=True,       # Игнорируем пустые строки (\n)
+        skipinitialspace=True,       # Убираем пробелы сразу после разделителя
+        na_values=custom_na,         # Унифицируем пустые значения
+        keep_default_na=True,
+        dtype=str                    # Читаем всё как строки, чтобы безопасно почистить пробелы
+    )
+    # 1. Чистим пробелы в названиях самих колонок
+    df.columns = df.columns.str.strip()
+    # 2. Удаляем пробелы с обеих сторон во всех ячейках
+    df = df.map(lambda x: x.strip() if isinstance(x, str) else x)
+    # 3. Заменяем оставшиеся пустые строки (после strip) на честный NaN
+    df = df.replace(r"^\s*$", pd.NA, regex=True)
+    # 4. Удаляем строки, которые состояли только из разделителей (;;;) или пробелов
+    df = df.dropna(how="all")
+    # Выводим отчет, если нашлись строки с лишними колонками
+    if bad_lines_log:
+        print(f"Внимание! Отброшено строк с лишними колонками: {len(bad_lines_log)}")
+        # При необходимости можно сохранить bad_lines_log в отдельный файл
+    return df
+
+
+    ###################################
+    # Класс потока загрузки CSV файла #
+    ###################################
+    class CsvLoaderThread(QThread):
+        # Сигналы для связи с главным окном
+        progress_changed = Signal(int)       # Передает процент выполнения (0-100)
+        loading_finished = Signal(dict)      # Передает итоговый словарь с DataFrame и битыми строками
+
+        def __init__(self, data_config: DataConfig):
+            super().__init__()
+            self.data_config = data_config
+
+        def run(self):
+            bad_lines_list: list[list[str]] = []
+            
+            def handle_bad_lines(bad_line: list[str]) -> None:
+                bad_lines_list.append(bad_line)
+                return None
+            #quoting_mode = self.info_dict.get("quoting", csv.QUOTE_MINIMAL)
+            
+            # Читаем порциями, например, по 5000 строк, чтобы интерфейс часто обновлялся
+            chunk_size = 5000 
+            chunks_list = []
+            rows_read = 0
+            # Получаем итератор pandas
+            try:
+                reader: Iterator[pd.DataFrame] = pd.read_csv(self.data_config.file_path, sep=self.data_config.csv_separator, 
+                                                            encoding=self.data_config.csv_encoding, header=None, 
+                                                            on_bad_lines=handle_bad_lines, engine='python', chunksize=chunk_size )
+                sheet_name = os.path.basename(self.data_config.file_path)
+                total_rows = self.data_config.sheets_dict[sheet_name][0]
+                
+                for chunk in reader:
+                    # chunk — это DataFrame на 5000 строк (или меньше в конце файла)
+                    chunks_list.append(chunk)
+                    rows_read += len(chunk)
+                    # Считаем процент (ограничиваем 95%, чтобы 100% было только при полном завершении)
+                    if total_rows > 0:
+                        percent = min(int((rows_read / total_rows) * 100), 95)
+                        self.progress_changed.emit(percent)  # Отправляем процент в главное окно
+
+                # Объединяем все чанки в один DataFrame
+                df = pd.concat(chunks_list, ignore_index=True) if chunks_list else pd.DataFrame()
+            except Exception as e:
+                # На случай критической ошибки
+                df = pd.DataFrame()
+                return
+            
+            # 95% и отправка результата
+            self.progress_changed.emit(95)
+            self.loading_finished.emit({'bad_lines_list': bad_lines_list, 'df': df, 'csv_config': self.data_config})
+            return
+
+
+    ##########################################################################
+    # Обработка сигнала от потока прогрессбара DataLoaderThread              #
+    # (выполнится, когда файл полностью прочитается (прогресс бар будет 95%) #
+    ##########################################################################
+    # Первоначальный вариант для больших CSV 
+    @Slot(dict)
+    def on_loading_complete(self, result: dict):
+        # Блокируем элементы управления
+        set_enabled_controls(self.view, False)
+        # Запускаем стандартное окно ожидания
+        progress = QProgressDialog("Вывод данных в таблицу...", "", 0, 0, self.view)
+        progress.setWindowTitle("Ожидайте...")
+        progress.setWindowModality(Qt.WindowModality.WindowModal)  
+        progress.setCancelButton(None)               # Убираем кнопку отмены
+        progress.setMinimumDuration(0)               # Показывать окно мгновенно, без задержки
+        progress.show()
+        # Просим Qt перерисовать экран и отобразить окно незамедлительно,
+        QApplication.processEvents() 
+
+        
+        df = result['df']
+        bad_lines_list = result['bad_lines_list']
+        csv_config = result['csv_config']
+        
+        print(f"Загрузка завершена! Успешно прочитано строк: {len(df)}")
+        print(f"Найдено битых строк: {len(bad_lines_list)}")
+
+        QTimer.singleShot(200, lambda: self.table_render(df, bad_lines_list, csv_config, progress))
+
+
+    ##############################################
+    # Отрисовка таблицы с большим объемом данных #
+    ##############################################
+    # первоначальный вариант для больших CSV
+    def table_render(self, df: pd.DataFrame, bad_lines_list: list, data_config: DataConfig, progress: QProgressDialog):
+        # Устанавливаем заголовок, если он есть
+        df = set_new_header(df, data_config, data_config.csv_name)
+        # Очищаем закладки tabData
+        clear_tabwidget(self.view.tabData)
+        # Выводим информацию на закладки
+        table = set_model_to_table(df, self.width_table)
+        if table is not None:
+            self.view.tabData.addTab(table, data_config.csv_name)
+            self.view.leChoiceFile.setText(self.file_path)
+            self.view.progressBar.setVisible(False)
+        # Закрываем окно ожидания
+        progress.close()
+        # Разблокируем элементы управления
+        set_enabled_controls(self.view, True)
+        # Возвращаем правильное состояние чекбокса Загружать все листы
+        current_file_type = self.view.cbxFileType.currentText()
+        self.on_chb_file_type_changed(current_file_type)
+
+        # Если есть битые строки
+        if len(bad_lines_list) > 0:
+            QMessageBox.warning(self.view, 'Предупреждение', 
+                                f'При загрузке файла\n{self.file_path}\n'         
+                                f'обнаружены строки, не соответствующие общему формату.')
+            print(bad_lines_list)
+
+
+    #####################################
+    # Примерное обновление прогрессбара #
+    #####################################
+    # первоначальный вариант с количеством строк
+    def _simulate_progress(self, total_rows: int):
+        # Плавно обновляет прогресс до 95% исходя из средней скорости calamine (~450 тыс. строк/сек)
+        estimated_seconds = max(0.5, self.total_rows / 450_000)
+        start_time = time.time()
+        
+        while self._is_loading:
+            elapsed = time.time() - start_time
+            ratio = min(elapsed / estimated_seconds, 0.95)
+            # Масштабируем диапазон от 15% до 95%
+            current_percent = int(ratio * 95)
+            self.progress_changed.emit(current_percent)
+            time.sleep(0.15)
 

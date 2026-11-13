@@ -1,0 +1,551 @@
+from pathlib import Path
+import xlrd, csv, json
+import pandas as pd
+import os
+from dataclasses import dataclass, field, asdict
+from typing import cast, Any
+import posixpath
+import zipfile
+import xml.etree.ElementTree as ET
+import re
+
+
+####################################################
+# Структура словаря с обзорной информацией о файле #
+####################################################
+@dataclass
+class DataConfig:
+    file_type: str = '' # Excel или CSV
+    file_path: str = ''
+    review_status: bool = False
+    message: str = ''
+    engine: str = ''
+    search_dimension: bool = True
+    csv_encoding: str = "utf-8"
+    csv_separator: str = ";"
+    csv_has_header: bool = False
+    csv_chunk_size: int = 25000
+    vba_macros: bool = False
+    # Информация о листах (словарь) имя листа: (количество строк, количество столбцов) 
+    # ИЛИ (если размерность не определяли) имя листа: ('не определено', 'не определено')
+    # текущие листы (все или выделенные для предпросмотра)
+    # для CSV (один объект списка) csv_name: (количество строк, количество столбцов)
+    sheets_dict: dict = field(default_factory=dict) 
+    # все листы (только для Excel)
+    all_sheets_dict: dict = field(default_factory=dict)
+    # Строки выделенные пользователем как изначальный заголовок
+    # имя листа: [список строк]
+    # csv_name: [список строк]
+    rows_old_headers: dict = field(default_factory=dict)
+    # Новый заголовок
+    # имя_листа: [список имен колонок]
+    # csv_name: [список имен колонок]
+    new_headers: dict = field(default_factory=dict)
+
+    # Возвращает копию словаря с информацией о листах 
+    # (написано для получения all_sheets_dict)
+    def copy_sheets_list(self):
+        return {sheets_name: (c, r) for sheets_name, (c, r) in self.sheets_dict.items()}
+
+    # Имя файла CSV (используется в качестве ключа в словарях)
+    @property
+    def csv_name(self) -> str:
+        return Path(self.file_path).name if self.file_path else 'csv'
+
+
+###########################
+# Настроеки чтения файлов #
+###########################
+@dataclass
+class ParserConfig:
+    #search_dimension: bool = True
+    excel_engine: str = "openpyxl"
+    # Количество строк для предпросмотра
+    count_rows_preview: int | None = 30
+    # Количество строк для загрузки после предпросмотра
+    count_rows: int | None = None
+    
+    # Сохраняет текущие настройки в файл JSON
+    def save_to_json(self, file_path: str) -> None:
+        with open(file_path, 'w', encoding='utf-8') as f:
+            json.dump(asdict(self), f, ensure_ascii=False, indent=4)
+
+    #Загружает настройки из JSON
+    @classmethod
+    def load_from_json(cls, file_path: str) -> 'ParserConfig':
+        if not os.path.exists(file_path):
+            default_config = cls()
+            default_config.save_to_json(file_path)
+            return default_config
+
+        with open(file_path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+            return cls(**data)
+
+
+###############################
+# Определяем расширение файла #
+###############################
+def get_extension(file_path: str) -> str:
+    return Path(file_path).suffix.lower()
+
+
+########################################
+# Обзор файла данных Excel             #
+# (листы, количество строк и столбцов) #
+########################################
+def get_excel_info(file_path: str, parser_config: ParserConfig) -> DataConfig:
+    path = Path(file_path)
+    file_ext = get_extension(file_path)
+    try:
+        if not path.exists():
+            return DataConfig(review_status=False, message="Файл не найден или недоступен.")
+        if os.path.getsize(path) == 0:
+            return DataConfig(review_status=False, message="Файл пуст.")
+    except Exception as e:
+        return DataConfig(review_status=False, message=f"Ошибка доступа к файлу: {e}")
+        
+    xl = None
+    sheets_dict = {}
+    engine = parser_config.excel_engine
+    vba_macros = False
+    if engine == "xlrd":
+        # Т.к. количество строк в .xls ограничено около 65 тыс.
+        # всегда определяем размерность (хотя если страниц очень много, то будет долго)
+        wb = xlrd.open_workbook(str(path), on_demand=True)
+        for sheet_name in wb.sheet_names():
+            sheet = wb.sheet_by_name(sheet_name)
+            if sheet.nrows > 0:
+                sheets_dict[sheet_name] = (sheet.nrows, sheet.ncols)
+    else:
+        # Используем самую быструю функцию чтения Excel 
+        # как zip архива (без pandas)
+        if file_ext in (".xlsx", ".xlsm"):
+            sheets_dict, vba_macros = get_sheets_dict_for_big_excel(file_path)
+        else:
+            xl = pd.ExcelFile(file_path, engine=engine) # type: ignore
+            if not xl.sheet_names:
+                return DataConfig(review_status=False, message="В файле нет листов.")
+            wb: Any = xl.book
+            if engine == 'calamine':
+                    # Сочетание движка calamine и расширение файла .xlsb 
+                    # дает прирост в скорости примерно в 2 раза 
+                    for sheet in xl.sheet_names:
+                        # Получаем объект листа метод calamine
+                        calamine_sheet = wb.get_sheet_by_name(sheet)
+                        # В Python-версии calamine данные преобразуются в список списков (матрицу)
+                        # используем метод to_python() без загрузки строк в DataFrame
+                        # Данный способ самый быстрый, особенно для .xlsb
+                        data = calamine_sheet.to_python(skip_empty_area=False)
+                        rows_count = len(data)
+                        cols_count = len(data[0]) if rows_count > 0 else 0
+                        if rows_count > 0:
+                            sheets_dict[sheet] = (rows_count, cols_count)
+            #if engine == "openpyxl":
+                # Время на чтение информации о размерности 
+                # практически одинаковое, что и без размерности
+                #for sheet in xl.sheet_names:
+                    #ws = wb[sheet]
+                    #rows_count = ws.max_row
+                    #cols_count = ws.max_column if rows_count > 0 else 0
+                    #if rows_count > 0:
+                        #sheets_dict[sheet] = (rows_count, cols_count)
+            if engine == "pyxlsb":
+                # Время существенно выше чем для openpyxl аналогичного файла формата.xlsx 
+                for sheet in xl.sheet_names:
+                    with wb.get_sheet(sheet) as ws:
+                        max_row = 0
+                        max_col = 0
+                        # Перебираем строки. 
+                        # Метод rows() отдает ячейки. В pyxlsb индексы в ячейках (cell.r и cell.c) 0-based
+                        for row in ws.rows():
+                            if row:
+                                # Берем индекс строки из первой ячейки текущего ряда (+1 для перевода в количество)
+                                max_row = max(max_row, row[0].r + 1)
+                                # Ищем самую правую заполненную ячейку в этой строке
+                                for cell in row:
+                                    if cell.v is not None:  # Проверяем, что в ячейке есть значение
+                                        max_col = max(max_col, cell.c + 1)
+                                        
+                        if max_row > 0:
+                            sheets_dict[sheet] = (max_row, max_col)
+        if xl is not None:
+            xl.close()
+    if sheets_dict is None or len(sheets_dict) == 0:
+        return DataConfig(review_status=False, message="Файл пустой.")
+    return DataConfig(
+                    file_type='Excel',
+                    file_path=file_path,
+                    review_status=True, 
+                    message='Файл проанализирован успешно.',
+                    engine=engine,
+                    vba_macros=vba_macros,
+                    sheets_dict=sheets_dict
+                    )
+
+    
+###################################################
+# Обзор файла данных CSV (кодировка, разделитель, #
+# количество строк и столбцов, флаг заголовка)    #
+###################################################
+def get_csv_info(path: str) -> DataConfig:
+    # Получаем точный размер файла на диске
+    try:
+        file_size_bytes = os.path.getsize(path)
+    except FileNotFoundError:
+        return DataConfig(review_status=False, message="Файл не найден или недоступен.")
+
+    if file_size_bytes == 0:
+        return DataConfig(review_status=False, message="Файл пуст.")
+    
+    # Перехватываем битые строки в CSV
+    bad_lines_list = []
+    def handle_bad_lines(bad_line):
+        # bad_line — это список элементов строки, которую не удалось распарсить
+        bad_lines_list.append(bad_line)
+        # Возвращаем None, чтобы Pandas пропустил эту строку в финальном DataFrame
+        return None
+
+    # Определяем кодировку
+    encoding = "utf-8"
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            f.read(2048)
+    except UnicodeDecodeError:
+        encoding = "windows-1251"
+
+    # Анализируем кусочек файла (разделитель и заголовки)
+    with open(path, "r", encoding=encoding, errors="ignore") as f:
+        sample = f.read(4096)  
+        if not sample:
+            return DataConfig(review_status=False, message="Файл пуст.")
+
+        sniffer = csv.Sniffer()
+        try:
+            dialect = sniffer.sniff(sample, delimiters=",;\t")
+            # Проверяем, есть ли заголовки (True/False)
+            has_header = sniffer.has_header(sample)
+        except csv.Error:
+            dialect = csv.excel
+            dialect.delimiter = ";"
+            has_header = False  # Если структура сложная, безопаснее считать, что заголовков нет
+        separator = dialect.delimiter
+    
+    # Подсчет строк по количеству переновос строки \n
+    count_lines = 0
+    with open(path, 'rb') as f:
+        while chunk := f.read(1024 * 1024):
+            count_lines = count_lines + chunk.count(b'\n')  
+
+    # Подсчет колонок для первой строки с данными, разделенными separator
+    comment_char = '#'
+    with open(path, 'r', encoding=encoding, newline='') as f:
+        line_number = 0
+        first_valid_row = None
+        for line in f:
+            line_number += 1
+            cleaned = line.strip()
+            # Пропускаем пустые строки и строки-комментарии
+            if not cleaned or cleaned.startswith(comment_char):
+                continue
+            # На всякий случай проверяем, есть ли в строке разделитель 
+            # (чтобы отсечь текстовые заголовки без данных)
+            if separator in cleaned:
+                # Парсим строку через csv.reader
+                first_valid_row = next(csv.reader([cleaned], delimiter=separator))
+                break 
+    if first_valid_row:
+        count_cols = len(first_valid_row)
+
+    sheets_dict={}
+    csv_name = os.path.basename(path)
+    sheets_dict[csv_name] = (count_lines, count_cols)
+    # Возвращаем полный набор параметров
+    return DataConfig(
+            file_type = 'CSV',
+            file_path = path,
+            review_status = True,
+            message = "Обзор файла выполнен успешно.",
+            engine = 'python',
+            csv_encoding = encoding,
+            csv_separator = separator,
+            csv_has_header = has_header,
+            sheets_dict=sheets_dict
+             )
+
+
+##############################################
+# Очистка DataFrame (пустые строки, столбцы) #
+##############################################
+def clear_df(df: pd.DataFrame)-> pd.DataFrame:
+    # Поиск колонок со скрытыми пробелами, \t и \n
+    for col in df.columns:
+        # Проверяем только текстовые колонки
+        if pd.api.types.is_object_dtype(df[col]) or pd.api.types.is_string_dtype(df[col]):
+            # Хитрый синтаксис без if от ИИ Google 
+            # (векторизация - работает сразу со всем столбцом, а не построчно).
+            # Если очистить строку от пробелов (.str.strip()), и её длина станет равна 0
+            has_no_letters_or_digits = df[col].fillna("").astype(str).str.strip().str.len() == 0
+            # То заменяем такие "пустые" ячейки на NaN
+            df.loc[has_no_letters_or_digits, col] = pd.NA
+    df = df.dropna(how='all', axis=0)
+    df = df.dropna(how='all', axis=1)
+    df = df.reset_index(drop=True)
+    df.columns = pd.RangeIndex(stop=df.shape[1])
+    return df
+
+
+#############################
+# Пропуск шапки в DataFrame #
+#############################
+def clear_row_skip_df(df: pd.DataFrame, row_skip: int)-> pd.DataFrame:
+    # row_skip использовать для пропуска строки с новым заголовком при условии, 
+    # что на всех этапах данные очищаются этой функцией clear_df
+    if row_skip > 0:
+        df = df.iloc[row_skip:]
+        df = df.reset_index(drop=True)
+    return df
+
+
+####################################
+# Установка нового заголовка на df #
+# (с пропуском строк и очисткой)   #
+####################################
+def set_new_header(df: pd.DataFrame, data_config: DataConfig, sheet_name: str) -> pd.DataFrame:
+    if df is not None and data_config is not None:
+        if data_config.rows_old_headers is not None:
+            rows_old_header_list = data_config.rows_old_headers.get(sheet_name)
+        if data_config.new_headers is not None:
+            new_header_list = data_config.new_headers.get(sheet_name)
+    else:
+        return
+    # Определяем сколько пропустить строк сверху
+    if rows_old_header_list is not None and len(rows_old_header_list)>0:
+        row_skip = rows_old_header_list[-1] + 1
+    else:
+        row_skip = 0
+    if row_skip > 0:
+        # Удаляем шапку
+        df = clear_row_skip_df(df, row_skip)
+    # Получаем список с заголовком
+    if new_header_list is not None and len(new_header_list) > 0:
+        if len(df.columns) > len(new_header_list):
+            difference = len(df.columns) - len(new_header_list)
+            for _ in range(difference):
+                new_header_list.append(None)
+    else:
+        # Если заголовка нет создаем заголовок из номеров колонок,
+        # предполагая дальнейшую корректировку
+        cols_count = df.shape[1]
+        new_header_list = [str(i) for i in range(cols_count)]
+    # Устанавливаем заголовок
+    if new_header_list is not None and len(new_header_list) == len(df.columns):
+        df.columns = new_header_list
+    return df
+
+
+##########################################
+# Получение данных из файла (Excel, CSV) # 
+# с учетом нового загловка               #
+##########################################
+def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool = False) -> dict:
+    if data_config is not None:
+        file_path = data_config.file_path
+        engine = data_config.engine
+        if data_config.file_type == 'Excel':
+            sheets_list = list(data_config.sheets_dict.keys())
+        if data_config.file_type == 'CSV':
+            csv_name = data_config.csv_name
+            sep=data_config.csv_separator
+            encoding=data_config.csv_encoding
+    else:
+        return
+    result_sheets_dict = {}
+    if data_config.file_type == 'Excel':
+        # Читаем файл Excel
+        excel_sheets = pd.read_excel(file_path, sheets_list, nrows=count_rows, engine=engine, header=None) # type: ignore
+        for sheet_name, df in excel_sheets.items():
+            df = clear_df(df)
+            if df.empty:
+                # Если на листе нет данных, то удаляем из словаря
+                data_config.sheets_dict.pop(sheet_name, None)
+                continue
+            if set_header == True:
+                df = set_new_header(df, data_config, sheet_name)
+            if count_rows is None:
+                # Определяем точную размерность df (при загрузке всех данных)
+                data_config.sheets_dict[sheet_name] = (df.shape[0], df.shape[1])
+            # Результат в виде словаря имя листа: DataFame
+            result_sheets_dict[sheet_name] = df
+        return {'bad_lines_list': [], 'data': result_sheets_dict}
+    else:    
+        # Перехватываем битые строки в CSV
+        bad_lines_list: list[list[str]] = []
+        def handle_bad_lines(bad_line):
+            # bad_line — это список элементов строки, которую не удалось распарсить
+            bad_lines_list.append(bad_line)
+            # Возвращаем None, чтобы Pandas пропустил эту строку в финальном DataFrame
+            return None
+        # Список значений, которые нужно считать пустыми (NaN)
+        custom_na = ["", " ", "null", "NULL", "None", "nan", "NaN", "-", "N/A", "n/a"]
+            
+        # Читаем файл CSV
+        df = pd.read_csv(
+            file_path,
+            sep=sep,
+            encoding=encoding,
+            header=None,
+            nrows=count_rows,
+            engine="python",             # Нужен для работы функции в on_bad_lines
+            on_bad_lines=handle_bad_lines,
+            skip_blank_lines=True,       # Игнорируем пустые строки (\n)
+            skipinitialspace=True,       # Убираем пробелы сразу после разделителя
+            na_values=custom_na,         # Унифицируем пустые значения
+            keep_default_na=True
+#            dtype=str                    # Читаем всё как строки, чтобы безопасно почистить пробелы (пока убрала)
+        )
+        # Определяем точную размерность df (при загрузке всех данных)
+        if count_rows is None:
+            data_config.sheets_dict[csv_name] = (df.shape[0], df.shape[1])
+        if set_header == True:
+           df = set_new_header(df, data_config, csv_name)
+        # Результат в виде словаря из одного айтема
+        result_sheets_dict[csv_name] = df
+        return {'bad_lines_list': bad_lines_list, 'data': result_sheets_dict}
+
+
+####################################################
+# Получении информации о листе Excel или файле CSV #
+# (количество колонок, строк)                      #
+####################################################
+def get_info_sheet_text(data_config: DataConfig, sheet_name: str) -> str:
+    result = ''
+    if data_config is not None and data_config.sheets_dict is not None:
+        r, c = data_config.sheets_dict[sheet_name]
+        if data_config.file_type == 'Excel':
+            result = f'На исходном листе строк = {r}, колонок = {c}.'
+        if data_config.file_type == 'CSV':
+            result = f'В файле количество строк  = {r}, колонок = {c}.'
+    return result
+
+#########################################################
+# Получении справочной информации о файле из DataConfig #
+#########################################################
+def get_info_data_config(data_config: DataConfig) -> str:
+    result = ''
+    if data_config is not None:
+        if data_config.file_type == 'Excel':
+            vba_text = ' В файле есть макросы.' if data_config.vba_macros else ''
+            result = f'Для чтения использован движок: {data_config.engine}.{vba_text}'
+        if data_config.file_type == 'CSV':
+            result = f'Кодировка: {data_config.csv_encoding}, разделитель: {data_config.csv_separator}'
+    return result
+
+
+#############################################
+# Получение размерности для большого        #
+# файла Excel в виде словаря (от ИИ Google) #
+# только для форматов ().xlsx и .xlsm)      #
+# имя листа: (количество строк и столбцов)  #
+#############################################
+# Переводит буквенное обозначение колонки Excel (A, B, ..., AA) в число (1, 2, ..., 27)
+def _col_letters_to_num(letters: str) -> int:
+    num = 0
+    for char in letters:
+        num = num * 26 + (ord(char) - 64)
+    return num
+# Определяет точное количество колонок по тегу <dimension> или по первым 30 строкам.
+def _detect_max_cols(first_chunk: bytes) -> int:
+    # 1. Пробуем мгновенно забрать правую границу из тега <dimension ref="A1:Z5000"/>
+    dim_match = re.search(rb'<(?:\w+:)?dimension\s+ref="[A-Z]+\d+:([A-Z]+)\d+"', first_chunk)
+    if dim_match:
+        return _col_letters_to_num(dim_match.group(1).decode('ascii'))
+
+    # 2. Если dimension нет (например, в выгрузках 1С), ищем самую правую ячейку в первых 30 строках
+    rows = re.findall(rb'<(?:\w+:)?row\b[^>]*>.*?</(?:\w+:)?row>', first_chunk, flags=re.DOTALL)[:30]
+    max_col = 0
+    for row in rows:
+        cell_refs = re.findall(rb'\br="([A-Z]+)\d+"', row)
+        if cell_refs:
+            last_col_letters = cell_refs[-1].decode('ascii')
+            max_col = max(max_col, _col_letters_to_num(last_col_letters))
+
+    return max_col
+# Основная функция
+def get_sheets_dict_for_big_excel(file_path: str, skip_hidden: bool = True) -> tuple[dict[str, tuple[int, int]], bool]:
+    """
+    Быстро сканирует структуру .xlsx / .xlsm файла.
+    
+    Возвращает кортеж:
+    1. Словарь {имя_листа: (количество_строк, количество_колонок)}
+    2. Флаг наличия макросов VBA (True / False)
+    """
+    sheets_info: dict[str, tuple[int, int]] = {}
+
+    with zipfile.ZipFile(file_path, 'r') as z:
+        archive_files = {name.lower(): name for name in z.namelist()}
+
+        # 1. Проверяем наличие макросов в архиве
+        has_macros = any(name.endswith('vbaproject.bin') for name in archive_files)
+
+        # 2. Читаем связи (rId -> путь к XML-файлу листа)
+        rels_xml = ET.fromstring(z.read('xl/_rels/workbook.xml.rels'))
+        rid_to_target: dict[str, str] = {}
+        for rel in rels_xml:
+            rid = rel.attrib.get('Id')
+            target = rel.attrib.get('Target', '')
+
+            if target.startswith('/'):
+                clean_target = target.lstrip('/')
+            else:
+                clean_target = posixpath.normpath(posixpath.join('xl', target))
+
+            if rid:
+                rid_to_target[rid] = clean_target.lower()
+
+        # 3. Читаем имена листов из workbook.xml и проверяем их видимость
+        wb_xml = ET.fromstring(z.read('xl/workbook.xml'))
+        sheets: list[tuple[str, str]] = []
+
+        for elem in wb_xml.iter():
+            if elem.tag.endswith('}sheet') or elem.tag == 'sheet':
+                state = elem.attrib.get('state', 'visible')
+                if skip_hidden and state in ('hidden', 'veryHidden'):
+                    continue
+
+                name = elem.attrib.get('name', 'Unknown')
+                rid = next(
+                    (v for k, v in elem.attrib.items() if k.endswith('}id') or k == 'id'),
+                    None
+                )
+
+                target_lower = rid_to_target.get(rid) if rid else None
+                if target_lower and target_lower in archive_files:
+                    sheets.append((name, archive_files[target_lower]))
+
+        # 4. Потоково считаем строки и определяем максимальное число колонок для каждого листа
+        for name, target_file in sheets:
+            row_count = 0
+            col_count = 0
+            header_buf = b''
+            cols_detected = False
+
+            with z.open(target_file) as f:
+                while chunk := f.read(1024 * 1024):  # Читаем чанками по 1 МБ
+                    row_count += chunk.count(b'<row ') + chunk.count(b':row ')
+
+                    # Накапливаем первые 64 КБ листа для точного определения колонок
+                    if not cols_detected:
+                        header_buf += chunk
+                        if len(header_buf) >= 65536:
+                            col_count = _detect_max_cols(header_buf[:131072])
+                            cols_detected = True
+                            header_buf = b''
+
+            # Если весь XML-файл листа оказался меньше 64 КБ, определяем колонки из остатка буфера
+            if not cols_detected and header_buf:
+                col_count = _detect_max_cols(header_buf)
+
+            sheets_info[name] = (row_count, col_count)
+
+    return sheets_info, has_macros

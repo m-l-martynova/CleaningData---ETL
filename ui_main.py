@@ -215,20 +215,61 @@ class Ui_MainWindow(object):
 
         self.frRight = QFrame(self.centralwidget)
         self.frRight.setObjectName(u"frRight")
-        self.frRight.setMinimumSize(QSize(300, 0))
+        self.frRight.setMinimumSize(QSize(350, 0))
         self.frRight.setFrameShape(QFrame.Shape.StyledPanel)
         self.frRight.setFrameShadow(QFrame.Shadow.Raised)
         self.verticalLayout_6 = QVBoxLayout(self.frRight)
         self.verticalLayout_6.setSpacing(6)
         self.verticalLayout_6.setObjectName(u"verticalLayout_6")
         self.verticalLayout_6.setContentsMargins(0, 0, 0, 0)
+        self.label_8 = QLabel(self.frRight)
+        self.label_8.setObjectName(u"label_8")
+        self.label_8.setMargin(0)
+
+        self.verticalLayout_6.addWidget(self.label_8)
+
         self.verticalLayout_4 = QVBoxLayout()
         self.verticalLayout_4.setSpacing(10)
         self.verticalLayout_4.setObjectName(u"verticalLayout_4")
         self.verticalLayout_4.setContentsMargins(-1, 0, -1, -1)
+        self.lbFileInfo = QLabel(self.frRight)
+        self.lbFileInfo.setObjectName(u"lbFileInfo")
+
+        self.verticalLayout_4.addWidget(self.lbFileInfo)
+
+        self.tabInfo = QTabWidget(self.frRight)
+        self.tabInfo.setObjectName(u"tabInfo")
+        self.tabInfo.setMinimumSize(QSize(0, 80))
+        self.tabInfo.setStyleSheet(u"/* \u041e\u043a\u0440\u0430\u0448\u0438\u0432\u0430\u0435\u043c \u043f\u0430\u043d\u0435\u043b\u044c \u0432 \u0446\u0432\u0435\u0442 \u043e\u043a\u043d\u0430 \u0438 \u043f\u043e\u043b\u043d\u043e\u0441\u0442\u044c\u044e \u0443\u0431\u0438\u0440\u0430\u0435\u043c \u0440\u0430\u043c\u043a\u0443 */\n"
+"QTabWidget::pane { \n"
+"    background-color: palette(window); \n"
+"    border: none; \n"
+"}\n"
+"\n"
+"/* \u041e\u0441\u0442\u0430\u0432\u043b\u044f\u0435\u043c \u0432\u043d\u0443\u0442\u0440\u0435\u043d\u043d\u0438\u0435 \u043a\u043e\u043d\u0442\u0435\u0439\u043d\u0435\u0440\u044b \u043f\u0440\u043e\u0437\u0440\u0430\u0447\u043d\u044b\u043c\u0438 */\n"
+"QTabWidget > QWidget {\n"
+"    background-color: transparent;\n"
+"}\n"
+"\n"
+"/* \u0417\u0430\u0434\u0430\u0435\u043c \u044d\u0444\u0444\u0435\u043a\u0442 \u0443\u0433\u043b\u0443\u0431\u043b\u0435\u043d\u0438\u044f \u0434\u043b\u044f \u0441\u0430\u043c\u043e\u0439 \u043f\u0430\u043d\u0435\u043b\u0438 \u0432\u0438\u0434\u0436\u0435\u0442\u0430 */\n"
+"QTabWidget::pane"
+                        " {\n"
+"    border: 1px solid #7a7a7a;        /* \u0422\u0435\u043c\u043d\u0430\u044f \u0432\u0435\u0440\u0445\u043d\u044f\u044f/\u043b\u0435\u0432\u0430\u044f \u0433\u0440\u0430\u043d\u0438\u0446\u0430 */\n"
+"    border-bottom: 1px solid #ffffff; /* \u0421\u0432\u0435\u0442\u043b\u0430\u044f \u043d\u0438\u0436\u043d\u044f\u044f \u0433\u0440\u0430\u043d\u0438\u0446\u0430 (\u0431\u043b\u0438\u043a) */\n"
+"    border-right: 1px solid #ffffff;  /* \u0421\u0432\u0435\u0442\u043b\u0430\u044f \u043f\u0440\u0430\u0432\u0430\u044f \u0433\u0440\u0430\u043d\u0438\u0446\u0430 (\u0431\u043b\u0438\u043a) */\n"
+"    background-color: #f0f0f0;        /* \u0426\u0432\u0435\u0442 \u0444\u043e\u043d\u0430 \u0432\u043d\u0443\u0442\u0440\u0438 \u043f\u0430\u043d\u0435\u043b\u0438 */\n"
+"}")
+        self.tab_1 = QWidget()
+        self.tab_1.setObjectName(u"tab_1")
+        self.horizontalLayout_7 = QHBoxLayout(self.tab_1)
+        self.horizontalLayout_7.setObjectName(u"horizontalLayout_7")
+        self.tabInfo.addTab(self.tab_1, "")
+
+        self.verticalLayout_4.addWidget(self.tabInfo)
+
         self.label_3 = QLabel(self.frRight)
         self.label_3.setObjectName(u"label_3")
-        self.label_3.setMargin(10)
+        self.label_3.setMargin(0)
 
         self.verticalLayout_4.addWidget(self.label_3)
 
@@ -286,15 +327,15 @@ class Ui_MainWindow(object):
 
         self.verticalLayout_5.addWidget(self.tableWidget)
 
-        self.btnOK = QPushButton(self.frRight)
-        self.btnOK.setObjectName(u"btnOK")
+        self.btnSave = QPushButton(self.frRight)
+        self.btnSave.setObjectName(u"btnSave")
 
-        self.verticalLayout_5.addWidget(self.btnOK)
+        self.verticalLayout_5.addWidget(self.btnSave)
 
 
         self.verticalLayout_6.addLayout(self.verticalLayout_5)
 
-        self.verticalLayout_6.setStretch(1, 1)
+        self.verticalLayout_6.setStretch(2, 1)
 
         self.horizontalLayout.addWidget(self.frRight)
 
@@ -308,7 +349,8 @@ class Ui_MainWindow(object):
         self.retranslateUi(MainWindow)
 
         self.tabData.setCurrentIndex(0)
-        self.btnOK.setDefault(False)
+        self.tabInfo.setCurrentIndex(0)
+        self.btnSave.setDefault(False)
 
 
         QMetaObject.connectSlotsByName(MainWindow)
@@ -336,13 +378,16 @@ class Ui_MainWindow(object):
         self.tabData.setToolTip(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><br/></p></body></html>", None))
 #endif // QT_CONFIG(tooltip)
         self.tabData.setTabText(self.tabData.indexOf(self.tab), QCoreApplication.translate("MainWindow", u"\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0435 \u0434\u0430\u043d\u043d\u044b\u0435", None))
-        self.label_3.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700; color:#00aa00;\">\u041f\u0440\u0430\u0432\u0438\u043b\u0430 \u0438\u043c\u043f\u043e\u0440\u0442\u0430 \u0434\u0430\u043d\u043d\u044b\u0445</span></p></body></html>", None))
+        self.label_8.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700; color:#00aa00;\">  \u0418\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u044f \u043e \u0444\u0430\u0439\u043b\u0435</span></p></body></html>", None))
+        self.lbFileInfo.setText(QCoreApplication.translate("MainWindow", u"lbFileInfo", None))
+        self.tabInfo.setTabText(self.tabInfo.indexOf(self.tab_1), QCoreApplication.translate("MainWindow", u"\u0418\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u044f", None))
+        self.label_3.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700; color:#00aa00;\">\u041f\u0440\u0430\u0432\u0438\u043b\u0430 \u044d\u043a\u0441\u043f\u043e\u0440\u0442\u0430 \u0434\u0430\u043d\u043d\u044b\u0445</span></p></body></html>", None))
         self.label_7.setText(QCoreApplication.translate("MainWindow", u"   \u041f\u0440\u0435\u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0435 \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u043e\u0432 \u0432 \u0441\u0442\u043e\u043b\u0431\u0446\u044b", None))
         self.chbSubtitleHorizont.setText(QCoreApplication.translate("MainWindow", u"\u041f\u0440\u0435\u0432\u0440\u0430\u0449\u0430\u0442\u044c \u0433\u043e\u0440\u0438\u0437\u043e\u043d\u0442\u0430\u043b\u044c\u043d\u044b\u0435 \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438", None))
         self.label_5.setText(QCoreApplication.translate("MainWindow", u"   \u041d\u0430\u0437\u0432\u0430\u043d\u0438\u0435 \u0441\u0442\u043e\u043b\u0431\u0446\u0430 \u0434\u043b\u044f \u0433\u043e\u0440\u0438\u0437\u043e\u043d\u0442\u0430\u043b\u044c\u043d\u043e\u0433\u043e \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u043e\u0432\u043a\u0430   ", None))
         self.chbSubtitleVert.setText(QCoreApplication.translate("MainWindow", u"\u041f\u0440\u0435\u0432\u0440\u0430\u0449\u0430\u0442\u044c \u0432\u0435\u0440\u0442\u0438\u043a\u0430\u043b\u044c\u043d\u044b\u0435 \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438", None))
         self.label_4.setText(QCoreApplication.translate("MainWindow", u"   \u041d\u0430\u0437\u0432\u0430\u043d\u0438\u0435 \u0441\u0442\u043e\u043b\u0431\u0446\u0430 \u0434\u043b\u044f \u0432\u0435\u0440\u0442\u0438\u043a\u0430\u043b\u044c\u043d\u043e\u0433\u043e \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u043e\u0432\u043a\u0430   ", None))
         self.chbChangeColumnName.setText(QCoreApplication.translate("MainWindow", u"\u0418\u0437\u043c\u0435\u043d\u044f\u0442\u044c \u043d\u0430\u0437\u0432\u0430\u043d\u0438\u0435 \u043a\u043e\u043b\u043e\u043d\u043e\u043a (\u043c\u043e\u0436\u043d\u043e \u043d\u0435 \u0432\u0441\u0435\u0445)", None))
-        self.btnOK.setText(QCoreApplication.translate("MainWindow", u"\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c", None))
+        self.btnSave.setText(QCoreApplication.translate("MainWindow", u"\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c", None))
     # retranslateUi
 

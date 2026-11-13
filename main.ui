@@ -399,7 +399,7 @@
      <widget class="QFrame" name="frRight">
       <property name="minimumSize">
        <size>
-        <width>300</width>
+        <width>350</width>
         <height>0</height>
        </size>
       </property>
@@ -409,7 +409,7 @@
       <property name="frameShadow">
        <enum>QFrame::Shadow::Raised</enum>
       </property>
-      <layout class="QVBoxLayout" name="verticalLayout_6" stretch="0,1">
+      <layout class="QVBoxLayout" name="verticalLayout_6" stretch="0,0,1">
        <property name="spacing">
         <number>6</number>
        </property>
@@ -426,6 +426,16 @@
         <number>0</number>
        </property>
        <item>
+        <widget class="QLabel" name="label_8">
+         <property name="text">
+          <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:700; color:#00aa00;&quot;&gt;  Информация о файле&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+         </property>
+         <property name="margin">
+          <number>0</number>
+         </property>
+        </widget>
+       </item>
+       <item>
         <layout class="QVBoxLayout" name="verticalLayout_4">
          <property name="spacing">
           <number>10</number>
@@ -434,11 +444,18 @@
           <number>0</number>
          </property>
          <item>
+          <widget class="QLabel" name="lbFileInfo">
+           <property name="text">
+            <string>lbFileInfo</string>
+           </property>
+          </widget>
+         </item>
+         <item>
           <widget class="QTabWidget" name="tabInfo">
            <property name="minimumSize">
             <size>
              <width>0</width>
-             <height>200</height>
+             <height>80</height>
             </size>
            </property>
            <property name="styleSheet">
@@ -464,9 +481,9 @@ QTabWidget::pane {
            <property name="currentIndex">
             <number>0</number>
            </property>
-           <widget class="QWidget" name="tab_2">
+           <widget class="QWidget" name="tab_1">
             <attribute name="title">
-             <string>Tab 1</string>
+             <string>Информация</string>
             </attribute>
             <layout class="QHBoxLayout" name="horizontalLayout_7"/>
            </widget>
@@ -475,10 +492,10 @@ QTabWidget::pane {
          <item>
           <widget class="QLabel" name="label_3">
            <property name="text">
-            <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:700; color:#00aa00;&quot;&gt;Правила импорта данных&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+            <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:700; color:#00aa00;&quot;&gt;Правила экспорта данных&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
            </property>
            <property name="margin">
-            <number>10</number>
+            <number>0</number>
            </property>
           </widget>
          </item>

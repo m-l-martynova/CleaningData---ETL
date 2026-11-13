@@ -1,8 +1,10 @@
 from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QApplication, 
-                               QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit)
+                               QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit,
+                               QPlainTextEdit)
 from data_to_pandas import DataToPandas
 import pandas as pd
 import gc
+from util_data import clear_df, get_info_sheet_text, DataConfig
 
 #############################################################
 # Выравнивание колонок для таблиц с листами Excel в tabData #
@@ -123,3 +125,29 @@ def set_enabled_controls(parent: QWidget, enabled: bool):
     for widget_type in control_types:
         for widget in parent.findChildren(widget_type):
             widget.setEnabled(enabled)
+
+##################################################################
+# Вывод данных на закладки одного или двух QTabWidget            #
+# на входе словарь, полученный в результате util_data.get_data() #
+# имя листа: df                                                  #
+##################################################################
+def input_data_on_qtabwidget(width_table: int, data_config: DataConfig, data: dict, tabData: QTabWidget, tabInfo: QTabWidget | None) -> bool | None:
+    if data is None or len(data) == 0:
+        return False
+
+    # Выводим данные на закладки
+    for sheet_name, df in data.items():
+        df = clear_df(df)
+        if df.empty:
+            continue
+        cur_table = set_model_to_table(df, width_table)
+        if cur_table is not None:
+            tabData.addTab(cur_table, str(sheet_name))
+            if tabInfo is not None and data_config is not None:
+                # Создание закладок для информации 
+                cur_ptxt_info = QPlainTextEdit()
+                cur_ptxt_info.setReadOnly(True)
+                cur_ptxt_info.setStyleSheet("background-color: transparent; border: none;")
+                cur_ptxt_info.setPlainText(str(get_info_sheet_text(data_config, sheet_name)))
+                tabInfo.addTab(cur_ptxt_info, str(sheet_name))
+    return True

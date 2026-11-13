@@ -472,3 +472,169 @@ def on_all_loading_complete(self, bad_lines_list: list):
 1. Для CSV: Поток находит, к примеру, 12 ломаных строк. Он отправляет их через emit(bad_lines_list). Слот закрывает прогресс-бар, включает интерфейс и показывает пользователю аккуратное всплывающее окошко: «Пропущено строк: 12».
 2. Для Excel: Поток присылает пустой список []. Блок if bad_lines_list: просто пропускается. Интерфейс разблокируется мгновенно и бесшумно, без каких-либо всплывающих окон.
 
+
+Объединенный класс-воркер для QThread (сканер + calamine)
+
+Ниже приведена готовая архитектура для PyQt/PySide. Воркер сначала за ~1,5 сек сканирует структуру файла, отсеивает скрытые листы, сообщает в UI точное количество строк и предупреждает о макросах, а затем загружает только нужные листы через calamine и плавно двигает прогресс-бар.
+python
+import posixpath
+import threading
+import time
+import zipfile
+import xml.etree.ElementTree as ET
+import pandas as pd
+from PySide6.QtCore import QObject, Signal, QThread  # или PyQt6 / PyQt5
+
+
+class ExcelLoaderWorker(QObject):
+    # Сигналы для связи с основным окном (UI)
+    progress_changed = Signal(int, str)          # (процент 0-100, текст статуса)
+    macros_detected = Signal(str)                # (предупреждение о наличии макросов)
+    finished = Signal(dict)                      # (словарь {имя_листа: DataFrame})
+    error = Signal(str)                          # (текст ошибки)
+
+    def __init__(self, file_path: str, skip_hidden: bool = True):
+        super().__init__()
+        self.file_path = file_path
+        self.skip_hidden = skip_hidden
+        self._is_loading = False
+
+    def run(self):
+        try:
+            # Этап 1: Быстрое сканирование структуры (0% -> 15%)
+            self.progress_changed.emit(5, "Анализ структуры файла...")
+            sheets_info, has_macros = self._scan_excel_info(self.file_path, self.skip_hidden)
+
+            if has_macros:
+                self.macros_detected.emit("Внимание: файл содержит макросы (VBA). Они будут проигнорированы.")
+
+            if not sheets_info:
+                self.finished.emit({})
+                return
+
+            visible_sheets = list(sheets_info.keys())
+            total_rows = sum(rows for rows, _ in sheets_info.values())
+            
+            self.progress_changed.emit(
+                15, 
+                f"Найдено листов: {len(visible_sheets)}, строк: {total_rows:,}. Загрузка данных..."
+            )
+
+            # Этап 2: Загрузка через calamine с плавным прогресс-баром (15% -> 95%)
+            self._is_loading = True
+            # Запускаем фоновый поток-таймер, который плавно двигает прогресс, пока Rust читает файл
+            timer_thread = threading.Thread(
+                target=self._simulate_progress, 
+                args=(total_rows,), 
+                daemon=True
+            )
+            timer_thread.start()
+
+            # Читаем только видимые листы
+            dfs = pd.read_excel(
+                self.file_path,
+                sheet_name=visible_sheets,
+                engine='calamine'
+            )
+
+            self._is_loading = False
+            timer_thread.join(timeout=0.5)
+
+            # Этап 3: Готово (100%)
+            self.progress_changed.emit(100, "Загрузка завершена!")
+            self.finished.emit(dfs)
+
+        except Exception as e:
+            self._is_loading = False
+            self.error.emit(str(e))
+
+    def _simulate_progress(self, total_rows: int):
+        """Плавно обновляет прогресс от 15% до 95% исходя из средней скорости calamine (~450 тыс. строк/сек)"""
+        estimated_seconds = max(0.5, total_rows / 450_000)
+        start_time = time.time()
+        
+        while self._is_loading:
+            elapsed = time.time() - start_time
+            ratio = min(elapsed / estimated_seconds, 0.95)
+            # Масштабируем диапазон от 15% до 95%
+            current_percent = int(15 + (ratio * 80))
+            self.progress_changed.emit(current_percent, f"Чтение данных ({current_percent}%)...")
+            time.sleep(0.15)
+
+    def _scan_excel_info(self, file_path: str, skip_hidden: bool) -> tuple[dict[str, tuple[int, int]], bool]:
+        sheets_info = {}
+        with zipfile.ZipFile(file_path, 'r') as z:
+            archive_files = {name.lower(): name for name in z.namelist()}
+            has_macros = any(name.endswith('vbaproject.bin') for name in archive_files)
+
+            rels_xml = ET.fromstring(z.read('xl/_rels/workbook.xml.rels'))
+            rid_to_target = {}
+            for rel in rels_xml:
+                rid = rel.attrib.get('Id')
+                target = rel.attrib.get('Target', '')
+                clean_target = target.lstrip('/') if target.startswith('/') else posixpath.normpath(posixpath.join('xl', target))
+                rid_to_target[rid] = clean_target.lower()
+
+            wb_xml = ET.fromstring(z.read('xl/workbook.xml'))
+            sheets = []
+            for elem in wb_xml.iter():
+                if elem.tag.endswith('}sheet') or elem.tag == 'sheet':
+                    state = elem.attrib.get('state', 'visible')
+                    if skip_hidden and state in ('hidden', 'veryHidden'):
+                        continue
+                    name = elem.attrib.get('name')
+                    rid = next((v for k, v in elem.attrib.items() if k.endswith('}id') or k == 'id'), None)
+                    target_lower = rid_to_target.get(rid)
+                    if target_lower in archive_files:
+                        sheets.append((name, archive_files[target_lower]))
+
+            for name, target_file in sheets:
+                row_count = 0
+                col_count = 0
+                first_row_buf = b''
+                found_first_row = False
+                with z.open(target_file) as f:
+                    while chunk := f.read(1024 * 1024):
+                        row_count += chunk.count(b'<row ')
+                        if not found_first_row:
+                            first_row_buf += chunk
+                            if b'</row>' in first_row_buf:
+                                start = first_row_buf.find(b'<row ')
+                                end = first_row_buf.find(b'</row>')
+                                if start != -1 and end != -1:
+                                    col_count = first_row_buf[start:end].count(b'<c ')
+                                found_first_row = True
+                                first_row_buf = b''
+                sheets_info[name] = (row_count, col_count)
+
+        return sheets_info, has_macros
+Используйте код с осторожностью.
+
+Как подключить воркер в окне приложения
+
+python
+# В методе вашего главного окна:
+self.thread = QThread()
+self.worker = ExcelLoaderWorker('large_file.xlsm', skip_hidden=True)
+self.worker.moveToThread(self.thread)
+
+# Подключаем сигналы
+self.thread.started.connect(self.worker.run)
+self.worker.progress_changed.connect(self.update_progress_bar)   # Ваш метод обновления QProgressBar
+self.worker.macros_detected.connect(self.show_macro_warning)     # Ваш метод показа предупреждения
+self.worker.finished.connect(self.on_excel_loaded)               # Ваш метод передачи dfs в DataToPandas
+self.worker.error.connect(self.on_load_error)
+
+# Корректная очистка потока после завершения
+self.worker.finished.connect(self.thread.quit)
+self.worker.finished.connect(self.worker.deleteLater)
+self.thread.finished.connect(self.thread.deleteLater)
+
+self.thread.start()
+Используйте код с осторожностью.
+Почему такая связка работает стабильно:
+• Воркер сам отсеивает скрытые листы и передает в pd.read_excel(..., sheet_name=visible_sheets) точный список имен, поэтому calamine не тратит время и память на чтение ненужных скрытых вкладок.
+• Если файл загрузится быстрее или медленнее расчетного времени, флаг self._is_loading = False мгновенно остановит фоновый таймер-симулятор и переведет прогресс-бар на 100%.
+Если в вашем приложении пользователь может открывать не только .xlsx/.xlsm, но и .xls/.xlsb/.csv, я могу показать, как добавить в этот же ExcelLoaderWorker автоматическое переключение ветки парсинга по расширению файла, чтобы весь импорт работал через единый интерфейс сигналов. Нужно ли?
+
+

@@ -4,7 +4,7 @@ import pandas as pd
 from views import DialogChoiceSheets
 from PySide6.QtWidgets import (QListView, QPushButton, QWidget, QMessageBox, QDialogButtonBox)
 from PySide6.QtCore import QStringListModel
-from util_files import get_excel_info
+from util_data import get_excel_info
 
 #############################################
 #############################################
