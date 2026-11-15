@@ -2,18 +2,16 @@ import math
 import os
 import threading
 import time
-
-# import pandas as pd
 from PySide6.QtCore import QEventLoop, QObject, Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox, QPlainTextEdit, QProgressDialog
 
 from choice_sheets_contr import DialogChoiceSheetsController
 from data_to_pandas import DataToPandas
-from loader_contr import DialogLoaderController
+from preview_contr import DialogPreviewController
 from util_data import (DataConfig, ParserConfig, get_csv_info, get_data, get_excel_info,
                        get_extension, get_info_data_config, get_info_sheet_text)
 from util_qt import clear_tabwidget, customize_window_size, set_enabled_controls, set_model_to_table
-from views import DialogChoiceSheets, DialogLoaderView, MainView
+from views import DialogChoiceSheets, DialogPreviewView, MainView
 
 
 ##################################################
@@ -27,8 +25,8 @@ class DataLoaderThread(QThread):
 
     # Словарь для вычисления обновления прогрессбара
     ENGINE_SPEED_MB_PER_SEC = {
-        'csv_pyarrow': 180.0,  # пока нет
-        'csv_c': 60.0,  # пока нет
+        'pyarrow': 180.0,  # CSV
+        'c': 60.0,  # CSV
         'python': 20.0,  # CSV с обработкой плохих строк
         'calamine': 20.0,  # Универсальный быстрый движок для Excel (Rust)
         'pyxlsb': 30.0,  # Бинарный Excel (.xlsb)
@@ -58,6 +56,7 @@ class DataLoaderThread(QThread):
             file_size_mb = os.path.getsize(self.data_config.file_path) / (1024 * 1024)
         except OSError:
             file_size_mb = 10.0
+
         # Определяем скорость под выбранный движок
         engine = getattr(self.data_config, 'engine', None) or 'calamine'
         speed_mb_s = self.ENGINE_SPEED_MB_PER_SEC.get(engine, 20.0)
@@ -79,6 +78,7 @@ class DataLoaderThread(QThread):
     # Старт потока #
     ################
     def run(self):
+        timer_thread = None
         try:
             self._is_loading = True
             # Запускаем фоновый поток-таймер, который плавно двигает прогресс, пока Rust читает файл
@@ -97,6 +97,8 @@ class DataLoaderThread(QThread):
             self.loading_finished.emit({'data': data, 'data_config': self.data_config})
         except Exception as e:
             self._is_loading = False
+            if timer_thread is not None and timer_thread.is_alive():
+                timer_thread.join(timeout=0.5)
             error_text = f'При загрузке файла {self.data_config.file_path}\nПроизошла ошибка:\n{e}'
             self.loading_failed.emit(error_text)
             return
@@ -220,6 +222,8 @@ class MainController(QObject):
     @Slot(str)
     def on_loading_error(self, error_msg: str):
         QMessageBox.critical(self.view, 'Ошибка', error_msg)
+        self.view.progressBar.setVisible(False)
+        self.unblock_controls()
 
     ############################
     # Вывод данных на закладки #
@@ -256,7 +260,7 @@ class MainController(QObject):
                     cur_ptxt_info.setPlainText(str(get_info_sheet_text(self.data_config, sheet_name)))
                     self.view.tabInfo.addTab(cur_ptxt_info, str(sheet_name))
             # Выводим общую информацию о файле
-            self.view.lbFileInfo.setText(get_info_data_config(self.data_config))
+            self.view.ptxtFileInfo.setPlainText(get_info_data_config(self.data_config))
             # Устанавливаем закладки на нулевые позиции
             self._current_idx_tabs = 0
             if self.view.tabData.count() > 0:
@@ -273,7 +277,8 @@ class MainController(QObject):
 
             # Если есть битые строки в файле CSV
             if self.data_config.file_type == 'CSV' and bad_lines_list is not None and len(bad_lines_list) > 0:
-                QMessageBox.warning(self.view, 'Предупреждение', f'При загрузке файла\n{self.file_path}\nобнаружены строки, не соответствующие общему формату.')
+                QMessageBox.warning(self.view, 'Предупреждение',
+                                    f'Есть предупреждения при загрузке файла\n{self.file_path}\n')
                 print(list(bad_lines_list))
         except Exception as e:
             QMessageBox.critical(self.view, 'Ошибка', f'При выводе данных в таблицу произошла ошибка:\n{e}')
@@ -329,6 +334,9 @@ class MainController(QObject):
                         parser_config.excel_engine = 'odf'
                 if self.big_size:
                     parser_config.search_dimension = False
+            if file_ext == '.csv' and self.big_size:
+                    parser_config.csv_engine = 'pyarrow'
+                    pass
 
             # Если файл большой ВЫВОДИМ ОКНО ОЖИДАНИЯ
             if self.big_size:
@@ -348,7 +356,7 @@ class MainController(QObject):
                 self.data_config = get_excel_info(self.file_path, parser_config=parser_config)
             if file_ext == '.csv':
                 # из обзора файла CSV
-                self.data_config = get_csv_info(self.file_path)
+                self.data_config = get_csv_info(self.file_path, parser_config=parser_config)
 
             # Если файл пустой или не найден или self.data_config не инициализировался
             if self.data_config is not None:
@@ -381,17 +389,17 @@ class MainController(QObject):
 
             # Создаем ДИАЛОГ ПРЕДПРОСМОТРА EXCEL
             # (чтобы пользователь мог указать заголовки для листов и т.д.)
-            dialog_loader_veiw = DialogLoaderView(self.data_config.file_type, parent=self.view)
-            dialog_loader_contr = DialogLoaderController(
-                dialog_loader_veiw, parent_width=self.view.width(), data_config=self.data_config, count_rows=parser_config.count_rows_preview
-            )
+            dialog_preview_veiw = DialogPreviewView(self.data_config.file_type, parent=self.view)
+            dialog_preview_veiw.setWindowTitle(f'Предварительный просмотр {self.file_path}')
+            dialog_preview_contr = DialogPreviewController(dialog_preview_veiw, parent_width=self.view.width(),
+                                                          data_config=self.data_config, count_rows=parser_config.count_rows_preview)
 
-            dialog_loader_contr.load_data_preview()
+            dialog_preview_contr.load_data_preview()
 
             # Подгонка ширины диалогового окна предпросмотра по ширине главного окна
-            customize_window_size(self.view, dialog_loader_veiw)
-            dialog_loader_veiw.finished.connect(dialog_loader_veiw.deleteLater)
-            result_dialog = dialog_loader_veiw.exec()
+            customize_window_size(self.view, dialog_preview_veiw)
+            dialog_preview_veiw.finished.connect(dialog_preview_veiw.deleteLater)
+            result_dialog = dialog_preview_veiw.exec()
             # Если РЕЗУЛЬТАТ РАБОТЫ ДИАЛОГА ПРЕДПРОСМОТРА = OK
             if result_dialog == QDialog.DialogCode.Accepted:
                 # БЛОКИРУЕМ ЭЛЕМЕНТЫ УПРАВЛЕНИЯ (приходится делать повторно)
@@ -409,6 +417,7 @@ class MainController(QObject):
                     # Подключаем сигналы из потока к методам главного окна (слотам)
                     self.data_loader_thread.progress_changed.connect(self.update_progress)
                     self.data_loader_thread.loading_finished.connect(self.on_loading_complete)
+                    self.data_loader_thread.loading_failed.connect(self.on_loading_error)
 
                     self.data_loader_thread.start()
             else:
@@ -417,5 +426,6 @@ class MainController(QObject):
             QMessageBox.critical(self.view, "Ошибка", f"Произошла ошибка:\n {e}")
             self.unblock_controls()
         finally:
+            self.big_size = False
             if progress is not None:
                 progress.close()

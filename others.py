@@ -1,5 +1,9 @@
+# ruff: noqa
+# type: ignore
 # Старые (измененные) функции
-import xlrd, csv, openpyxl
+import xlrd
+import csv
+import openpyxl
 from pathlib import Path
 import os
 import pandas as pd
@@ -53,10 +57,10 @@ class ExcelConfig:
     count_rows_preview: int | None = 30
     # Количество строк для загрузки после предпросмотра
     count_rows: int | None = None
-    # Информация о листах (словарь) имя листа: (количество строк, количество столбцов) 
+    # Информация о листах (словарь) имя листа: (количество строк, количество столбцов)
     # ИЛИ (если размерность не определяли) имя листа: ('не определено', 'не определено')
     # текущие листы (все или выделенные для предпросмотра)
-    sheets_dict: dict = field(default_factory=dict) 
+    sheets_dict: dict = field(default_factory=dict)
     # все
     all_sheets_dict: dict = field(default_factory=dict)
     # Строки выделенные пользователем как изначальный заголовок
@@ -66,7 +70,7 @@ class ExcelConfig:
     # имя_листа: [список имен колонок]
     new_header: dict = field(default_factory=dict)
 
-    # Возвращает копию словаря с информацией о листах 
+    # Возвращает копию словаря с информацией о листах
     # (написано для получения all_sheets_dict)
     def copy_sheets_list(self):
         return {sheets_name: (c, r) for sheets_name, (c, r) in self.sheets_dict.items()}
@@ -106,7 +110,7 @@ def _get_excel_info(file_path: str) -> dict:
                 sheet = wb.sheet_by_name(sheet_name)
                 result_sheets[sheet_name] = (sheet.nrows, sheet.ncols)
         else:
-            return {"status": "failure", "message": f"Формат {ext} не поддерживается"}                
+            return {"status": "failure", "message": f"Формат {ext} не поддерживается"}
     except Exception as e:
         # Ловим битые файлы, неверные форматы (например, переименованный zip) или пароли
         return {"status": "failure", "message": f"Не удалось прочитать Excel-файл: {e}"}
@@ -125,16 +129,16 @@ def get_excel_info_calamine(file_path: str, engine: str) -> dict | None:
             return {"status": "failure", "message": "Файл пуст."}
     except Exception as e:
         return {"status": "failure", "message": f"Ошибка доступа к файлу: {e}"}
-    
+
     sheets_dict = {}
     if engine == 'calamine':
         # Делала тесты по времени на файле xlsx из 3 листов: 1млн строк, 1млн, 0.5 млн
         # для разных спосбов (см. ниже)
         # Самые быстрый 12,3 сек  calamine и data = calamine_sheet.to_python(skip_empty_area=False)
-        # примерно по 20 сек: стандартный openpyxl 
+        # примерно по 20 сек: стандартный openpyxl
         #                     calamine  и df = xl.parse(sheet_name)
-        #                     calamin и wb = CalamineWorkbook.from_path(path), 
-        #                               затем в цикле r = wb.get_sheet_by_name(name).height c = wb.get_sheet_by_name(name).width                  
+        #                     calamin и wb = CalamineWorkbook.from_path(path),
+        #                               затем в цикле r = wb.get_sheet_by_name(name).height c = wb.get_sheet_by_name(name).width
         # Если пересохранить этот файл в xlsb, то время загрузки сокращается в 2 раза до 6 сек
         xl = pd.ExcelFile(file_path, engine='calamine')
         wb: Any = xl.book
@@ -152,15 +156,15 @@ def get_excel_info_calamine(file_path: str, engine: str) -> dict | None:
     if engine == "openpyxl":
         xl = pd.ExcelFile(file_path, engine="openpyxl")
     if engine == "pyxlsb":
-        xl = pd.ExcelFile(file_path, engine="pyxlsb")    
-    return sheets_dict   
+        xl = pd.ExcelFile(file_path, engine="pyxlsb")
+    return sheets_dict
 
 # Путь к вашему тестовому Excel-файлу
 #FILE_PATH = r'd:\MyPython\data_cleaning\source\plentycar-3.xlsx'
 def get_excel_info(file_path: str, engine: str) -> dict | None:
     print('start')
     path = Path(file_path)
-        
+
     sheets_dict = {}
     if engine == 'calamine':
         start_time = time.perf_counter()
@@ -181,13 +185,13 @@ def get_excel_info(file_path: str, engine: str) -> dict | None:
             # Парсим лист — это не полная загрузка, а только метаинформация
             #df = xl.parse(sheet_name)
             #sheets_dict[sheet_name] = df.shape
-    
+
         #for name in wb.sheet_names:
          #   r = wb.get_sheet_by_name(name).height
           #  c = wb.get_sheet_by_name(name).width
            # sheets_dict[name] = (r, c)
         print(sheets_dict)
-    
+
     if engine == "openpyxl":
         xl = pd.ExcelFile(file_path, engine="openpyxl")
         wb: Any = xl.book
@@ -206,7 +210,7 @@ def get_excel_info(file_path: str, engine: str) -> dict | None:
         print(sheets_dict)
     if engine == "pyxlsb":
         xl = pd.ExcelFile(file_path, engine="pyxlsb")
-        # Проверяла на том же большом файле (см. calamine), который пересохранила в xlsb. 
+        # Проверяла на том же большом файле (см. calamine), который пересохранила в xlsb.
         # Получилось 77 сек для способа через df и 72 сек для перебора строк
         #for sheet in xl.sheet_names:
             #df = xl.parse(sheet)
@@ -216,24 +220,24 @@ def get_excel_info(file_path: str, engine: str) -> dict | None:
             with wb.get_sheet(sheet) as ws:
                 max_row = 0
                 max_col = 0
-                
-                # Перебираем строки. 
+
+                # Перебираем строки.
                 # Метод rows() отдает ячейки. В pyxlsb индексы в ячейках (cell.r и cell.c) 0-based
                 for row in ws.rows():
                     if row:
                         # Берем индекс строки из первой ячейки текущего ряда (+1 для перевода в количество)
                         max_row = max(max_row, row[0].r + 1)
-                        
+
                         # Ищем самую правую заполненную ячейку в этой строке
                         for cell in row:
                             if cell.v is not None:  # Проверяем, что в ячейке есть значение
                                 max_col = max(max_col, cell.c + 1)
-                                
+
                 sheets_dict[sheet] = (max_row, max_col)
         xl.close()
 
 
-    return sheets_dict   
+    return sheets_dict
 
 #gc.collect()
 #start_time = time.perf_counter()
@@ -253,31 +257,31 @@ def get_excel_info_from_calamine (file_path) -> dict:
     preview_data = {}
     try:
         excel_file = pd.ExcelFile(file_path, engine='calamine')
-        workbook = excel_file.book  
-        
+        workbook = excel_file.book
+
         for sheet in excel_file.sheet_names:
-            # Использование getattr полностью скрывает метод от линтера IDE, 
+            # Использование getattr полностью скрывает метод от линтера IDE,
             # но для Python это прямой и быстрый вызов метода get_sheet_size
             total_rows, total_cols = getattr(workbook, 'get_sheet_size')(sheet)
-            
+
             # Читаем строго первые 30 строк для таблицы предпросмотра
             df_preview = pd.read_excel(
-                file_path, 
-                sheet_name=sheet, 
-                engine='calamine', 
-                nrows=30, 
+                file_path,
+                sheet_name=sheet,
+                engine='calamine',
+                nrows=30,
                 header=None
             )
-            
+
             preview_data[sheet] = {
                 "df": df_preview,
                 "total_rows": total_rows,
                 "total_cols": total_cols
             }
-            
+
     except Exception as e:
         print(f"Ошибка при генерации превью: {e}")
-        
+
     return preview_data
 
 ####################################################
@@ -295,7 +299,7 @@ def get_csv_info(path: str) -> CsvConfig:
 
     if file_size_bytes == 0:
         return CsvConfig(review_status=False, message="Файл пуст.")
-    
+
     # Перехватываем битые строки в CSV
     bad_lines_list = []
     def handle_bad_lines(bad_line):
@@ -307,14 +311,14 @@ def get_csv_info(path: str) -> CsvConfig:
     # Определяем кодировку
     encoding = "utf-8"
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             f.read(2048)
     except UnicodeDecodeError:
         encoding = "windows-1251"
 
     # Анализируем кусочек файла (разделитель и заголовки)
-    with open(path, "r", encoding=encoding, errors="ignore") as f:
-        sample = f.read(4096)  
+    with open(path, encoding=encoding, errors="ignore") as f:
+        sample = f.read(4096)
         if not sample:
             return CsvConfig(review_status=False, message="Файл пуст.")
 
@@ -329,22 +333,22 @@ def get_csv_info(path: str) -> CsvConfig:
             has_header = False  # Если структура сложная, безопаснее считать, что заголовков нет
 
     # Считаем примерный вес строк (первые 100 строк)
-    with open(path, "r", encoding=encoding, errors="ignore") as f:
+    with open(path, encoding=encoding, errors="ignore") as f:
         reader = csv.reader(f, dialect)
-        
+
         sample_rows_count = 0
         sample_bytes_count = 0
         num_cols = 0
-        
+
         for row in reader:
             if sample_rows_count == 0:
                 num_cols = len(row)
-                
+
             # Оценка веса строки в байтах
             row_length = sum(len(cell) for cell in row) + len(row) + 2
             sample_bytes_count += row_length
             sample_rows_count += 1
-            
+
             if sample_rows_count >= 100:
                 break
 
@@ -390,7 +394,7 @@ def clear_tabwidget (tab_widget: QTabWidget): # # type: ignore
         tab.deleteLater()
 
     tab_widget.clear()
-    # Выполняем удаление данных из модели незамедлительно 
+    # Выполняем удаление данных из модели незамедлительно
     # (возможно это избыточно, надо посмотреть)
     QApplication.processEvents() # type: ignore
     # Принудительно вызываем сборщик мусора
@@ -407,7 +411,7 @@ def get_excel_data(excel_config: DataConfig, count_rows: int | None) -> dict:
         engine = excel_config.engine
     else:
         return
-    sheets_list = list(new_headers.keys()) 
+    sheets_list = list(new_headers.keys())
     # Читаем файл
     excel_sheets = pd.read_excel(file_path, sheets_list, nrows=count_rows, engine=engine, header=None) # type: ignore
     result_sheets_dict = {}
@@ -441,9 +445,9 @@ def get_csv_file(csv_config: DataConfig, count_rows: int | None) -> dict | None:
     # Читаем файл
     # можно добавить names=range(csv_config.cols), если в данных большие куски с разным количеством столбцов
     # при условии, что csv_config.cols будет определяться, как максимальное количество колонок из всего файла
-    df = pd.read_csv(file_path, sep=csv_config.csv_separator, encoding=csv_config.csv_encoding, 
+    df = pd.read_csv(file_path, sep=csv_config.csv_separator, encoding=csv_config.csv_encoding,
                         nrows=count_rows, header=None, on_bad_lines=handle_bad_lines, engine=engine) # type: ignore
-    
+
     set_new_header(df, csv_config, csv_name)
     return {'bad_lines_list': bad_lines_list, csv_name: df}
 
@@ -452,13 +456,13 @@ def get_csv_file(csv_config: DataConfig, count_rows: int | None) -> dict | None:
 # Начальная загрузка файла Excel #
 ##################################
 def load_excel(self):
-    self.view.tabData.clear() 
+    self.view.tabData.clear()
     self.view.tabInfo.clear()
     try:
         if self.data_config is not None:
             file_path = self.data_config.file_path
             nrows= self.count_rows
-            engine = self.data_config.engine 
+            engine = self.data_config.engine
             sheets_list = list(self.data_config.sheets_dict.keys())
 
             # Определяем ширину для таблиц
@@ -474,18 +478,18 @@ def load_excel(self):
                 cur_table = set_model_to_table(df, width_table)
                 if cur_table is not None:
                     self.view.tabData.addTab(cur_table, str(sheet_name))
-                    # Создание закладок для информации 
+                    # Создание закладок для информации
                     cur_ptxt_info = QPlainTextEdit() # type: ignore
                     cur_ptxt_info.setReadOnly(True)
                     cur_ptxt_info.setStyleSheet("background-color: transparent; border: none;")
                     cur_ptxt_info.setPlainText(str(get_info_sheet_text(self.data_config, sheet_name)))
                     self.view.tabInfo.addTab(cur_ptxt_info, str(sheet_name))
-            
+
             # Устанавливаем закладки на нулевые позиции
             self._current_idx_tabs = 0
-            if self.view.tabData.count() > 0: 
+            if self.view.tabData.count() > 0:
                 self.view.tabData.setCurrentIndex(0)
-            if self.view.tabInfo.count() > 0: 
+            if self.view.tabInfo.count() > 0:
                 self.view.tabInfo.setCurrentIndex(0)
         else:
             return
@@ -508,7 +512,7 @@ def load_csv(self):
             df = result_load['df']
             df = clear_df(df)
             if df.empty:
-                return QMessageBox.warning(self.view, 'Предупреждение', f'Пустой файл.') # type: ignore
+                return QMessageBox.warning(self.view, 'Предупреждение', 'Пустой файл.') # type: ignore
 
             # Определяем ширину таблицы
             width_table = self.estimated_width - self.view.frRight.minimumWidth()
@@ -516,7 +520,7 @@ def load_csv(self):
             table = set_model_to_table(df, width_table)
             if table is not None:
                 self.view.tabData.addTab(table, csv_name)
-                # Создание закладки для информации 
+                # Создание закладки для информации
                 ptxt_info = QPlainTextEdit() # type: ignore
                 ptxt_info.setReadOnly(True)
                 ptxt_info.setStyleSheet("background-color: transparent; border: none;")
@@ -531,7 +535,7 @@ def load_csv(self):
 
 
 ###################################################
-# Быстрый подсчет строк в файле Excel (ИИ Google) # 
+# Быстрый подсчет строк в файле Excel (ИИ Google) #
 # (вариант подсчета общего количества строк)      #
 ###################################################
 def fast_excel_row_count(file_path: str) -> int:
@@ -539,16 +543,16 @@ def fast_excel_row_count(file_path: str) -> int:
     with zipfile.ZipFile(file_path, 'r') as z:
         # Находим все файлы листов внутри архива
         sheet_files = [
-            f for f in z.namelist() 
+            f for f in z.namelist()
             if f.startswith('xl/worksheets/sheet') and f.endswith('.xml')
         ]
-        
+
         for sheet in sheet_files:
             with z.open(sheet) as f:
                 # Читаем файл чанками по 1 МБ, чтобы не тратить RAM
                 while chunk := f.read(1024 * 1024):
                     total_rows += chunk.count(b'<row ')
-                    
+
     return total_rows
 
 ###################################
@@ -603,24 +607,24 @@ def load_clean_csv(filepath: str, sep: str = ";") -> pd.DataFrame:
 
         def run(self):
             bad_lines_list: list[list[str]] = []
-            
+
             def handle_bad_lines(bad_line: list[str]) -> None:
                 bad_lines_list.append(bad_line)
                 return None
             #quoting_mode = self.info_dict.get("quoting", csv.QUOTE_MINIMAL)
-            
+
             # Читаем порциями, например, по 5000 строк, чтобы интерфейс часто обновлялся
-            chunk_size = 5000 
+            chunk_size = 5000
             chunks_list = []
             rows_read = 0
             # Получаем итератор pandas
             try:
-                reader: Iterator[pd.DataFrame] = pd.read_csv(self.data_config.file_path, sep=self.data_config.csv_separator, 
-                                                            encoding=self.data_config.csv_encoding, header=None, 
+                reader: Iterator[pd.DataFrame] = pd.read_csv(self.data_config.file_path, sep=self.data_config.csv_separator,
+                                                            encoding=self.data_config.csv_encoding, header=None,
                                                             on_bad_lines=handle_bad_lines, engine='python', chunksize=chunk_size )
                 sheet_name = os.path.basename(self.data_config.file_path)
                 total_rows = self.data_config.sheets_dict[sheet_name][0]
-                
+
                 for chunk in reader:
                     # chunk — это DataFrame на 5000 строк (или меньше в конце файла)
                     chunks_list.append(chunk)
@@ -636,7 +640,7 @@ def load_clean_csv(filepath: str, sep: str = ";") -> pd.DataFrame:
                 # На случай критической ошибки
                 df = pd.DataFrame()
                 return
-            
+
             # 95% и отправка результата
             self.progress_changed.emit(95)
             self.loading_finished.emit({'bad_lines_list': bad_lines_list, 'df': df, 'csv_config': self.data_config})
@@ -647,7 +651,7 @@ def load_clean_csv(filepath: str, sep: str = ";") -> pd.DataFrame:
     # Обработка сигнала от потока прогрессбара DataLoaderThread              #
     # (выполнится, когда файл полностью прочитается (прогресс бар будет 95%) #
     ##########################################################################
-    # Первоначальный вариант для больших CSV 
+    # Первоначальный вариант для больших CSV
     @Slot(dict)
     def on_loading_complete(self, result: dict):
         # Блокируем элементы управления
@@ -655,18 +659,18 @@ def load_clean_csv(filepath: str, sep: str = ";") -> pd.DataFrame:
         # Запускаем стандартное окно ожидания
         progress = QProgressDialog("Вывод данных в таблицу...", "", 0, 0, self.view)
         progress.setWindowTitle("Ожидайте...")
-        progress.setWindowModality(Qt.WindowModality.WindowModal)  
+        progress.setWindowModality(Qt.WindowModality.WindowModal)
         progress.setCancelButton(None)               # Убираем кнопку отмены
         progress.setMinimumDuration(0)               # Показывать окно мгновенно, без задержки
         progress.show()
         # Просим Qt перерисовать экран и отобразить окно незамедлительно,
-        QApplication.processEvents() 
+        QApplication.processEvents()
 
-        
+
         df = result['df']
         bad_lines_list = result['bad_lines_list']
         csv_config = result['csv_config']
-        
+
         print(f"Загрузка завершена! Успешно прочитано строк: {len(df)}")
         print(f"Найдено битых строк: {len(bad_lines_list)}")
 
@@ -698,8 +702,8 @@ def load_clean_csv(filepath: str, sep: str = ";") -> pd.DataFrame:
 
         # Если есть битые строки
         if len(bad_lines_list) > 0:
-            QMessageBox.warning(self.view, 'Предупреждение', 
-                                f'При загрузке файла\n{self.file_path}\n'         
+            QMessageBox.warning(self.view, 'Предупреждение',
+                                f'При загрузке файла\n{self.file_path}\n'
                                 f'обнаружены строки, не соответствующие общему формату.')
             print(bad_lines_list)
 
@@ -712,7 +716,7 @@ def load_clean_csv(filepath: str, sep: str = ";") -> pd.DataFrame:
         # Плавно обновляет прогресс до 95% исходя из средней скорости calamine (~450 тыс. строк/сек)
         estimated_seconds = max(0.5, self.total_rows / 450_000)
         start_time = time.time()
-        
+
         while self._is_loading:
             elapsed = time.time() - start_time
             ratio = min(elapsed / estimated_seconds, 0.95)
@@ -721,3 +725,67 @@ def load_clean_csv(filepath: str, sep: str = ";") -> pd.DataFrame:
             self.progress_changed.emit(current_percent)
             time.sleep(0.15)
 
+##############################################
+# Очистка DataFrame (пустые строки, столбцы) #
+##############################################
+# Первоначальный вариант
+def clear_df(df: pd.DataFrame)-> pd.DataFrame:
+    # Поиск колонок со скрытыми пробелами, \t и \n
+    for col in df.columns:
+        # Проверяем только текстовые колонки
+        if pd.api.types.is_object_dtype(df[col]) or pd.api.types.is_string_dtype(df[col]):
+            # Хитрый синтаксис без if от ИИ Google
+            # (векторизация - работает сразу со всем столбцом, а не построчно).
+            # Если очистить строку от пробелов (.str.strip()), и её длина станет равна 0
+            has_no_letters_or_digits = df[col].fillna("").astype(str).str.strip().str.len() == 0
+            # То заменяем такие "пустые" ячейки на NaN
+            df.loc[has_no_letters_or_digits, col] = pd.NA
+    df = df.dropna(how='all', axis=0)
+    df = df.dropna(how='all', axis=1)
+    df = df.reset_index(drop=True)
+    df.columns = pd.RangeIndex(stop=df.shape[1])
+    return df
+
+
+
+
+
+###############################################
+# Получение данных из файла (Excel, Ods, CSV) #
+# с учетом нового загловка                    #
+###############################################
+    # Сначала вставила потом убрала кусок с выводом в предпросмотр данных через openpyxl
+    # Оказалось 17,71 сек против 10,79 calamine который использовался изначально
+    # (тестовый файл .xlsm на 2,5 млн строк)
+    if data_config.file_type == 'Excel':
+        # Используем быстрый потоковый предпросмотр для форматов на базе XML,
+        # независимо от того, какой движок выбран для полной загрузки
+        if file_ext in ('.xlsx', '.xlsm')and count_rows is not None and count_rows<=1000:
+            with progress_timer("Чтение датафрейма") as timer:
+                wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
+                try:
+                    for sheet_name in sheets_list:
+                        if sheet_name not in wb.sheetnames:
+                            continue
+                        ws = wb[sheet_name]
+                        # Читаем только первые count_rows строк с текущего листа
+                        #rows = list(ws.iter_rows(max_row=count_rows, values_only=True))
+                        rows = []
+                        for row in ws.iter_rows(max_row=count_rows + 500, values_only=True):
+                            # Проверяем, есть ли в строке хотя бы одно непустое значение (не None и не пробелы)
+                            if any(cell is not None and str(cell).strip() != "" for cell in row):
+                                rows.append(row)
+                                if len(rows) >= count_rows:
+                                    break
+
+                        df = pd.DataFrame(rows)
+                        df = clear_df(df)
+                        if df.empty:
+                            # Если на листе нет данных, то удаляем из словаря
+                            data_config.sheets_dict.pop(sheet_name, None)
+                            continue
+                        if set_header:
+                            df = set_new_header(df, data_config, sheet_name)
+                        result_sheets_dict[sheet_name] = df
+                finally:
+                    wb.close()

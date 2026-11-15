@@ -1,5 +1,5 @@
 from typing import cast
-from views import DialogLoaderView
+from views import DialogPreviewView
 from data_to_pandas import DataToPandas
 from PySide6.QtWidgets import QTableView, QMessageBox, QPlainTextEdit
 from collections import defaultdict
@@ -13,8 +13,8 @@ import pandas as pd
 #####################################
 #####################################
 
-class DialogLoaderController:
-    def __init__(self, dialog_view: DialogLoaderView, parent_width: int, data_config: DataConfig, count_rows: int | None):
+class DialogPreviewController:
+    def __init__(self, dialog_view: DialogPreviewView, parent_width: int, data_config: DataConfig, count_rows: int | None):
         self.view = dialog_view
         self.estimated_width = parent_width
         self.data_config = data_config
@@ -79,7 +79,7 @@ class DialogLoaderController:
 
             # Читаем файл
             data = get_data(self.data_config, self.count_rows)
-            if data is None or not data.get("data"):
+            if data is None or not data.get('data'):
                 QMessageBox.critical(self.view, 'Ошибка', f'Не удалось загрузить данные для предпросмотра из файла:\n'
                                                           f'{self.data_config.file_path}')
                 return
@@ -114,8 +114,7 @@ class DialogLoaderController:
             # Если есть битые строки в файле CSV
             if self.data_config == 'CSV' and bad_lines_list:
                 QMessageBox.warning(self.view, 'Предупреждение',
-                                    f'При загрузке файла\n{self.data_config.file_path}\n'
-                                    f'обнаружены строки, не соответствующие общему формату.')
+                                    f'Есть предупреждения при загрузке файла\n{self.data_config.file_path}\n')
                 print(list(bad_lines_list))
         except Exception as e:
             QMessageBox.critical(self.view, "Ошибка", f"При загрузке файла произошла ошибка:\n {e}")

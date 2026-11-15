@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QApplication, 
+from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QApplication,
                                QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit,
                                QPlainTextEdit)
 from data_to_pandas import DataToPandas
@@ -78,7 +78,7 @@ def _clear_tabwidget (tab_widget: QTabWidget):
         tab.deleteLater()
 
     tab_widget.clear()
-    # Выполняем удаление данных из модели незамедлительно 
+    # Выполняем удаление данных из модели незамедлительно
     # (возможно это избыточно, надо посмотреть)
     QApplication.processEvents()
     # Принудительно вызываем сборщик мусора
@@ -101,12 +101,11 @@ def clear_tabwidget(tab_widget: QTabWidget):
                 if isinstance(model, DataToPandas):
                     model.clear_data()
                 # Проверяем, что это именно объект Qt (имеет метод deleteLater)
-                if hasattr(model, 'deleteLater'):
-                    if model.parent() is None:
-                        model.deleteLater()
+                if hasattr(model, 'deleteLater') and model.parent() is None:
+                    model.deleteLater()
         # Удаляем саму вкладку
-        tab_widget.removeTab(i) 
-        tab.deleteLater()       
+        tab_widget.removeTab(i)
+        tab.deleteLater()
     # Просим Qt обработать все deleteLater() прямо сейчас
     QApplication.processEvents()
     # Вызываем сборщик мусора
@@ -120,7 +119,6 @@ def clear_tabwidget(tab_widget: QTabWidget):
 def set_enabled_controls(parent: QWidget, enabled: bool):
     # Перечисляем основные типы интерактивных виджетов
     control_types = (QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit)
-    
     # Ищем их по всему главному окну self.view
     for widget_type in control_types:
         for widget in parent.findChildren(widget_type):
@@ -144,7 +142,7 @@ def input_data_on_qtabwidget(width_table: int, data_config: DataConfig, data: di
         if cur_table is not None:
             tabData.addTab(cur_table, str(sheet_name))
             if tabInfo is not None and data_config is not None:
-                # Создание закладок для информации 
+                # Создание закладок для информации
                 cur_ptxt_info = QPlainTextEdit()
                 cur_ptxt_info.setReadOnly(True)
                 cur_ptxt_info.setStyleSheet("background-color: transparent; border: none;")

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
- <class>DialogLoader</class>
- <widget class="QDialog" name="DialogLoader">
+ <class>DialogPreview</class>
+ <widget class="QDialog" name="DialogPreview">
   <property name="geometry">
    <rect>
     <x>0</x>
@@ -11,7 +11,7 @@
    </rect>
   </property>
   <property name="windowTitle">
-   <string>Предварительный просмотр (первые 30 строк)</string>
+   <string>Предварительный просмотр</string>
   </property>
   <layout class="QVBoxLayout" name="verticalLayout">
    <item>

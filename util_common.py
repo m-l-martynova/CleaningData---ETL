@@ -1,7 +1,7 @@
 import time
 from datetime import datetime
 from contextlib import contextmanager
-from typing import Callable
+from collections.abc import Callable
 
 
 ############################################
@@ -13,10 +13,8 @@ def progress_timer(task_name: str = "Загрузка", verbose: bool = True, ou
     result = {"lead_time": 0.0}
     start_clock = datetime.now().strftime("%H:%M:%S")
     start_perf = time.perf_counter()
-    
     if verbose:
         output_func(f"Начало работы '{task_name}': {start_clock}")
-    
     try:
         yield result
     finally:
@@ -32,7 +30,7 @@ with progress_timer("Чтение датафрейма") as timer:
 print("Сохраненное время:", timer["lead_time"])
 
 """
-Предположим, у вас есть окно в PyQt с виджетом status_label (или QTextEdit). 
+Предположим, у вас есть окно в PyQt с виджетом status_label (или QTextEdit).
 Внутри метода кнопки или загрузки вы создаете маленькую функцию-обертку для обновления текста и передаете её в output_func:
 
 from PyQt5.QtWidgets import QApplication  # или PyQt6 / PySide6

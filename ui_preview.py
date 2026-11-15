@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 
 ################################################################################
-## Form generated from reading UI file 'loader.ui'
+## Form generated from reading UI file 'preview.ui'
 ##
 ## Created by: Qt User Interface Compiler version 6.12.0
 ##
@@ -19,14 +19,14 @@ from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout,
     QPlainTextEdit, QPushButton, QSizePolicy, QTabWidget,
     QVBoxLayout, QWidget)
 
-class Ui_DialogLoader(object):
-    def setupUi(self, DialogLoader):
-        if not DialogLoader.objectName():
-            DialogLoader.setObjectName(u"DialogLoader")
-        DialogLoader.resize(1122, 458)
-        self.verticalLayout = QVBoxLayout(DialogLoader)
+class Ui_DialogPreview(object):
+    def setupUi(self, DialogPreview):
+        if not DialogPreview.objectName():
+            DialogPreview.setObjectName(u"DialogPreview")
+        DialogPreview.resize(1122, 458)
+        self.verticalLayout = QVBoxLayout(DialogPreview)
         self.verticalLayout.setObjectName(u"verticalLayout")
-        self.frTop = QFrame(DialogLoader)
+        self.frTop = QFrame(DialogPreview)
         self.frTop.setObjectName(u"frTop")
         self.frTop.setFrameShape(QFrame.Shape.StyledPanel)
         self.frTop.setFrameShadow(QFrame.Shadow.Raised)
@@ -129,7 +129,7 @@ class Ui_DialogLoader(object):
 
         self.verticalLayout.addWidget(self.frTop)
 
-        self.frBottom = QFrame(DialogLoader)
+        self.frBottom = QFrame(DialogPreview)
         self.frBottom.setObjectName(u"frBottom")
         self.frBottom.setMinimumSize(QSize(0, 40))
         self.frBottom.setFrameShape(QFrame.Shape.StyledPanel)
@@ -168,19 +168,19 @@ class Ui_DialogLoader(object):
         self.verticalLayout.addWidget(self.frBottom)
 
 
-        self.retranslateUi(DialogLoader)
+        self.retranslateUi(DialogPreview)
 
         self.tabInfo.setCurrentIndex(0)
 
 
-        QMetaObject.connectSlotsByName(DialogLoader)
+        QMetaObject.connectSlotsByName(DialogPreview)
     # setupUi
 
-    def retranslateUi(self, DialogLoader):
-        DialogLoader.setWindowTitle(QCoreApplication.translate("DialogLoader", u"\u041f\u0440\u0435\u0434\u0432\u0430\u0440\u0438\u0442\u0435\u043b\u044c\u043d\u044b\u0439 \u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440 (\u043f\u0435\u0440\u0432\u044b\u0435 30 \u0441\u0442\u0440\u043e\u043a)", None))
-        self.tabData.setTabText(self.tabData.indexOf(self.tab), QCoreApplication.translate("DialogLoader", u"Tab 1", None))
-        self.tabData.setTabText(self.tabData.indexOf(self.tab_2), QCoreApplication.translate("DialogLoader", u"Tab 2", None))
-        self.ptxtForButtonApply.setPlainText(QCoreApplication.translate("DialogLoader", u"\u0415\u0441\u043b\u0438 \u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438 \u043a\u043e\u043b\u043e\u043d\u043e\u043a \u0442\u0435\u043a\u0443\u0449\u0435\u0433\u043e \u043b\u0438\u0441\u0442\u0430 \u043d\u0430\u0445\u043e\u0434\u044f\u0442\u0441\u044f \u043d\u0435 \u0432 \u043d\u0430\u0447\u0430\u043b\u0435 (\u043d\u0435 \u0432 \u043d\u0443\u043b\u0435\u0432\u043e\u0439 \u0441\u0442\u0440\u043e\u043a\u0435):\n"
+    def retranslateUi(self, DialogPreview):
+        DialogPreview.setWindowTitle(QCoreApplication.translate("DialogPreview", u"\u041f\u0440\u0435\u0434\u0432\u0430\u0440\u0438\u0442\u0435\u043b\u044c\u043d\u044b\u0439 \u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440", None))
+        self.tabData.setTabText(self.tabData.indexOf(self.tab), QCoreApplication.translate("DialogPreview", u"Tab 1", None))
+        self.tabData.setTabText(self.tabData.indexOf(self.tab_2), QCoreApplication.translate("DialogPreview", u"Tab 2", None))
+        self.ptxtForButtonApply.setPlainText(QCoreApplication.translate("DialogPreview", u"\u0415\u0441\u043b\u0438 \u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438 \u043a\u043e\u043b\u043e\u043d\u043e\u043a \u0442\u0435\u043a\u0443\u0449\u0435\u0433\u043e \u043b\u0438\u0441\u0442\u0430 \u043d\u0430\u0445\u043e\u0434\u044f\u0442\u0441\u044f \u043d\u0435 \u0432 \u043d\u0430\u0447\u0430\u043b\u0435 (\u043d\u0435 \u0432 \u043d\u0443\u043b\u0435\u0432\u043e\u0439 \u0441\u0442\u0440\u043e\u043a\u0435):\n"
 "- \u0412\u044b\u0434\u0435\u043b\u0438\u0442\u0435 \u043d\u0430 \u043b\u0438\u0441\u0442\u0435 \u043e\u0434\u043d\u0443 \u0438\u043b\u0438 \u043d\u0435\u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0441\u0442\u0440\u043e\u043a, \u0441\u043e\u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0443\u044e\u0449\u0438\u0445 \u043d\u0430\u0437\u0432\u0430\u043d\u0438\u044f\u043c \u043a\u043e\u043b\u043e\u043d\u043e\u043a, \u0438 \u043d\u0430\u0436\u043c\u0438\u0442\u0435 \u043a\u043d\u043e\u043f\u043a\u0443 \u041f\u0440\u0438\u043c\u0435\u043d\u0438\u0442\u044c. \u0421\u0442\u0440\u043e\u043a\u0438 \u0434\u043e"
                         "\u043b\u0436\u043d\u044b \u0438\u0434\u0442\u0438 \u0434\u0440\u0443\u0433 \u0437\u0430 \u0434\u0440\u0443\u0433\u043e\u043c.\n"
 "- \u041f\u0435\u0440\u0435\u0439\u0434\u0438\u0442\u0435 \u043d\u0430 \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0439 \u043b\u0438\u0441\u0442 \u0438 \u043f\u043e\u0432\u0442\u043e\u0440\u0438\u0442\u0435.\n"
@@ -189,11 +189,11 @@ class Ui_DialogLoader(object):
 "\n"
 "\u0414\u043b"
                         "\u044f \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438 \u043f\u0435\u0440\u0432\u043e\u043d\u0430\u0447\u0430\u043b\u044c\u043d\u043e\u0433\u043e \u0432\u0430\u0440\u0438\u0430\u043d\u0442\u0430 \u043b\u0438\u0441\u0442\u0430 \u043d\u0430\u0436\u043c\u0438\u0442\u0435 \u043a\u043d\u043e\u043f\u043a\u0443 \u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0438\u0441\u0445\u043e\u0434\u043d\u044b\u0439 \u0432\u0430\u0440\u0438\u0430\u043d\u0442 \u0442\u0435\u043a\u0443\u0449\u0435\u0433\u043e \u043b\u0438\u0441\u0442\u0430.", None))
-        self.btnApply.setText(QCoreApplication.translate("DialogLoader", u"\u041f\u0440\u0438\u043c\u0435\u043d\u0438\u0442\u044c", None))
-        self.btnLoadSource.setText(QCoreApplication.translate("DialogLoader", u"\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0438\u0441\u0445\u043e\u0434\u043d\u044b\u0439 \u0432\u0430\u0440\u0438\u0430\u043d\u0442 \u0442\u0435\u043a\u0443\u0449\u0435\u0433\u043e \u043b\u0438\u0441\u0442\u0430", None))
-        self.tabInfo.setTabText(self.tabInfo.indexOf(self.tab_3), QCoreApplication.translate("DialogLoader", u"Tab 1", None))
-        self.tabInfo.setTabText(self.tabInfo.indexOf(self.tab_4), QCoreApplication.translate("DialogLoader", u"Tab 2", None))
-        self.btnOK.setText(QCoreApplication.translate("DialogLoader", u"OK", None))
-        self.btnCancel.setText(QCoreApplication.translate("DialogLoader", u"\u041e\u0442\u043c\u0435\u043d\u0430", None))
+        self.btnApply.setText(QCoreApplication.translate("DialogPreview", u"\u041f\u0440\u0438\u043c\u0435\u043d\u0438\u0442\u044c", None))
+        self.btnLoadSource.setText(QCoreApplication.translate("DialogPreview", u"\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0438\u0441\u0445\u043e\u0434\u043d\u044b\u0439 \u0432\u0430\u0440\u0438\u0430\u043d\u0442 \u0442\u0435\u043a\u0443\u0449\u0435\u0433\u043e \u043b\u0438\u0441\u0442\u0430", None))
+        self.tabInfo.setTabText(self.tabInfo.indexOf(self.tab_3), QCoreApplication.translate("DialogPreview", u"Tab 1", None))
+        self.tabInfo.setTabText(self.tabInfo.indexOf(self.tab_4), QCoreApplication.translate("DialogPreview", u"Tab 2", None))
+        self.btnOK.setText(QCoreApplication.translate("DialogPreview", u"OK", None))
+        self.btnCancel.setText(QCoreApplication.translate("DialogPreview", u"\u041e\u0442\u043c\u0435\u043d\u0430", None))
     # retranslateUi
 

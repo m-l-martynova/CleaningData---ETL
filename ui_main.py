@@ -18,9 +18,9 @@ from PySide6.QtGui import (QAction, QBrush, QColor, QConicalGradient,
     QTransform)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-    QMainWindow, QMenuBar, QProgressBar, QPushButton,
-    QSizePolicy, QTabWidget, QTableWidget, QTableWidgetItem,
-    QVBoxLayout, QWidget)
+    QMainWindow, QMenuBar, QPlainTextEdit, QProgressBar,
+    QPushButton, QSizePolicy, QTabWidget, QTableWidget,
+    QTableWidgetItem, QVBoxLayout, QWidget)
 
 class Ui_MainWindow(object):
     def setupUi(self, MainWindow):
@@ -233,15 +233,13 @@ class Ui_MainWindow(object):
         self.verticalLayout_4.setSpacing(10)
         self.verticalLayout_4.setObjectName(u"verticalLayout_4")
         self.verticalLayout_4.setContentsMargins(-1, 0, -1, -1)
-        self.lbFileInfo = QLabel(self.frRight)
-        self.lbFileInfo.setObjectName(u"lbFileInfo")
+        self.ptxtFileInfo = QPlainTextEdit(self.frRight)
+        self.ptxtFileInfo.setObjectName(u"ptxtFileInfo")
+        self.ptxtFileInfo.setMinimumSize(QSize(0, 40))
+        self.ptxtFileInfo.setMaximumSize(QSize(16777215, 45))
+        self.ptxtFileInfo.setStyleSheet(u"background-color: transparent; border: none;")
 
-        self.verticalLayout_4.addWidget(self.lbFileInfo)
-
-        self.lbMacros = QLabel(self.frRight)
-        self.lbMacros.setObjectName(u"lbMacros")
-
-        self.verticalLayout_4.addWidget(self.lbMacros)
+        self.verticalLayout_4.addWidget(self.ptxtFileInfo)
 
         self.tabInfo = QTabWidget(self.frRight)
         self.tabInfo.setObjectName(u"tabInfo")
@@ -386,8 +384,7 @@ class Ui_MainWindow(object):
 #endif // QT_CONFIG(tooltip)
         self.tabData.setTabText(self.tabData.indexOf(self.tab), QCoreApplication.translate("MainWindow", u"\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0435 \u0434\u0430\u043d\u043d\u044b\u0435", None))
         self.label_8.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700; color:#00aa00;\">  \u0418\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u044f \u043e \u0444\u0430\u0439\u043b\u0435</span></p></body></html>", None))
-        self.lbFileInfo.setText(QCoreApplication.translate("MainWindow", u"lbFileInfo", None))
-        self.lbMacros.setText(QCoreApplication.translate("MainWindow", u"lbMacros", None))
+        self.ptxtFileInfo.setPlainText(QCoreApplication.translate("MainWindow", u"ptxtFileInfo", None))
         self.tabInfo.setTabText(self.tabInfo.indexOf(self.tab_1), QCoreApplication.translate("MainWindow", u"\u0418\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u044f", None))
         self.label_3.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700; color:#00aa00;\">\u041f\u0440\u0430\u0432\u0438\u043b\u0430 \u044d\u043a\u0441\u043f\u043e\u0440\u0442\u0430 \u0434\u0430\u043d\u043d\u044b\u0445</span></p></body></html>", None))
         self.label_7.setText(QCoreApplication.translate("MainWindow", u"   \u041f\u0440\u0435\u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0435 \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u043e\u0432 \u0432 \u0441\u0442\u043e\u043b\u0431\u0446\u044b", None))

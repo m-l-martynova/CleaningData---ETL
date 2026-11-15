@@ -2,7 +2,7 @@ from typing import cast
 from PySide6.QtWidgets import QMainWindow, QDialog, QListView, QVBoxLayout, QAbstractItemView
 from PySide6.QtCore import Signal
 from ui_main import Ui_MainWindow
-from ui_loader import Ui_DialogLoader
+from ui_preview import Ui_DialogPreview
 from ui_dialog_simple_template import Ui_DialogSimpleTemplate
 
 # Главное окно
@@ -13,8 +13,7 @@ class MainView(QMainWindow, Ui_MainWindow):
         super().__init__()
         self.setupUi(self)
         self.progressBar.setVisible(False)
-        self.lbFileInfo.clear()
-        self.lbMacros.clear()
+        self.ptxtFileInfo.clear()
 
         def closeEvent(self, event):
             # Просто испускаем сигнал при закрытии
@@ -23,19 +22,19 @@ class MainView(QMainWindow, Ui_MainWindow):
 
 
 # Загрузка файлов Excel и CSV
-class DialogLoaderView(QDialog, Ui_DialogLoader):
+class DialogPreviewView(QDialog, Ui_DialogPreview):
     def __init__(self, mode: str, parent=None):
         super().__init__(parent)
         self.setupUi(self)
         self.mode = mode # Excel или CSV
-        self.tabData.clear() 
+        self.tabData.clear()
         self.tabInfo.clear()
         if mode == 'CSV':
             self.ptxtForButtonApply.setPlainText('Укажите заголовок и нажмите кнопку Применить')
             self.btnLoadSource.setText('Загрузить первоначальный вариант данных')
 
 
-# Выбор листов для загрузки файла Excel 
+# Выбор листов для загрузки файла Excel
 # (создается по шаблону, созданному в дизайнере)
 class DialogChoiceSheets(QDialog, Ui_DialogSimpleTemplate):
     def __init__(self, parent=None):

@@ -4,13 +4,22 @@ import csv
 import json
 import pandas as pd
 import os
-from dataclasses import dataclass, field, asdict
-from typing import Any
+import warnings
 import posixpath
 import zipfile
 import xml.etree.ElementTree as ET
 import re
+import numpy as np
+from dataclasses import dataclass, field, asdict
+from typing import Any
 from odf.table import Table, TableRow, TableCell
+from util_common import progress_timer
+try:
+    from pyarrow.lib import ArrowInvalid
+    PYARROW_ERRORS = (ArrowInvalid,)
+except ImportError:
+    PYARROW_ERRORS = ()
+
 
 
 ####################################################
@@ -63,6 +72,7 @@ class DataConfig:
 class ParserConfig:
     search_dimension: bool = True
     excel_engine: str = "openpyxl"
+    csv_engine: str = "python"
     # Количество строк для предпросмотра
     count_rows_preview: int | None = 30
     # Количество строк для загрузки после предпросмотра
@@ -165,7 +175,6 @@ def get_excel_info(file_path: str, parser_config: ParserConfig) -> DataConfig:
                         cols_count = len(data[0]) if rows_count > 0 else 0
                         if rows_count > 0:
                             sheets_dict[sheet] = (rows_count, cols_count)
-
                 # elif engine == "openpyxl":
                 #     for sheet in sheet_names:
                 #         ws = wb[sheet]
@@ -173,7 +182,6 @@ def get_excel_info(file_path: str, parser_config: ParserConfig) -> DataConfig:
                 #         cols_count = ws.max_column if rows_count > 0 else 0
                 #         if rows_count > 0:
                 #             sheets_dict[sheet] = (rows_count, cols_count)
-
                 elif engine == "pyxlsb" and file_ext == ".xlsb":
                     for sheet in sheet_names:
                         with wb.get_sheet(sheet) as ws:
@@ -238,7 +246,7 @@ def get_excel_info(file_path: str, parser_config: ParserConfig) -> DataConfig:
 # Обзор файла данных CSV (кодировка, разделитель, #
 # количество строк и столбцов, флаг заголовка)    #
 ###################################################
-def get_csv_info(path: str) -> DataConfig:
+def get_csv_info(path: str, parser_config: ParserConfig) -> DataConfig:
     # Получаем точный размер файла на диске
     try:
         file_size_bytes = os.path.getsize(path)
@@ -316,7 +324,7 @@ def get_csv_info(path: str) -> DataConfig:
             file_path = path,
             review_status = True,
             message = "Обзор файла выполнен успешно.",
-            engine = 'python',
+            engine = parser_config.csv_engine,
             csv_encoding = encoding,
             csv_separator = separator,
             csv_has_header = has_header,
@@ -328,18 +336,15 @@ def get_csv_info(path: str) -> DataConfig:
 # Очистка DataFrame (пустые строки, столбцы) #
 ##############################################
 def clear_df(df: pd.DataFrame)-> pd.DataFrame:
-    # Поиск колонок со скрытыми пробелами, \t и \n
-    for col in df.columns:
-        # Проверяем только текстовые колонки
-        if pd.api.types.is_object_dtype(df[col]) or pd.api.types.is_string_dtype(df[col]):
-            # Хитрый синтаксис без if от ИИ Google
-            # (векторизация - работает сразу со всем столбцом, а не построчно).
-            # Если очистить строку от пробелов (.str.strip()), и её длина станет равна 0
-            has_no_letters_or_digits = df[col].fillna("").astype(str).str.strip().str.len() == 0
-            # То заменяем такие "пустые" ячейки на NaN
-            df.loc[has_no_letters_or_digits, col] = pd.NA
+    # Выбираем только текстовые (object или string) колонки
+    str_cols = df.select_dtypes(include=['object', 'string']).columns
+    if len(str_cols) > 0:
+        # Заменяем пустые строки и строки только из пробелов/табуляций/переносов на np.nan
+        df[str_cols] = df[str_cols].replace(r'^\s*$', np.nan, regex=True)
+    # Удаляем полностью пустые строки и столбцы
     df = df.dropna(how='all', axis=0)
     df = df.dropna(how='all', axis=1)
+    # Сбрасываем индексы
     df = df.reset_index(drop=True)
     df.columns = pd.RangeIndex(stop=df.shape[1])
     return df
@@ -350,7 +355,7 @@ def clear_df(df: pd.DataFrame)-> pd.DataFrame:
 #############################
 def clear_row_skip_df(df: pd.DataFrame, row_skip: int)-> pd.DataFrame:
     # row_skip использовать для пропуска строки с новым заголовком при условии,
-    # что на всех этапах данные очищаются этой функцией clear_df
+    # что на всех этапах данные очищаются функцией clear_df
     if row_skip > 0:
         df = df.iloc[row_skip:]
         df = df.reset_index(drop=True)
@@ -362,15 +367,16 @@ def clear_row_skip_df(df: pd.DataFrame, row_skip: int)-> pd.DataFrame:
 # (с пропуском строк и очисткой)   #
 ####################################
 def set_new_header(df: pd.DataFrame, data_config: DataConfig, sheet_name: str) -> pd.DataFrame:
-    if df is not None and data_config is not None:
-        if data_config.rows_old_headers is not None:
-            rows_old_header_list = data_config.rows_old_headers.get(sheet_name)
-        if data_config.new_headers is not None:
-            new_header_list = data_config.new_headers.get(sheet_name)
-    else:
-        return
+    if df is None or data_config is None or not sheet_name:
+        raise ValueError(
+            f"Некорректные аргументы в set_new_header: "
+            f"df is None={df is None}, data_config is None={data_config is None}, sheet_name={sheet_name!r}"
+        )
+
+    rows_old_header_list = data_config.rows_old_headers.get(sheet_name)
+    new_header_list = data_config.new_headers.get(sheet_name)
     # Определяем сколько пропустить строк сверху
-    row_skip = rows_old_header_list[-1] + 1 if rows_old_header_list else 0
+    row_skip = max(rows_old_header_list) + 1 if rows_old_header_list else 0
     if row_skip > 0:
         # Удаляем шапку
         df = clear_row_skip_df(df, row_skip)
@@ -391,66 +397,84 @@ def set_new_header(df: pd.DataFrame, data_config: DataConfig, sheet_name: str) -
     return df
 
 
-##########################################
-# Получение данных из файла (Excel, CSV) #
-# с учетом нового загловка               #
-##########################################
+###############################################
+# Получение данных из файла (Excel, Ods, CSV) #
+# с учетом нового загловка                    #
+###############################################
 def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool = False) -> dict:
-    if data_config is not None:
-        file_path = data_config.file_path
-        engine = data_config.engine
-        if data_config.file_type == 'Excel':
-            sheets_list = list(data_config.sheets_dict.keys())
-        if data_config.file_type == 'CSV':
-            csv_name = data_config.csv_name
-            sep=data_config.csv_separator
-            encoding=data_config.csv_encoding
-    else:
-        return
-    result_sheets_dict = {}
+    file_path = data_config.file_path
+    engine = data_config.engine
     if data_config.file_type == 'Excel':
-        # Читаем файл Excel
-        excel_sheets = pd.read_excel(file_path, sheet_name=sheets_list, nrows=count_rows, engine=engine, header=None) # type: ignore
-        for sheet_name, df in excel_sheets.items():
-            df = clear_df(df)
-            if df.empty:
-                # Если на листе нет данных, то удаляем из словаря
-                data_config.sheets_dict.pop(sheet_name, None)
-                continue
-            if set_header:
-                df = set_new_header(df, data_config, sheet_name)
-            if count_rows is None:
-                # Определяем точную размерность df (при загрузке всех данных)
-                data_config.sheets_dict[sheet_name] = (df.shape[0], df.shape[1])
-            # Результат в виде словаря имя листа: DataFame
-            result_sheets_dict[sheet_name] = df
+        sheets_list = list(data_config.sheets_dict.keys())
+    if data_config.file_type == 'CSV':
+        csv_name = data_config.csv_name
+        sep=data_config.csv_separator
+        encoding=data_config.csv_encoding
+    result_sheets_dict = {}
+    # ЧИТАЕМ EXCEL
+    if data_config.file_type == 'Excel':
+        with progress_timer("Чтение датафрейма") as timer:
+            excel_sheets = pd.read_excel(file_path, sheet_name=sheets_list, nrows=count_rows, engine=engine, header=None) # type: ignore
+            for sheet_name, df in excel_sheets.items():
+                df = clear_df(df)
+                if df.empty:
+                    # Если на листе нет данных, то удаляем из словаря
+                    data_config.sheets_dict.pop(sheet_name, None)
+                    continue
+                if set_header:
+                    df = set_new_header(df, data_config, sheet_name)
+                if count_rows is None:
+                    # Определяем точную размерность df (при загрузке всех данных)
+                    data_config.sheets_dict[sheet_name] = (df.shape[0], df.shape[1])
+                # Результат в виде словаря имя листа: DataFame
+                result_sheets_dict[sheet_name] = df
+        print("Сохраненное время:", timer["lead_time"])
         return {'bad_lines_list': [], 'data': result_sheets_dict}
+    # ЧИТАЕМ CSV
     else:
-        # Перехватываем битые строки в CSV
-        bad_lines_list: list[list[str]] = []
-        def handle_bad_lines(bad_line):
-            # bad_line — это список элементов строки, которую не удалось распарсить
-            bad_lines_list.append(bad_line)
-            # Возвращаем None, чтобы Pandas пропустил эту строку в финальном DataFrame
-            return None
+        df = None
         # Список значений, которые нужно считать пустыми (NaN)
         custom_na = ["", " ", "null", "NULL", "None", "nan", "NaN", "-", "N/A", "n/a"]
+        # Список для битых строк (для движков 'python' и 'c')
+        bad_lines_list: list[list[str]] = []
+        def handle_bad_lines(bad_line):
+            bad_lines_list.append(bad_line)
+            return None
 
-        # Читаем файл CSV
-        df = pd.read_csv(
-            file_path,
-            sep=sep,
-            encoding=encoding,
-            header=None,
-            nrows=count_rows,
-            engine="python",             # Нужен для работы функции в on_bad_lines
-            on_bad_lines=handle_bad_lines,
-            skip_blank_lines=True,       # Игнорируем пустые строки (\n)
-            skipinitialspace=True,       # Убираем пробелы сразу после разделителя
-            na_values=custom_na,         # Унифицируем пустые значения
-            keep_default_na=True
-#            dtype=str                    # Читаем всё как строки, чтобы безопасно почистить пробелы (пока убрала)
-        )
+        if engine == 'pyarrow' and count_rows is None:
+            try:
+                df = pd.read_csv(file_path, sep=sep, encoding=encoding, header=None, nrows=None, engine=engine,
+                                na_values=custom_na, keep_default_na=True)
+            except (ValueError, ImportError, pd.errors.ParserError, *PYARROW_ERRORS) as e:
+                msg = (f'При чтении файла движком pyarrow произошла ошибка: {e}. '
+                      f'Выполнена попытка чтения движком python.')
+                bad_lines_list.append([msg])
+                engine = 'python'
+                data_config.engine = engine
+        if df is None:
+            # Если передан pyarrow с count_rows или любой другой неизвестный движок — берем 'c'
+            # Или попытка прочитать pyarrow не удалась
+            if engine != 'python':
+                engine = 'c'
+            with warnings.catch_warnings(record=True) as caught_warnings:
+                warnings.simplefilter("always")
+                df = pd.read_csv(file_path, sep=sep, encoding=encoding, header=None, nrows=count_rows, engine=engine,
+                    on_bad_lines=handle_bad_lines if engine == 'python' else 'warn',
+                    skip_blank_lines=True, # Игнорируем пустые строки (\n)
+                    skipinitialspace=True, # Убираем пробелы сразу после разделителя
+                    na_values=custom_na, # Унифицируем пустые значения
+                    keep_default_na=True)
+            # Если движок 'c' поймал битые строки
+            if engine == 'c':
+                for w in caught_warnings:
+                    msg = f'Skipping line: {str(w.message)}'
+                    if 'Skipping line' in msg:
+                        # Сохраняем структуру list[list[str]], как в движке python
+                        bad_lines_list.append([msg])
+
+        if df is None or df.empty:
+            return {'bad_lines_list': bad_lines_list, 'data': {}}
+
         # Определяем точную размерность df (при загрузке всех данных)
         if count_rows is None:
             data_config.sheets_dict[csv_name] = (df.shape[0], df.shape[1])
@@ -482,10 +506,11 @@ def get_info_data_config(data_config: DataConfig) -> str:
     result = ''
     if data_config is not None:
         if data_config.file_type == 'Excel':
-            vba_text = ' В файле есть макросы.' if data_config.vba_macros else ''
-            result = f'Для чтения использован движок: {data_config.engine}.{vba_text}'
+            vba_text = 'В файле есть макросы.' if data_config.vba_macros else ''
+            result = f'Для чтения использован движок: {data_config.engine}.\n{vba_text}'
         if data_config.file_type == 'CSV':
-            result = f'Кодировка: {data_config.csv_encoding}, разделитель: {data_config.csv_separator}'
+            result = (f'Для чтения использован движок: {data_config.engine}.\n'
+                     f'Кодировка: {data_config.csv_encoding}, разделитель: {data_config.csv_separator}')
     return result
 
 
