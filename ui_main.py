@@ -82,6 +82,7 @@ class Ui_MainWindow(object):
         self.cbxFileType = QComboBox(self.frWidgetsSourceData)
         self.cbxFileType.addItem("")
         self.cbxFileType.addItem("")
+        self.cbxFileType.addItem("")
         self.cbxFileType.setObjectName(u"cbxFileType")
         self.cbxFileType.setMinimumSize(QSize(75, 0))
 
@@ -237,6 +238,11 @@ class Ui_MainWindow(object):
 
         self.verticalLayout_4.addWidget(self.lbFileInfo)
 
+        self.lbMacros = QLabel(self.frRight)
+        self.lbMacros.setObjectName(u"lbMacros")
+
+        self.verticalLayout_4.addWidget(self.lbMacros)
+
         self.tabInfo = QTabWidget(self.frRight)
         self.tabInfo.setObjectName(u"tabInfo")
         self.tabInfo.setMinimumSize(QSize(0, 80))
@@ -363,6 +369,7 @@ class Ui_MainWindow(object):
         self.label_2.setText(QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0438\u043f \u0444\u0430\u0439\u043b\u0430", None))
         self.cbxFileType.setItemText(0, QCoreApplication.translate("MainWindow", u"Excel", None))
         self.cbxFileType.setItemText(1, QCoreApplication.translate("MainWindow", u"CSV", None))
+        self.cbxFileType.setItemText(2, QCoreApplication.translate("MainWindow", u"Ods", None))
 
         self.label.setText(QCoreApplication.translate("MainWindow", u"\u041f\u0443\u0442\u044c \u0434\u043e \u0442\u0435\u043a\u0443\u0449\u0435\u0433\u043e \u0444\u0430\u0439\u043b\u0430", None))
         self.btnChoiceFile.setText(QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0444\u0430\u0439\u043b", None))
@@ -380,6 +387,7 @@ class Ui_MainWindow(object):
         self.tabData.setTabText(self.tabData.indexOf(self.tab), QCoreApplication.translate("MainWindow", u"\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0435 \u0434\u0430\u043d\u043d\u044b\u0435", None))
         self.label_8.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700; color:#00aa00;\">  \u0418\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u044f \u043e \u0444\u0430\u0439\u043b\u0435</span></p></body></html>", None))
         self.lbFileInfo.setText(QCoreApplication.translate("MainWindow", u"lbFileInfo", None))
+        self.lbMacros.setText(QCoreApplication.translate("MainWindow", u"lbMacros", None))
         self.tabInfo.setTabText(self.tabInfo.indexOf(self.tab_1), QCoreApplication.translate("MainWindow", u"\u0418\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u044f", None))
         self.label_3.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700; color:#00aa00;\">\u041f\u0440\u0430\u0432\u0438\u043b\u0430 \u044d\u043a\u0441\u043f\u043e\u0440\u0442\u0430 \u0434\u0430\u043d\u043d\u044b\u0445</span></p></body></html>", None))
         self.label_7.setText(QCoreApplication.translate("MainWindow", u"   \u041f\u0440\u0435\u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0435 \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u043e\u0432 \u0432 \u0441\u0442\u043e\u043b\u0431\u0446\u044b", None))

@@ -1,12 +1,10 @@
 from typing import cast
 from views import DialogLoaderView
 from data_to_pandas import DataToPandas
-from PySide6.QtWidgets import (QTableView, QPushButton, QWidget, QMessageBox, 
-                               QPlainTextEdit, QTabWidget, QHeaderView, QFrame, QVBoxLayout)
-from PySide6.QtCore import QModelIndex, Qt
+from PySide6.QtWidgets import QTableView, QMessageBox, QPlainTextEdit
 from collections import defaultdict
 from util_data import clear_df, DataConfig, get_data, get_info_sheet_text
-from util_qt import set_model_to_table, input_data_on_qtabwidget
+from util_qt import set_model_to_table
 import pandas as pd
 
 #####################################
@@ -28,7 +26,7 @@ class DialogLoaderController:
         self._new_headers_dict: dict = defaultdict(list)
         # Текущий индекс вкладок с данными и информацией
         self._current_idx_tabs = 0
-                
+
 
         # Связываем сигналы от вкладок
         self.view.tabData.currentChanged.connect(self._sync_tab_info)
@@ -39,7 +37,7 @@ class DialogLoaderController:
         self.view.btnLoadSource.clicked.connect(self.on_load_source_clicked)
         self.view.btnOK.clicked.connect(self.on_ok_clicked)
         self.view.btnCancel.clicked.connect(self.on_cancel_clicked)
-    
+
     #######################
     # Имя текущей вкладки #
     #######################
@@ -49,7 +47,7 @@ class DialogLoaderController:
         if self.view.tabData.count() == 0:
             return ""
         return self.view.tabData.tabText(self._current_idx_tabs)
-    
+
 
     #########################
     # Синхронизация вкладок #
@@ -81,17 +79,17 @@ class DialogLoaderController:
 
             # Читаем файл
             data = get_data(self.data_config, self.count_rows)
-            if data is None or len(data['data']) == 0:
+            if data is None or not data.get("data"):
                 QMessageBox.critical(self.view, 'Ошибка', f'Не удалось загрузить данные для предпросмотра из файла:\n'
                                                           f'{self.data_config.file_path}')
                 return
-            
+
             if self.data_config.file_type == 'CSV':
                 bad_lines_list = data['bad_lines_list']
-            # Получаем ОСНОВНЫЕ ДАННЫЕ ИЗ ФАЙЛА 
+            # Получаем ОСНОВНЫЕ ДАННЫЕ ИЗ ФАЙЛА
             # (в виде словаря) имя листа: df
             data = data['data']
-            
+
             # Выводим данные на закладки tabData и tabInfo
             for sheet_name, df in data.items():
                 if df.empty:
@@ -99,7 +97,7 @@ class DialogLoaderController:
                 cur_table = set_model_to_table(df, width_table)
                 if cur_table is not None:
                     self.view.tabData.addTab(cur_table, str(sheet_name))
-                    # Создание закладок для информации 
+                    # Создание закладок для информации
                     cur_ptxt_info = QPlainTextEdit()
                     cur_ptxt_info.setReadOnly(True)
                     cur_ptxt_info.setStyleSheet("background-color: transparent; border: none;")
@@ -108,20 +106,20 @@ class DialogLoaderController:
 
             # Устанавливаем закладки на нулевые позиции
             self._current_idx_tabs = 0
-            if self.view.tabData.count() > 0: 
+            if self.view.tabData.count() > 0:
                 self.view.tabData.setCurrentIndex(0)
-            if self.view.tabInfo.count() > 0: 
+            if self.view.tabInfo.count() > 0:
                 self.view.tabInfo.setCurrentIndex(0)
 
-            # Если есть битые строки в файле CSV   
-            if self.data_config == 'CSV' and bad_lines_list is not None and len(bad_lines_list) > 0:
-                QMessageBox.warning(self.view, 'Предупреждение', 
-                                    f'При загрузке файла\n{self.data_config.file_path}\n'         
+            # Если есть битые строки в файле CSV
+            if self.data_config == 'CSV' and bad_lines_list:
+                QMessageBox.warning(self.view, 'Предупреждение',
+                                    f'При загрузке файла\n{self.data_config.file_path}\n'
                                     f'обнаружены строки, не соответствующие общему формату.')
                 print(list(bad_lines_list))
         except Exception as e:
-            QMessageBox.critical(self.view, "Ошибка", f"При загрузке файла Excel произошла ошибка:\n {e}")
-            
+            QMessageBox.critical(self.view, "Ошибка", f"При загрузке файла произошла ошибка:\n {e}")
+
 
     #####################################
     # Создание матрицы выделенных ячеек #
@@ -138,11 +136,11 @@ class DialogLoaderController:
                 row_data.append(val)
             result_list.append(row_data)
         return result_list
-    
-    
+
+
     ######################################################
     # Получение заголовка из текущей таблицы             #
-    # (если в качестве заголовка указано более 1 строки, # 
+    # (если в качестве заголовка указано более 1 строки, #
     # то производится объединение по вертикали           #
     ######################################################
     def get_new_header_list(self, rows_list: list) -> list | None:
@@ -150,7 +148,7 @@ class DialogLoaderController:
             return
         rows_count = len(rows_list)
         columns_count = len(rows_list[0])
-        # Т.к. при объединении ячеек в Excel значение 
+        # Т.к. при объединении ячеек в Excel значение
         # оказывается в левом верхнем углу, то заполняем пустые ячейки
         # предыдущим значением в первой выделенной строке
         last_value = ''
@@ -159,7 +157,7 @@ class DialogLoaderController:
                 rows_list[0][c] = last_value
             else:
                 last_value = rows_list[0][c]
-        # Объединяем ячейки по вертикали        
+        # Объединяем ячейки по вертикали
         all_columns_name = []
         for c in range(columns_count):
             column_name = []
@@ -169,7 +167,7 @@ class DialogLoaderController:
                     column_name.append(val)
             all_columns_name.append(' '.join(column_name).strip())
         return all_columns_name
-    
+
 
     ####################################################
     # Замена строки, соответствующей новому заголовку  #
@@ -201,23 +199,23 @@ class DialogLoaderController:
         if count_selected_rows > 0:
             QMessageBox.warning(self.view, 'Внимание', 'Строки для заголовка уже созданы.\nДля пересоздания загрузите исходный лист.')
             return
-        
+
         cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
         cur_model = cast(DataToPandas, cur_table.model())
-        # специальный контейнер QModelIndexList 
+        # специальный контейнер QModelIndexList
         # (типа списка объектов QModelIndex)
         selected_indexes = cur_table.selectionModel().selectedRows()
-        selected_rows: list = sorted(list(set([idx.row() for idx in selected_indexes]))) 
+        selected_rows: list = sorted(list(set([idx.row() for idx in selected_indexes])))
         if not selected_rows:
             QMessageBox.warning(self.view, 'Предупреждение', 'Вы не выделили ни одной строки')
             return
         # Формируем матрицу значений из выделенных строк
         rows_list = self.create_rows_list(cur_model, selected_rows)
-        # В первую выделенную строку перезаписываем 
-        # отредактированные названия колонок (если выделено 
+        # В первую выделенную строку перезаписываем
+        # отредактированные названия колонок (если выделено
         # более одной строки, то производится объединение по вертикали)
         self.set_new_header_row(cur_model, selected_rows, rows_list)
-        
+
         self._selected_rows_dict[self._current_sheet_name] = selected_rows
         if len(selected_rows) > 1:
             info = (
@@ -225,7 +223,7 @@ class DialogLoaderController:
                 f"{selected_rows[0]}-{selected_rows[-1]}. Произведена корректировка заголовка.")
         else:
             info = f"В качестве заголовка указана строка {selected_rows[0]}."
-            
+
         cur_ptxt_edit = cast(QPlainTextEdit, self.view.tabInfo.widget(self._current_idx_tabs))
         cur_ptxt_edit.setPlainText(f'{get_info_sheet_text(self.data_config, self._current_sheet_name)}\n{info}')
 
@@ -247,7 +245,7 @@ class DialogLoaderController:
         cur_model = cast(DataToPandas, cur_table.model())
         cur_model.update_data(df)
 
-        
+
     ########################
     # Обработчик кнопки OK #
     ########################
@@ -256,7 +254,7 @@ class DialogLoaderController:
         if self.data_config is not None and self._selected_rows_dict is not None:
             self.data_config.rows_old_headers = {sheet_name:  row_list for sheet_name, row_list in self._selected_rows_dict.items()}
             self.data_config.new_headers = {sheet_name:  col_name_list for sheet_name, col_name_list in self._new_headers_dict.items()}
-                
+
         self.view.accept()
 
     ############################

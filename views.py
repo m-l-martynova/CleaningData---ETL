@@ -14,6 +14,7 @@ class MainView(QMainWindow, Ui_MainWindow):
         self.setupUi(self)
         self.progressBar.setVisible(False)
         self.lbFileInfo.clear()
+        self.lbMacros.clear()
 
         def closeEvent(self, event):
             # Просто испускаем сигнал при закрытии

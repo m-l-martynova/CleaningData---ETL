@@ -1,0 +1,31 @@
+# ==========================================
+# Настройки линтера Ruff (только подсказки)
+# ==========================================
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+exclude = [
+    ".venv",
+    "venv",
+    "build",
+    "dist",
+    "__pycache__",
+]
+
+[tool.ruff.lint]
+# E, W — базовый PEP 8
+# F — неиспользуемые переменные и импорты
+# SIM — упрощение кода (заменяет len(x) == 0 на not x)
+# UP — современный синтаксис Python
+select = ["E", "W", "F", "SIM", "UP", "PLC"]
+ignore = ["E501", "E265", "E266"]
+unfixable = ["F401", "F841"]
+
+# ==========================================
+# Настройки Pylance / Pyright
+# ==========================================
+[tool.pyright]
+typeCheckingMode = "basic"
+reportMissingTypeStubs = false
+reportUnknownMemberType = false
+reportUnknownVariableType = false

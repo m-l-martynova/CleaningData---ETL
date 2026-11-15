@@ -18,6 +18,6 @@ class Application:
 def main():
     my_app = Application()
     sys.exit(my_app.run())
-    
+
 if __name__ == "__main__":
     main()
