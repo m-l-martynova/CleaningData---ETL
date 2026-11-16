@@ -138,7 +138,7 @@
               </widget>
              </item>
              <item>
-              <widget class="QComboBox" name="cbxFileType">
+              <widget class="QComboBox" name="cbFileType">
                <property name="minimumSize">
                 <size>
                  <width>75</width>
@@ -297,12 +297,12 @@
                </property>
                <item>
                 <property name="text">
-                 <string>Выделение строк</string>
+                 <string>Выделять строки</string>
                 </property>
                </item>
                <item>
                 <property name="text">
-                 <string>Выделение столбцов</string>
+                 <string>Выделять колонки</string>
                 </property>
                </item>
               </widget>

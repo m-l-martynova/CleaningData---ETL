@@ -4,7 +4,7 @@ from data_to_pandas import DataToPandas
 from PySide6.QtWidgets import QTableView, QMessageBox, QPlainTextEdit
 from collections import defaultdict
 from util_data import clear_df, DataConfig, get_data, get_info_sheet_text
-from util_qt import set_model_to_table
+from util_qt import set_model_to_table, get_selected_cols, get_selected_rows
 import pandas as pd
 
 #####################################
@@ -24,8 +24,11 @@ class DialogPreviewController:
         self._selected_rows_dict = defaultdict(list)
         # Новые заголовки
         self._new_headers_dict: dict = defaultdict(list)
+        # Список колонок для загрузки (если пользователь выделил и удалил колонки)
+        self._columns_load_dict: dict = defaultdict(list)
         # Текущий индекс вкладок с данными и информацией
         self._current_idx_tabs = 0
+        self._same_structure: bool = False
 
 
         # Связываем сигналы от вкладок
@@ -35,8 +38,12 @@ class DialogPreviewController:
         # Обработчики кнопок
         self.view.btnApply.clicked.connect(self.on_apply_clicked)
         self.view.btnLoadSource.clicked.connect(self.on_load_source_clicked)
+        self.view.btnDelCols.clicked.connect(self.on_del_cols_clicked)
         self.view.btnOK.clicked.connect(self.on_ok_clicked)
         self.view.btnCancel.clicked.connect(self.on_cancel_clicked)
+
+        # Обработчик комбобокса
+        self.view.cbSelectMode.currentIndexChanged.connect(self.on_cb_select_mode_changed)
 
     #######################
     # Имя текущей вкладки #
@@ -84,8 +91,7 @@ class DialogPreviewController:
                                                           f'{self.data_config.file_path}')
                 return
 
-            if self.data_config.file_type == 'CSV':
-                bad_lines_list = data['bad_lines_list']
+            bad_lines_list = data['bad_lines_list']
             # Получаем ОСНОВНЫЕ ДАННЫЕ ИЗ ФАЙЛА
             # (в виде словаря) имя листа: df
             data = data['data']
@@ -110,6 +116,10 @@ class DialogPreviewController:
                 self.view.tabData.setCurrentIndex(0)
             if self.view.tabInfo.count() > 0:
                 self.view.tabInfo.setCurrentIndex(0)
+
+            # Если закладок больше 1, разблокируем чекбокс Одинаковая структура листов
+            if self.view.tabData.count() > 1:
+                self.view.chbSameStructure.setEnabled(True)
 
             # Если есть битые строки в файле CSV
             if self.data_config == 'CSV' and bad_lines_list:
@@ -176,7 +186,7 @@ class DialogPreviewController:
         columns_name_list = self.get_new_header_list(rows_list_)
         df = model._data
         columns_count = model.columnCount()
-        if columns_name_list is not None:
+        if columns_name_list:
             for c, column_name in enumerate(columns_name_list):
                 df.iat[header_row, c] = column_name
                 self._new_headers_dict[self._current_sheet_name].append(column_name)
@@ -201,13 +211,11 @@ class DialogPreviewController:
 
         cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
         cur_model = cast(DataToPandas, cur_table.model())
-        # специальный контейнер QModelIndexList
-        # (типа списка объектов QModelIndex)
-        selected_indexes = cur_table.selectionModel().selectedRows()
-        selected_rows: list = sorted(list(set([idx.row() for idx in selected_indexes])))
+        selected_rows: list | None = get_selected_rows(cur_table)
         if not selected_rows:
             QMessageBox.warning(self.view, 'Предупреждение', 'Вы не выделили ни одной строки')
             return
+
         # Формируем матрицу значений из выделенных строк
         rows_list = self.create_rows_list(cur_model, selected_rows)
         # В первую выделенную строку перезаписываем
@@ -224,18 +232,18 @@ class DialogPreviewController:
             info = f"В качестве заголовка указана строка {selected_rows[0]}."
 
         cur_ptxt_edit = cast(QPlainTextEdit, self.view.tabInfo.widget(self._current_idx_tabs))
-        cur_ptxt_edit.setPlainText(f'{get_info_sheet_text(self.data_config, self._current_sheet_name)}\n{info}')
+        cur_ptxt_edit.appendPlainText(info)
+
 
     #############################################
     # Обработчик кнопки                         #
     # Загрузить исходный вариант текущего листа #
     #############################################
     def on_load_source_clicked(self):
-        # Очищаем список выделенных строк и заголовков
+        # Очищаем список выделенных строк, заголовков, колонок
         self._selected_rows_dict[self._current_sheet_name] = []
         self._new_headers_dict[self._current_sheet_name] = []
-        cur_ptxt_edit = cast(QPlainTextEdit, self.view.tabInfo.widget(self._current_idx_tabs))
-        cur_ptxt_edit.setPlainText(str(get_info_sheet_text(self.data_config, self._current_sheet_name)))
+        self._columns_load_dict[self._current_sheet_name] = []
 
         df = pd.read_excel(self.data_config.file_path, self._current_sheet_name, nrows=self.count_rows,
                            engine=self.data_config.engine, header=None) # type: ignore
@@ -244,13 +252,67 @@ class DialogPreviewController:
         cur_model = cast(DataToPandas, cur_table.model())
         cur_model.update_data(df)
 
+        cur_ptxt_edit = cast(QPlainTextEdit, self.view.tabInfo.widget(self._current_idx_tabs))
+        cur_ptxt_edit.setPlainText(str(get_info_sheet_text(self.data_config, self._current_sheet_name)))
+
+
+    ##############################
+    # Обработчик кнопки          #
+    # Удалить выделенные колонки #
+    ##############################
+    def on_del_cols_clicked(self):
+        cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
+        cur_model = cast(DataToPandas, cur_table.model())
+        selected_cols = get_selected_cols(cur_table)
+        if not selected_cols:
+            QMessageBox.warning(self.view, 'Предупреждение', 'Вы не выделили ни одной колонки.')
+            return
+        if len(selected_cols) == cur_model.columnCount():
+            QMessageBox.warning(self.view, 'Предупреждение', 'Должна остаться хотя бы одна колонка.')
+            return
+        # Удаляем выделенные колонки
+        result_del = cur_model.remove_cols(selected_cols)
+        if result_del:
+            cur_ptxt_edit = cast(QPlainTextEdit, self.view.tabInfo.widget(self._current_idx_tabs))
+            cols_str = ' '.join(str(idx) for idx in selected_cols)
+            cur_ptxt_edit.appendPlainText(f'Удалены колонки: {cols_str}')
+            self._columns_load_dict[self._current_sheet_name] = cur_model.get_columns()
+
+
 
     ########################
     # Обработчик кнопки OK #
     ########################
     def on_ok_clicked(self):
+        # Если стоит галочка Не указанные заголовки таблиц принимать по нулевой строке
+        if self.view.chbHeaderInZeroRow:
+            for i in range(self.view.tabData.count()):
+                sheet_name = self.view.tabData.tabText(i)
+                cur_table = cast(QTableView, self.view.tabData.widget(i))
+                cur_model = cast(DataToPandas, cur_table.model())
+                if not self._new_headers_dict.get(sheet_name):
+                    row_list = cur_model._data.iloc[0].tolist()
+                    self._new_headers_dict[sheet_name] = row_list
+                    self._selected_rows_dict[sheet_name] = [0]
+        # Если стоит галочка Одинаковая структура листов (для Excel)
+        # (чекбокс доступен только если закладок больше 1)
+        if self.view.chbSameStructure.isChecked():
+            count_cols_list = []
+            for i in range(self.view.tabData.count()):
+                cur_table = cast(QTableView, self.view.tabData.widget(i))
+                cur_model = cast(DataToPandas, cur_table.model())
+                count_cols_list.append(cur_model.columnCount())
+            # Определяем на какой закладке меньше всего колонок
+            min_idx = count_cols_list.index(min(count_cols_list))
+            sheet_name = self.view.tabData.tabText(min_idx)
+            cur_table = cast(QTableView, self.view.tabData.widget(min_idx))
+            cur_model = cast(DataToPandas, cur_table.model())
+            self.data_config.columns_load[sheet_name] = cur_model.get_columns()
+        else:
+            self.data_config.columns_load = {sheet_name:  col_name_list for sheet_name, col_name_list in self._columns_load_dict.items()}
+
         # Передаем информацию о указанных заголовках в data_config
-        if self.data_config is not None and self._selected_rows_dict is not None:
+        if self._selected_rows_dict:
             self.data_config.rows_old_headers = {sheet_name:  row_list for sheet_name, row_list in self._selected_rows_dict.items()}
             self.data_config.new_headers = {sheet_name:  col_name_list for sheet_name, col_name_list in self._new_headers_dict.items()}
 
@@ -261,3 +323,22 @@ class DialogPreviewController:
     ############################
     def on_cancel_clicked(self):
         self.view.reject()
+
+
+    ##############################
+    # Обработчик комбобокса      #
+    # Режим выбора               #
+    ##############################
+    def on_cb_select_mode_changed(self, index: int):
+        cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
+        if cur_table is None:
+            return
+        cur_table.selectionModel().clear()
+        if index == 0:
+            self.view.btnDelCols.setEnabled(False)
+            cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+            cur_table.setSelectionMode(QTableView.SelectionMode.ExtendedSelection)
+        else:
+            self.view.btnDelCols.setEnabled(True)
+            cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectColumns)
+            cur_table.setSelectionMode(QTableView.SelectionMode.MultiSelection)

@@ -1,10 +1,8 @@
-from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QApplication,
-                               QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit,
-                               QPlainTextEdit)
-from data_to_pandas import DataToPandas
 import pandas as pd
 import gc
-from util_data import clear_df, get_info_sheet_text, DataConfig
+from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QApplication,
+                               QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit)
+from data_to_pandas import DataToPandas
 
 #############################################################
 # Выравнивание колонок для таблиц с листами Excel в tabData #
@@ -48,6 +46,7 @@ def set_model_to_table(df: pd.DataFrame, width_table: int) -> QTableView | None:
     cur_model = DataToPandas(df)
     cur_table = QTableView()
     cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+    cur_table.setSelectionMode(QTableView.SelectionMode.ExtendedSelection)
     cur_table.setModel(cur_model)
     cur_model.update_data(df)
     # Настройка отображения колонок (равные столбцы)
@@ -59,32 +58,6 @@ def set_model_to_table(df: pd.DataFrame, width_table: int) -> QTableView | None:
 # Очистка данных в QTableView #
 # (после больших файлов)      #
 ###############################
-def _clear_tabwidget (tab_widget: QTabWidget):
-    if tab_widget.count() == 0:
-        return
-    for i in range(tab_widget.count()):
-        tab = tab_widget.widget(i)
-        if tab is None:
-            continue
-        for table in tab.findChildren(QTableView):
-            model = table.model()
-            table.setModel(None)
-            if model is not None:
-                if isinstance(model, DataToPandas):
-                    model.clear_data()
-                if model.parent() is None:
-                    model.deleteLater()
-        tab.setParent(None)
-        tab.deleteLater()
-
-    tab_widget.clear()
-    # Выполняем удаление данных из модели незамедлительно
-    # (возможно это избыточно, надо посмотреть)
-    QApplication.processEvents()
-    # Принудительно вызываем сборщик мусора
-    # (возможно это избыточно, надо посмотреть)
-    gc.collect()
-
 def clear_tabwidget(tab_widget: QTabWidget):
     if tab_widget.count() == 0:
         return
@@ -124,28 +97,24 @@ def set_enabled_controls(parent: QWidget, enabled: bool):
         for widget in parent.findChildren(widget_type):
             widget.setEnabled(enabled)
 
-##################################################################
-# Вывод данных на закладки одного или двух QTabWidget            #
-# на входе словарь, полученный в результате util_data.get_data() #
-# имя листа: df                                                  #
-##################################################################
-def input_data_on_qtabwidget(width_table: int, data_config: DataConfig, data: dict, tabData: QTabWidget, tabInfo: QTabWidget | None) -> bool | None:
-    if data is None or len(data) == 0:
-        return False
 
-    # Выводим данные на закладки
-    for sheet_name, df in data.items():
-        df = clear_df(df)
-        if df.empty:
-            continue
-        cur_table = set_model_to_table(df, width_table)
-        if cur_table is not None:
-            tabData.addTab(cur_table, str(sheet_name))
-            if tabInfo is not None and data_config is not None:
-                # Создание закладок для информации
-                cur_ptxt_info = QPlainTextEdit()
-                cur_ptxt_info.setReadOnly(True)
-                cur_ptxt_info.setStyleSheet("background-color: transparent; border: none;")
-                cur_ptxt_info.setPlainText(str(get_info_sheet_text(data_config, sheet_name)))
-                tabInfo.addTab(cur_ptxt_info, str(sheet_name))
-    return True
+###############################################
+# Получаем список выделенных строк QTableView #
+###############################################
+def get_selected_rows(cur_table:  QTableView) -> list | None:
+    # специальный контейнер QModelIndexList
+    # (типа списка объектов QModelIndex)
+    selected_indexes = cur_table.selectionModel().selectedRows()
+    if not selected_indexes:
+        return
+    return sorted({idx.row() for idx in selected_indexes})
+
+
+#################################################
+# Получаем список выделенных колонок QTableView #
+#################################################
+def get_selected_cols(cur_table:  QTableView) -> list | None:
+    selected_indexes = cur_table.selectionModel().selectedColumns()
+    if not selected_indexes:
+        return
+    return sorted({idx.column() for idx in selected_indexes})

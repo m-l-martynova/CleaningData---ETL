@@ -10,7 +10,7 @@ from collections.abc import Callable
 ############################################
 @contextmanager
 def progress_timer(task_name: str = "Загрузка", verbose: bool = True, output_func: Callable[[str], None] = print):
-    result = {"lead_time": 0.0}
+    result = {"lead_time": 0.00}
     start_clock = datetime.now().strftime("%H:%M:%S")
     start_perf = time.perf_counter()
     if verbose:
@@ -20,7 +20,7 @@ def progress_timer(task_name: str = "Загрузка", verbose: bool = True, ou
     finally:
         result["lead_time"] = round(time.perf_counter() - start_perf, 2)
         if verbose:
-            output_func(f"{task_name} завершена! Время: {result['lead_time']} сек.")
+            output_func(f"Операция: {task_name}, завершена! Время: {result['lead_time']} сек.")
 
 # Использование:
 with progress_timer("Чтение датафрейма") as timer:

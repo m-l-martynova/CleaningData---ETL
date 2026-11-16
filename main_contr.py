@@ -129,8 +129,8 @@ class MainController(QObject):
         # Обработчик кнопки Выберите файл
         self.view.btnChoiceFile.clicked.connect(self.load_data)
 
-        # Обработчик выбора космобокса Типа файла
-        self.view.cbxFileType.currentTextChanged.connect(self.on_chb_file_type_changed)
+        # Обработчик выбора космобокса Тип файла
+        self.view.cbFileType.currentTextChanged.connect(self.on_cb_file_type_changed)
 
         # Подключаем сигнал окна к методу контроллера
         self.view.window_closing.connect(self.on_app_closing)
@@ -179,7 +179,7 @@ class MainController(QObject):
     ##########################################
     # Обработка чекбокса Загружать все листы #
     ##########################################
-    def on_chb_file_type_changed(self, text: str):
+    def on_cb_file_type_changed(self, text: str):
         if text == 'Excel':
             self.view.chbLoadAllSheets.setEnabled(True)
         else:
@@ -192,8 +192,8 @@ class MainController(QObject):
         # Разблокируем элементы управления
         set_enabled_controls(self.view, True)
         # Возвращаем правильное состояние чекбокса Загружать все листы
-        current_file_type = self.view.cbxFileType.currentText()
-        self.on_chb_file_type_changed(current_file_type)
+        current_file_type = self.view.cbFileType.currentText()
+        self.on_cb_file_type_changed(current_file_type)
 
     ###############################################################
     # Обработка сигнала от потока прогрессбара CsvLoaderThread    #
@@ -292,9 +292,9 @@ class MainController(QObject):
 
         # Определяем тип файла
         type_file_dict = {'Excel': '(*.xlsx *.xls *.xlsb *.xlsm)', 'CSV': '(*.csv)', 'Ods': '(*.ods)'}
-        extension: str = type_file_dict[self.view.cbxFileType.currentText()]
+        extension: str = type_file_dict[self.view.cbFileType.currentText()]
 
-        self.file_path, _ = QFileDialog.getOpenFileName(self.view, f"Открыть {self.view.cbxFileType.currentText()}", "", extension)
+        self.file_path, _ = QFileDialog.getOpenFileName(self.view, f"Открыть {self.view.cbFileType.currentText()}", "", extension)
         if not self.file_path:
             return
         # Определяем размер файла в мегабайтах

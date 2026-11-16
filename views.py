@@ -26,12 +26,8 @@ class DialogPreviewView(QDialog, Ui_DialogPreview):
     def __init__(self, mode: str, parent=None):
         super().__init__(parent)
         self.setupUi(self)
-        self.mode = mode # Excel или CSV
         self.tabData.clear()
         self.tabInfo.clear()
-        if mode == 'CSV':
-            self.ptxtForButtonApply.setPlainText('Укажите заголовок и нажмите кнопку Применить')
-            self.btnLoadSource.setText('Загрузить первоначальный вариант данных')
 
 
 # Выбор листов для загрузки файла Excel

@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>1122</width>
-    <height>458</height>
+    <height>709</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -23,15 +23,33 @@
       <enum>QFrame::Shadow::Raised</enum>
      </property>
      <layout class="QHBoxLayout" name="horizontalLayout" stretch="1,0">
+      <property name="leftMargin">
+       <number>0</number>
+      </property>
+      <property name="topMargin">
+       <number>0</number>
+      </property>
+      <property name="rightMargin">
+       <number>0</number>
+      </property>
+      <property name="bottomMargin">
+       <number>0</number>
+      </property>
       <item>
        <widget class="QFrame" name="frLeft">
+        <property name="minimumSize">
+         <size>
+          <width>0</width>
+          <height>0</height>
+         </size>
+        </property>
         <property name="frameShape">
          <enum>QFrame::Shape::StyledPanel</enum>
         </property>
         <property name="frameShadow">
          <enum>QFrame::Shadow::Raised</enum>
         </property>
-        <layout class="QHBoxLayout" name="horizontalLayout_2">
+        <layout class="QVBoxLayout" name="verticalLayout_5">
          <property name="leftMargin">
           <number>0</number>
          </property>
@@ -45,17 +63,127 @@
           <number>0</number>
          </property>
          <item>
-          <widget class="QTabWidget" name="tabData">
-           <widget class="QWidget" name="tab">
-            <attribute name="title">
-             <string>Tab 1</string>
-            </attribute>
-           </widget>
-           <widget class="QWidget" name="tab_2">
-            <attribute name="title">
-             <string>Tab 2</string>
-            </attribute>
-           </widget>
+          <widget class="QFrame" name="frTopTabData">
+           <property name="minimumSize">
+            <size>
+             <width>0</width>
+             <height>30</height>
+            </size>
+           </property>
+           <property name="frameShape">
+            <enum>QFrame::Shape::StyledPanel</enum>
+           </property>
+           <property name="frameShadow">
+            <enum>QFrame::Shadow::Raised</enum>
+           </property>
+           <layout class="QHBoxLayout" name="horizontalLayout_2">
+            <property name="leftMargin">
+             <number>0</number>
+            </property>
+            <property name="topMargin">
+             <number>0</number>
+            </property>
+            <property name="rightMargin">
+             <number>0</number>
+            </property>
+            <property name="bottomMargin">
+             <number>0</number>
+            </property>
+            <item>
+             <widget class="QFrame" name="frButtonTab">
+              <property name="minimumSize">
+               <size>
+                <width>400</width>
+                <height>0</height>
+               </size>
+              </property>
+              <property name="maximumSize">
+               <size>
+                <width>400</width>
+                <height>16777215</height>
+               </size>
+              </property>
+              <property name="frameShape">
+               <enum>QFrame::Shape::StyledPanel</enum>
+              </property>
+              <property name="frameShadow">
+               <enum>QFrame::Shadow::Raised</enum>
+              </property>
+              <layout class="QHBoxLayout" name="horizontalLayout_5">
+               <item>
+                <widget class="QComboBox" name="cbSelectMode">
+                 <item>
+                  <property name="text">
+                   <string>Выделять строки</string>
+                  </property>
+                 </item>
+                 <item>
+                  <property name="text">
+                   <string>Выделять колонки</string>
+                  </property>
+                 </item>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btnDelCols">
+                 <property name="enabled">
+                  <bool>false</bool>
+                 </property>
+                 <property name="text">
+                  <string>Удалить выделенные колонки</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+            <item>
+             <widget class="QFrame" name="frame_3">
+              <property name="frameShape">
+               <enum>QFrame::Shape::StyledPanel</enum>
+              </property>
+              <property name="frameShadow">
+               <enum>QFrame::Shadow::Raised</enum>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <widget class="QFrame" name="frTab">
+           <property name="frameShape">
+            <enum>QFrame::Shape::StyledPanel</enum>
+           </property>
+           <property name="frameShadow">
+            <enum>QFrame::Shadow::Raised</enum>
+           </property>
+           <layout class="QVBoxLayout" name="verticalLayout_6">
+            <property name="leftMargin">
+             <number>0</number>
+            </property>
+            <property name="topMargin">
+             <number>0</number>
+            </property>
+            <property name="rightMargin">
+             <number>0</number>
+            </property>
+            <property name="bottomMargin">
+             <number>0</number>
+            </property>
+            <item>
+             <widget class="QTabWidget" name="tabData">
+              <property name="currentIndex">
+               <number>0</number>
+              </property>
+              <widget class="QWidget" name="tab">
+               <attribute name="title">
+                <string>Загрузите данные</string>
+               </attribute>
+              </widget>
+             </widget>
+            </item>
+           </layout>
           </widget>
          </item>
         </layout>
@@ -67,6 +195,12 @@
          <size>
           <width>500</width>
           <height>0</height>
+         </size>
+        </property>
+        <property name="maximumSize">
+         <size>
+          <width>500</width>
+          <height>16777215</height>
          </size>
         </property>
         <property name="frameShape">
@@ -89,7 +223,14 @@
           <number>0</number>
          </property>
          <item>
-          <layout class="QVBoxLayout" name="verticalLayout_2" stretch="0,0,0,0">
+          <layout class="QVBoxLayout" name="verticalLayout_2" stretch="0,0,0,0,0,0">
+           <item>
+            <widget class="QLabel" name="label">
+             <property name="text">
+              <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:700; color:#00aa00;&quot;&gt;Укажите заголовки таблицы&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+             </property>
+            </widget>
+           </item>
            <item>
             <widget class="QPlainTextEdit" name="ptxtForButtonApply">
              <property name="sizePolicy">
@@ -101,13 +242,13 @@
              <property name="minimumSize">
               <size>
                <width>0</width>
-               <height>200</height>
+               <height>170</height>
               </size>
              </property>
              <property name="maximumSize">
               <size>
                <width>16777215</width>
-               <height>200</height>
+               <height>170</height>
               </size>
              </property>
              <property name="styleSheet">
@@ -117,27 +258,32 @@
               <bool>true</bool>
              </property>
              <property name="plainText">
-              <string>Если заголовки колонок текущего листа находятся не в начале (не в нулевой строке):
-- Выделите на листе одну или несколько строк, соответствующих названиям колонок, и нажмите кнопку Применить. Строки должны идти друг за другом.
-- Перейдите на следующий лист и повторите.
+              <string>Если в таблице есть заголовки:
+- Выделите одну или несколько строк, соответствующих названиям колонок, и нажмите кнопку Указать заголовок. Строки должны идти друг за другом.
+- Перейдите на следующую закладку и повторите (если закладок несколько). Если структура данных одинаковая на всех закладках, то установите соответствущую галочку.
 
-Если на каком-то листе Вы не укажете заголовки колонок, то при импорте в качестве заголовка листа будет принята нулевая строка.
-
-Для загрузки первоначального варианта листа нажмите кнопку Загрузить исходный вариант текущего листа.</string>
+Если заголовки не указаны (или их нет), то при импорте данных в качестве заголовка будут приняты номера колонок или строка с номером ноль (если установлена соответствующая галочка).</string>
              </property>
             </widget>
            </item>
            <item>
             <widget class="QPushButton" name="btnApply">
              <property name="text">
-              <string>Применить</string>
+              <string>Указать заголовок</string>
              </property>
             </widget>
            </item>
            <item>
             <widget class="QPushButton" name="btnLoadSource">
              <property name="text">
-              <string>Загрузить исходный вариант текущего листа</string>
+              <string>Загрузить исходный вариант таблицы</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="label_2">
+             <property name="text">
+              <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:700; color:#00aa00;&quot;&gt;Информация&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
             </widget>
            </item>
@@ -166,20 +312,35 @@ QTabWidget::pane {
              <property name="currentIndex">
               <number>0</number>
              </property>
-             <widget class="QWidget" name="tab_3">
+             <widget class="QWidget" name="tab">
               <attribute name="title">
-               <string>Tab 1</string>
+               <string>Информация</string>
               </attribute>
               <layout class="QVBoxLayout" name="verticalLayout_4"/>
-             </widget>
-             <widget class="QWidget" name="tab_4">
-              <attribute name="title">
-               <string>Tab 2</string>
-              </attribute>
              </widget>
             </widget>
            </item>
           </layout>
+         </item>
+         <item>
+          <widget class="QCheckBox" name="chbHeaderInZeroRow">
+           <property name="enabled">
+            <bool>true</bool>
+           </property>
+           <property name="text">
+            <string>Не указанные заголовки таблиц принимать по нулевой строке</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QCheckBox" name="chbSameStructure">
+           <property name="enabled">
+            <bool>false</bool>
+           </property>
+           <property name="text">
+            <string>Одинаковая структура у всех листов</string>
+           </property>
+          </widget>
          </item>
         </layout>
        </widget>
@@ -201,7 +362,7 @@ QTabWidget::pane {
      <property name="frameShadow">
       <enum>QFrame::Shadow::Raised</enum>
      </property>
-     <layout class="QHBoxLayout" name="horizontalLayout_3" stretch="1,0">
+     <layout class="QHBoxLayout" name="horizontalLayout_3" stretch="0,0">
       <property name="leftMargin">
        <number>0</number>
       </property>
@@ -226,6 +387,18 @@ QTabWidget::pane {
       </item>
       <item>
        <widget class="QFrame" name="frButtonsOkCancel">
+        <property name="minimumSize">
+         <size>
+          <width>200</width>
+          <height>0</height>
+         </size>
+        </property>
+        <property name="maximumSize">
+         <size>
+          <width>200</width>
+          <height>16777215</height>
+         </size>
+        </property>
         <property name="frameShape">
          <enum>QFrame::Shape::StyledPanel</enum>
         </property>
