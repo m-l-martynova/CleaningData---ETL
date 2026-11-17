@@ -4,6 +4,17 @@ from contextlib import contextmanager
 from collections.abc import Callable
 
 
+#############################################################
+# Получаем строку из вложенного списка (для bad_lines_list) #
+#############################################################
+def get_str_nested_list(nested: list) -> str:
+    print(list(nested))
+    msg_list: list = [item for sublist in nested for item in sublist]
+    return "\n".join(s for s in msg_list)
+
+
+
+
 ############################################
 # Контекстный менеджер обертка             #
 # (для вычисления времени тяжелой функции) #

@@ -382,7 +382,7 @@
             </property>
             <widget class="QWidget" name="tab">
              <attribute name="title">
-              <string>Загрузите данные</string>
+              <string/>
              </attribute>
             </widget>
            </widget>
@@ -503,7 +503,7 @@ QTabWidget::pane {
            </property>
            <widget class="QWidget" name="tab_1">
             <attribute name="title">
-             <string>Информация</string>
+             <string/>
             </attribute>
             <layout class="QHBoxLayout" name="horizontalLayout_7"/>
            </widget>

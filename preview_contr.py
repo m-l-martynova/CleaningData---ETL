@@ -1,11 +1,13 @@
+import pandas as pd
 from typing import cast
 from views import DialogPreviewView
 from data_to_pandas import DataToPandas
 from PySide6.QtWidgets import QTableView, QMessageBox, QPlainTextEdit
+from PySide6.QtCore import QItemSelectionModel
 from collections import defaultdict
 from util_data import clear_df, DataConfig, get_data, get_info_sheet_text
-from util_qt import set_model_to_table, get_selected_cols, get_selected_rows
-import pandas as pd
+from util_qt import set_model_to_table, get_selected_cols, get_selected_rows, create_dialog_question
+from util_common import get_str_nested_list
 
 #####################################
 #####################################
@@ -28,8 +30,7 @@ class DialogPreviewController:
         self._columns_load_dict: dict = defaultdict(list)
         # Текущий индекс вкладок с данными и информацией
         self._current_idx_tabs = 0
-        self._same_structure: bool = False
-
+        self._count_cols_list: list = []
 
         # Связываем сигналы от вкладок
         self.view.tabData.currentChanged.connect(self._sync_tab_info)
@@ -39,6 +40,7 @@ class DialogPreviewController:
         self.view.btnApply.clicked.connect(self.on_apply_clicked)
         self.view.btnLoadSource.clicked.connect(self.on_load_source_clicked)
         self.view.btnDelCols.clicked.connect(self.on_del_cols_clicked)
+        self.view.btnInversionSelection.clicked.connect(self.on_inversion_selection_clicked)
         self.view.btnOK.clicked.connect(self.on_ok_clicked)
         self.view.btnCancel.clicked.connect(self.on_cancel_clicked)
 
@@ -109,6 +111,8 @@ class DialogPreviewController:
                     cur_ptxt_info.setStyleSheet("background-color: transparent; border: none;")
                     cur_ptxt_info.setPlainText(str(get_info_sheet_text(self.data_config, sheet_name)))
                     self.view.tabInfo.addTab(cur_ptxt_info, str(sheet_name))
+                # Формируем список с количеством загруженных колонок (для проверки возможности объединения)
+                self._count_cols_list.append(df.shape[1])
 
             # Устанавливаем закладки на нулевые позиции
             self._current_idx_tabs = 0
@@ -117,15 +121,21 @@ class DialogPreviewController:
             if self.view.tabInfo.count() > 0:
                 self.view.tabInfo.setCurrentIndex(0)
 
-            # Если закладок больше 1, разблокируем чекбокс Одинаковая структура листов
-            if self.view.tabData.count() > 1:
-                self.view.chbSameStructure.setEnabled(True)
+            # Если Excel и закладок больше 1, разблокируем чекбоксы
+            # Одинаковая структура листов и Объединять листы
+            if self.data_config.file_type == 'CSV':
+                self.view.chbSameStructure.setChecked(True)
+            else:
+                if self.view.tabData.count() > 1:
+                    self.view.chbSameStructure.setEnabled(True)
+                    self.view.chbConcat.setEnabled(True)
 
-            # Если есть битые строки в файле CSV
-            if self.data_config == 'CSV' and bad_lines_list:
+            # Если есть битые строки в файле CSV или ошибки
+            # Если есть битые строки в файле CSV или ошибки
+            if bad_lines_list:
+                msg = get_str_nested_list(bad_lines_list)
                 QMessageBox.warning(self.view, 'Предупреждение',
-                                    f'Есть предупреждения при загрузке файла\n{self.data_config.file_path}\n')
-                print(list(bad_lines_list))
+                                    f'При загрузке файла получены сообщения:\n{msg}')
         except Exception as e:
             QMessageBox.critical(self.view, "Ошибка", f"При загрузке файла произошла ошибка:\n {e}")
 
@@ -274,18 +284,62 @@ class DialogPreviewController:
         result_del = cur_model.remove_cols(selected_cols)
         if result_del:
             cur_ptxt_edit = cast(QPlainTextEdit, self.view.tabInfo.widget(self._current_idx_tabs))
+            self._columns_load_dict[self._current_sheet_name] = cur_model.get_columns()
+            if self._selected_rows_dict[self._current_sheet_name]:
+                QMessageBox.warning(self.view, 'Предупреждение', 'После удаления колонок требуется указать заголовок снова.')
+                # Очищаем список выделенных строк, заголовков
+                self._selected_rows_dict[self._current_sheet_name] = []
+                self._new_headers_dict[self._current_sheet_name] = []
+                cur_ptxt_edit.setPlainText(str(get_info_sheet_text(self.data_config, self._current_sheet_name)))
             cols_str = ' '.join(str(idx) for idx in selected_cols)
             cur_ptxt_edit.appendPlainText(f'Удалены колонки: {cols_str}')
-            self._columns_load_dict[self._current_sheet_name] = cur_model.get_columns()
 
+
+    #####################
+    # Обработчик кнопки #
+    # Инверсия выбора   #
+    #####################
+    def on_inversion_selection_clicked(self):
+        cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
+        cur_model = cast(DataToPandas, cur_table.model())
+        selection_model = cur_table.selectionModel()
+        col_count = cur_model.columnCount()
+
+        selected_cols = get_selected_cols(cur_table)
+        if not selected_cols:
+            QMessageBox.warning(self.view, 'Предупреждение', 'Вы не выделили ни одной колонки.')
+            return
+
+        # Проходим по всем колонкам от 0 до последней
+        for col in range(col_count):
+            index = cur_model.index(0, col)
+            # Toggle меняет состояние на противоположное, Columns применяет это ко всему столбцу
+            selection_model.select(
+                index,
+                QItemSelectionModel.SelectionFlag.Toggle
+                | QItemSelectionModel.SelectionFlag.Columns,
+            )
 
 
     ########################
     # Обработчик кнопки OK #
     ########################
     def on_ok_clicked(self):
+        # Если задано Одинаковая структура листов или Объединять листы
+        # (чекбоксы доступны только если закладок больше 1 для Excel)
+        if self.view.chbSameStructure.isChecked() or self.view.chbConcat.isChecked():
+            # Делаем проверку, что изначальное количество колонок на всех листах было одинаковым
+            is_all_cols_same = len(set(self._count_cols_list))
+            if is_all_cols_same != 1:
+                msb = create_dialog_question(self.view, ("Исходное количество колонок на листах было различным.\n"
+                                             "Вы уверены, что листы можно объединять?") )
+                msb.setDefaultButton(QMessageBox.StandardButton.Cancel)
+                reply = msb.exec()
+                if  reply == QMessageBox.StandardButton.Cancel:
+                    return
+
         # Если стоит галочка Не указанные заголовки таблиц принимать по нулевой строке
-        if self.view.chbHeaderInZeroRow:
+        if self.view.chbHeaderInZeroRow.isChecked():
             for i in range(self.view.tabData.count()):
                 sheet_name = self.view.tabData.tabText(i)
                 cur_table = cast(QTableView, self.view.tabData.widget(i))
@@ -294,27 +348,44 @@ class DialogPreviewController:
                     row_list = cur_model._data.iloc[0].tolist()
                     self._new_headers_dict[sheet_name] = row_list
                     self._selected_rows_dict[sheet_name] = [0]
-        # Если стоит галочка Одинаковая структура листов (для Excel)
-        # (чекбокс доступен только если закладок больше 1)
-        if self.view.chbSameStructure.isChecked():
+
+        # Если стоят галочкм Одинаковая структура листов и Объединять листы
+        if self.view.chbSameStructure.isChecked() or self.view.chbConcat.isChecked():
+            # Определяем на какой закладке меньше всего колонок
             count_cols_list = []
             for i in range(self.view.tabData.count()):
                 cur_table = cast(QTableView, self.view.tabData.widget(i))
                 cur_model = cast(DataToPandas, cur_table.model())
                 count_cols_list.append(cur_model.columnCount())
-            # Определяем на какой закладке меньше всего колонок
             min_idx = count_cols_list.index(min(count_cols_list))
-            sheet_name = self.view.tabData.tabText(min_idx)
-            cur_table = cast(QTableView, self.view.tabData.widget(min_idx))
-            cur_model = cast(DataToPandas, cur_table.model())
-            self.data_config.columns_load[sheet_name] = cur_model.get_columns()
-        else:
-            self.data_config.columns_load = {sheet_name:  col_name_list for sheet_name, col_name_list in self._columns_load_dict.items()}
+            sheet_name_min_idx = self.view.tabData.tabText(min_idx)
+            table_min_idx = cast(QTableView, self.view.tabData.widget(min_idx))
+            model_min_idx = cast(DataToPandas, table_min_idx.model())
+            self.data_config.columns_load[sheet_name_min_idx] = model_min_idx.get_columns()
 
-        # Передаем информацию о указанных заголовках в data_config
-        if self._selected_rows_dict:
-            self.data_config.rows_old_headers = {sheet_name:  row_list for sheet_name, row_list in self._selected_rows_dict.items()}
-            self.data_config.new_headers = {sheet_name:  col_name_list for sheet_name, col_name_list in self._new_headers_dict.items()}
+            rows_old_header = cast(list, self._selected_rows_dict.get(sheet_name_min_idx))
+            new_header = cast(list, self._new_headers_dict.get(sheet_name_min_idx))
+
+            if not self.view.chbConcat.isChecked():
+                # Если листы не объединяются, но у них одинаковая структура
+                # Задаем для всех листов одинаковые заголовки по листу, на котором меньше всего колонок
+                for name in self.data_config.sheets_dict:
+                    self._selected_rows_dict[name] = rows_old_header
+                    self._new_headers_dict[name] = new_header
+            else:
+                # Если листы объединяются, то задается один айтем (по типу CSV)
+                file_name = self.data_config.file_name
+                self._selected_rows_dict.clear()
+                self._new_headers_dict.clear()
+                self._selected_rows_dict[file_name] = rows_old_header
+                self._new_headers_dict[file_name] = new_header
+
+        self.data_config.same_structure = self.view.chbSameStructure.isChecked()
+        self.data_config.concat = self.view.chbConcat.isChecked()
+
+        self.data_config.columns_load = {sheet_name:  col_name_list for sheet_name, col_name_list in self._columns_load_dict.items()}
+        self.data_config.rows_old_headers = {sheet_name:  row_list for sheet_name, row_list in self._selected_rows_dict.items()}
+        self.data_config.new_headers = {sheet_name:  col_name_list for sheet_name, col_name_list in self._new_headers_dict.items()}
 
         self.view.accept()
 
@@ -336,9 +407,11 @@ class DialogPreviewController:
         cur_table.selectionModel().clear()
         if index == 0:
             self.view.btnDelCols.setEnabled(False)
+            self.view.btnInversionSelection.setEnabled(False)
             cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
             cur_table.setSelectionMode(QTableView.SelectionMode.ExtendedSelection)
         else:
             self.view.btnDelCols.setEnabled(True)
+            self.view.btnInversionSelection.setEnabled(True)
             cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectColumns)
             cur_table.setSelectionMode(QTableView.SelectionMode.MultiSelection)

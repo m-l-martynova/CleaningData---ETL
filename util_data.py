@@ -13,7 +13,6 @@ import numpy as np
 from dataclasses import dataclass, field, asdict
 from typing import Any
 from odf.table import Table, TableRow, TableCell
-from util_common import progress_timer
 try:
     from pyarrow.lib import ArrowInvalid
     PYARROW_ERRORS = (ArrowInvalid,)
@@ -36,25 +35,26 @@ class DataConfig:
     csv_encoding: str = "utf-8"
     csv_separator: str = ";"
     csv_has_header: bool = False
-    csv_chunk_size: int = 25000
     vba_macros: bool = False
     # Одинаковая структура всех листов Excel
     same_structure: bool = False
+    # Объединять листы Excel
+    concat : bool = False
     # Информация о листах Excel (словарь) имя листа: (количество строк, количество столбцов)
     # ИЛИ (если размерность не определяли) имя листа: ('не определено', 'не определено')
     # текущие листы (все или выделенные для предпросмотра)
-    # для CSV (один объект списка) csv_name: (количество строк, количество столбцов)
+    # для объединенного Excel или для CSV (один объект списка) file_name: (количество строк, количество столбцов)
     sheets_dict: dict = field(default_factory=dict)
     # все листы (только для Excel)
     all_sheets_dict: dict = field(default_factory=dict)
     # Строки выделенные пользователем как изначальный заголовок
-    # имя листа: [список строк] # csv_name: [список строк]
+    # имя листа: [список строк] # file_name: [список строк]
     rows_old_headers: dict = field(default_factory=dict)
     # Новый заголовок
-    # имя_листа: [список имен колонок] # csv_name: [список имен колонок]
+    # имя_листа: [список имен колонок] # file_name: [список имен колонок]
     new_headers: dict = field(default_factory=dict)
     # Список колонок для загрузки (если пользователь выделил и удалил колонки)
-    # имя_листа: [список индексов колонок] # csv_name: [список индексов колонок]
+    # имя_листа: [список индексов колонок] # file_name: [список индексов колонок]
     columns_load : dict = field(default_factory=dict)
 
     # Возвращает копию словаря с информацией о листах
@@ -64,8 +64,8 @@ class DataConfig:
 
     # Имя файла CSV (используется в качестве ключа в словарях)
     @property
-    def csv_name(self) -> str:
-        return Path(self.file_path).name if self.file_path else 'csv'
+    def file_name(self) -> str:
+        return Path(self.file_path).name if self.file_path else ''
 
 
 ###########################
@@ -76,7 +76,7 @@ class ParserConfig:
     search_dimension: bool = True
     excel_engine: str = "openpyxl"
     csv_engine: str = "python"
-    # Количество строк для предпросмотра
+    # Количество строк для предпросмотра с учетом пустых строк
     count_rows_preview: int | None = 30
     # Количество строк для загрузки после предпросмотра
     count_rows: int | None = None
@@ -137,7 +137,7 @@ def get_excel_info(file_path: str, parser_config: ParserConfig) -> DataConfig:
                 if not xl.sheet_names:
                     return DataConfig(review_status=False, message="В файле нет листов.")
                 sheet_names: list[str] = [str(s) for s in xl.sheet_names]
-                sheets_dict = {sheet: ("не определено", "не определено") for sheet in sheet_names}
+                sheets_dict = {sheet_name: ("не определено", "не определено") for sheet_name in sheet_names}
         # Режим с определением размерности
         else:
             if file_ext in (".xlsx", ".xlsm"):
@@ -167,9 +167,9 @@ def get_excel_info(file_path: str, parser_config: ParserConfig) -> DataConfig:
                 if engine == 'calamine':
                     # Сочетание движка calamine и расширения файла .xlsb / .ods
                     # дает прирост в скорости примерно в 2 раза (12.5 сек против 20 сек на 2.5 млн строк)
-                    for sheet in sheet_names:
+                    for sheet_name in sheet_names:
                         # Получаем объект листа метод calamine
-                        calamine_sheet = wb.get_sheet_by_name(sheet)
+                        calamine_sheet = wb.get_sheet_by_name(sheet_name)
                         # В Python-версии calamine данные преобразуются в список списков (матрицу)
                         # используем метод to_python() без загрузки строк в DataFrame
                         # Данный способ самый быстрый, особенно для .xlsb
@@ -177,7 +177,7 @@ def get_excel_info(file_path: str, parser_config: ParserConfig) -> DataConfig:
                         rows_count = len(data)
                         cols_count = len(data[0]) if rows_count > 0 else 0
                         if rows_count > 0:
-                            sheets_dict[sheet] = (rows_count, cols_count)
+                            sheets_dict[sheet_name] = (rows_count, cols_count)
                 # elif engine == "openpyxl":
                 #     for sheet in sheet_names:
                 #         ws = wb[sheet]
@@ -186,8 +186,8 @@ def get_excel_info(file_path: str, parser_config: ParserConfig) -> DataConfig:
                 #         if rows_count > 0:
                 #             sheets_dict[sheet] = (rows_count, cols_count)
                 elif engine == "pyxlsb" and file_ext == ".xlsb":
-                    for sheet in sheet_names:
-                        with wb.get_sheet(sheet) as ws:
+                    for sheet_name in sheet_names:
+                        with wb.get_sheet(sheet_name) as ws:
                             max_row = 0
                             max_col = 0
                             for row in ws.rows():
@@ -197,8 +197,7 @@ def get_excel_info(file_path: str, parser_config: ParserConfig) -> DataConfig:
                                         if cell.v is not None:
                                             max_col = max(max_col, cell.c + 1)
                             if max_row > 0:
-                                sheets_dict[sheet] = (max_row, max_col)
-
+                                sheets_dict[sheet_name] = (max_row, max_col)
                 elif engine == "odf" and file_ext == ".ods":
                     for sheet in wb.getElementsByType(Table):
                         sheet_name = str(sheet.getAttribute("name"))
@@ -220,20 +219,16 @@ def get_excel_info(file_path: str, parser_config: ParserConfig) -> DataConfig:
                                         max_cols = current_cols
                                 else:
                                     current_cols += span
-
                             if row_has_data:
                                 real_rows = row_idx
 
                         if real_rows > 0:
                             sheets_dict[sheet_name] = (real_rows, max_cols)
-
     finally:
         if xl is not None:
             xl.close()
-
     if not sheets_dict:
         return DataConfig(review_status=False, message="Файл пустой.")
-
     return DataConfig(
         file_type="Excel",
         file_path=file_path,
@@ -321,7 +316,6 @@ def get_csv_info(path: str, parser_config: ParserConfig) -> DataConfig:
     sheets_dict={}
     csv_name = os.path.basename(path)
     sheets_dict[csv_name] = (count_lines, count_cols)
-    # Возвращаем полный набор параметров
     return DataConfig(
             file_type = 'CSV',
             file_path = path,
@@ -407,29 +401,54 @@ def set_new_header(df: pd.DataFrame, data_config: DataConfig, sheet_name: str) -
 def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool = False) -> dict:
     file_path = data_config.file_path
     engine = data_config.engine
-    # Список для битых строк или ошибок
-    bad_lines_list: list[list[str]] = []
+    file_name = data_config.file_name
     if data_config.file_type == 'Excel':
         sheets_list = list(data_config.sheets_dict.keys())
     if data_config.file_type == 'CSV':
-        csv_name = data_config.csv_name
         sep=data_config.csv_separator
         encoding=data_config.csv_encoding
     result_sheets_dict = {}
+    usecols: list[int] | None = None
+
+    # Список для битых строк или ошибок
+    bad_lines_list: list[list[str]] = []
+
+    # Если в предпросмотре стоит галочка Одинаковая структура у всех листов
+    if data_config.same_structure and data_config.columns_load and len(data_config.columns_load) == 1:
+        usecols = next(iter(data_config.columns_load.values()))
+
     # ЧИТАЕМ EXCEL
     if data_config.file_type == 'Excel':
-        with progress_timer("Чтение датафрейма") as timer:
-            try:
-                excel_sheets = pd.read_excel(file_path, sheet_name=sheets_list, nrows=count_rows, engine=engine, header=None) # type: ignore
-            except Exception as e:
-                msg = f'Exception: При чтении файла Excel произошла ошибка: {e}.'
-                bad_lines_list.append([msg])
+        try:
+            excel_sheets = pd.read_excel(file_path, sheet_name=sheets_list, nrows=count_rows,
+                                         engine=engine, header=None, usecols=usecols) # type: ignore
+        except Exception as e:
+            msg = f'Exception: При чтении файла Excel произошла ошибка: {e}.'
+            bad_lines_list.append([msg])
+        # ФОРМИРУЕМ ИТОГОВЫЙ СЛОВАРЬ
+        # Если в предпросмотре для EXCEL установлена
+        # галочка ОБЪЕДИНЯТЬ ЛИСТЫ (набор данных точно не пустой)
+        if data_config.concat:
+            df = pd.concat(excel_sheets.values(), ignore_index=True)
+            data_config.sheets_dict.clear()
+            # Задаем один айтем в словарь с листами и размерностью по имени файла
+            data_config.sheets_dict[file_name] = (df.shape[0], df.shape[1])
+            if set_header:
+                df = set_new_header(df, data_config, file_name)
+            # Результат в виде словаря из одного айтема
+            result_sheets_dict[file_name] = df
+        # Если листы Excel не объединяются
+        else:
             for sheet_name, df in excel_sheets.items():
                 df = clear_df(df)
                 if df.empty:
                     # Если на листе нет данных, то удаляем из словаря
                     data_config.sheets_dict.pop(sheet_name, None)
                     continue
+                # Если в предпросмотре были удалены колонки
+                if not data_config.same_structure and data_config.columns_load and data_config.columns_load.get(sheet_name):
+                    cols: list[int] = data_config.columns_load[sheet_name]
+                    df = df.loc[:, cols]
                 if set_header:
                     df = set_new_header(df, data_config, sheet_name)
                 if count_rows is None:
@@ -437,7 +456,6 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
                     data_config.sheets_dict[sheet_name] = (df.shape[0], df.shape[1])
                 # Результат в виде словаря имя листа: DataFame
                 result_sheets_dict[sheet_name] = df
-        print("Время исполнения:", timer["lead_time"])
 
         return {'bad_lines_list': bad_lines_list, 'data': result_sheets_dict}
     # ЧИТАЕМ CSV
@@ -451,9 +469,9 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
         if engine == 'pyarrow' and count_rows is None:
             try:
                 df = pd.read_csv(file_path, sep=sep, encoding=encoding, header=None, nrows=None, engine=engine,
-                                na_values=custom_na, keep_default_na=True)
+                                na_values=custom_na, keep_default_na=True, usecols=usecols)
             except (ValueError, ImportError, pd.errors.ParserError, *PYARROW_ERRORS) as e:
-                msg = (f'Exception: При чтении файла CSV движком pyarrow произошла ошибка: {e}. '
+                msg = (f'Exception: При чтении файла CSV движком pyarrow произошла ошибка:\n{e}.\n'
                       f'Выполнена попытка чтения движком python.')
                 bad_lines_list.append([msg])
                 engine = 'python'
@@ -464,6 +482,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
             if engine != 'python':
                 engine = 'c'
             try:
+                # Читаем с менеджером для перехвата ошибок от движка c
                 with warnings.catch_warnings(record=True) as caught_warnings:
                     warnings.simplefilter("always")
                     df = pd.read_csv(file_path, sep=sep, encoding=encoding, header=None, nrows=count_rows, engine=engine, # type: ignore
@@ -471,7 +490,8 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
                         skip_blank_lines=True, # Игнорируем пустые строки (\n)
                         skipinitialspace=True, # Убираем пробелы сразу после разделителя
                         na_values=custom_na, # Унифицируем пустые значения
-                        keep_default_na=True)
+                        keep_default_na=True,
+                        usecols=usecols)
             except Exception as e:
                 msg = f'Exception: При чтении файла CSV движком {engine} произошла ошибка: {e}.'
                 bad_lines_list.append([msg])
@@ -483,16 +503,17 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
                         # Сохраняем структуру list[list[str]], как в движке python
                         bad_lines_list.append([msg])
 
+        if df is not None:
+            df = clear_df(df)
         if df is None or df.empty:
             return {'bad_lines_list': bad_lines_list, 'data': {}}
-
         # Определяем точную размерность df (при загрузке всех данных)
         if count_rows is None:
-            data_config.sheets_dict[csv_name] = (df.shape[0], df.shape[1])
+            data_config.sheets_dict[file_name] = (df.shape[0], df.shape[1])
         if set_header:
-           df = set_new_header(df, data_config, csv_name)
+           df = set_new_header(df, data_config, file_name)
         # Результат в виде словаря из одного айтема
-        result_sheets_dict[csv_name] = df
+        result_sheets_dict[file_name] = df
 
         return {'bad_lines_list': bad_lines_list, 'data': result_sheets_dict}
 

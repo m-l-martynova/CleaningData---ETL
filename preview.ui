@@ -93,13 +93,13 @@
              <widget class="QFrame" name="frButtonTab">
               <property name="minimumSize">
                <size>
-                <width>400</width>
+                <width>500</width>
                 <height>0</height>
                </size>
               </property>
               <property name="maximumSize">
                <size>
-                <width>400</width>
+                <width>500</width>
                 <height>16777215</height>
                </size>
               </property>
@@ -125,12 +125,22 @@
                 </widget>
                </item>
                <item>
+                <widget class="QPushButton" name="btnInversionSelection">
+                 <property name="enabled">
+                  <bool>false</bool>
+                 </property>
+                 <property name="text">
+                  <string>Инверсия выделения</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
                 <widget class="QPushButton" name="btnDelCols">
                  <property name="enabled">
                   <bool>false</bool>
                  </property>
                  <property name="text">
-                  <string>Удалить выделенные колонки</string>
+                  <string>Удалить колонки</string>
                  </property>
                 </widget>
                </item>
@@ -242,13 +252,13 @@
              <property name="minimumSize">
               <size>
                <width>0</width>
-               <height>170</height>
+               <height>220</height>
               </size>
              </property>
              <property name="maximumSize">
               <size>
                <width>16777215</width>
-               <height>170</height>
+               <height>220</height>
               </size>
              </property>
              <property name="styleSheet">
@@ -259,10 +269,13 @@
              </property>
              <property name="plainText">
               <string>Если в таблице есть заголовки:
+- Если заголовки расположены в нулевой строке, то установите соответствующую галочку.
+- Сначала удалите колонки (если это необходимо) на одном или нескольких листах.
 - Выделите одну или несколько строк, соответствующих названиям колонок, и нажмите кнопку Указать заголовок. Строки должны идти друг за другом.
-- Перейдите на следующую закладку и повторите (если закладок несколько). Если структура данных одинаковая на всех закладках, то установите соответствущую галочку.
+- Перейдите на следующую закладку и повторите (если закладок несколько).
+- Если структура данных одинаковая на всех закладках, то установите соответствущую галочку. В этом случае указать заголовок достаточно на одном листе.
 
-Если заголовки не указаны (или их нет), то при импорте данных в качестве заголовка будут приняты номера колонок или строка с номером ноль (если установлена соответствующая галочка).</string>
+Если заголовков нет, то их указывать не нужно: заголовки сформируются по номерам столбцов в исходном файле (с учетом пустых столбцов).</string>
              </property>
             </widget>
            </item>
@@ -314,7 +327,7 @@ QTabWidget::pane {
              </property>
              <widget class="QWidget" name="tab">
               <attribute name="title">
-               <string>Информация</string>
+               <string/>
               </attribute>
               <layout class="QVBoxLayout" name="verticalLayout_4"/>
              </widget>
@@ -339,6 +352,16 @@ QTabWidget::pane {
            </property>
            <property name="text">
             <string>Одинаковая структура у всех листов</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QCheckBox" name="chbConcat">
+           <property name="enabled">
+            <bool>false</bool>
+           </property>
+           <property name="text">
+            <string>Объединять листы</string>
            </property>
           </widget>
          </item>

@@ -1,8 +1,8 @@
+import pandas as pd
 import sys
 from PySide6.QtWidgets import QApplication
 from data_to_pandas import DataToPandas
 from main_contr import MainController
-import pandas as pd
 
 class Application:
     def __init__(self):

@@ -1,7 +1,8 @@
 import pandas as pd
 import gc
+from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QApplication,
-                               QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit)
+                               QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit, QMessageBox)
 from data_to_pandas import DataToPandas
 
 #############################################################
@@ -30,13 +31,13 @@ def customize_window_size(parent: QWidget, dialog_view: QDialog, percent_width: 
     if percent_width is not None:
         pass
     else:
-        w = main_size.width()-20
-        x = main_size.x()
+        w = main_size.width() - 20
+        x = main_size.x() + 10
     if percent_height is not None:
         pass
     else:
-        h = main_size.height()-20
-        y = main_size.y()
+        h = main_size.height() - 20
+        y = main_size.y() + 10
     dialog_view.setGeometry(x, y, w, h)
 
 ################################
@@ -47,6 +48,21 @@ def set_model_to_table(df: pd.DataFrame, width_table: int) -> QTableView | None:
     cur_table = QTableView()
     cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
     cur_table.setSelectionMode(QTableView.SelectionMode.ExtendedSelection)
+    # Устанавливаем стиль, чтобы выделенные ячейки всегда оставались желтыми
+
+
+    palette = cur_table.palette()
+
+    # Берем текущий цвет выделения и текста из активного состояния
+    active_highlight = palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.Highlight)
+    active_text = palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.HighlightedText)
+
+    # Назначаем их же для неактивного состояния (когда фокус ушел с таблицы)
+    palette.setColor(QPalette.ColorGroup.Inactive, QPalette.ColorRole.Highlight, active_highlight)
+    palette.setColor(QPalette.ColorGroup.Inactive, QPalette.ColorRole.HighlightedText, active_text)
+
+    cur_table.setPalette(palette)
+
     cur_table.setModel(cur_model)
     cur_model.update_data(df)
     # Настройка отображения колонок (равные столбцы)
@@ -118,3 +134,19 @@ def get_selected_cols(cur_table:  QTableView) -> list | None:
     if not selected_indexes:
         return
     return sorted({idx.column() for idx in selected_indexes})
+
+
+########################################################
+# Создаем стандартный диалог подтверждение OK | Cancel #
+########################################################
+def create_dialog_question(parent: QWidget, text: str) -> QMessageBox:
+    msg_box = QMessageBox(parent)
+    msg_box.setWindowTitle("Подтверждение")
+    msg_box.setText(text)
+    msg_box.setIcon(QMessageBox.Icon.Question)
+    # Добавляем стандартные кнопки
+    msg_box.setStandardButtons( QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel )
+    # Находим стандартную кнопку Cancel и меняем ей текст
+    cancel_button = msg_box.button(QMessageBox.StandardButton.Cancel)
+    cancel_button.setText("Отмена")
+    return msg_box

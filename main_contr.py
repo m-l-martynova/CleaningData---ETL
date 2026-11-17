@@ -8,10 +8,11 @@ from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox, Q
 from choice_sheets_contr import DialogChoiceSheetsController
 from data_to_pandas import DataToPandas
 from preview_contr import DialogPreviewController
+from views import DialogChoiceSheets, DialogPreviewView, MainView
 from util_data import (DataConfig, ParserConfig, get_csv_info, get_data, get_excel_info,
                        get_extension, get_info_data_config, get_info_sheet_text)
 from util_qt import clear_tabwidget, customize_window_size, set_enabled_controls, set_model_to_table
-from views import DialogChoiceSheets, DialogPreviewView, MainView
+from util_common import get_str_nested_list
 
 
 ##################################################
@@ -237,8 +238,7 @@ class MainController(QObject):
             if not data or not data.get("data"):
                 QMessageBox.critical(self.view, 'Ошибка', f'Не удалось загрузить данные из файла:\n{self.file_path}')
                 return
-            if self.data_config.file_type == 'CSV':
-                bad_lines_list = data['bad_lines_list']
+            bad_lines_list: list[list[str]] =  data['bad_lines_list']
             # Получаем ОСНОВНЫЕ ДАННЫЕ ИЗ ФАЙЛА
             # (в виде словаря) имя листа: df
             data = data['data']
@@ -275,11 +275,11 @@ class MainController(QObject):
             # Обновляем информацию о пути к файлу
             self.view.leChoiceFile.setText(self.file_path)
 
-            # Если есть битые строки в файле CSV
-            if self.data_config.file_type == 'CSV' and bad_lines_list is not None and len(bad_lines_list) > 0:
+            # Если есть битые строки в файле CSV или ошибки
+            if bad_lines_list:
+                msg = get_str_nested_list(bad_lines_list)
                 QMessageBox.warning(self.view, 'Предупреждение',
-                                    f'Есть предупреждения при загрузке файла\n{self.file_path}\n')
-                print(list(bad_lines_list))
+                                    f'При загрузке файла получены сообщения:\n{msg}')
         except Exception as e:
             QMessageBox.critical(self.view, 'Ошибка', f'При выводе данных в таблицу произошла ошибка:\n{e}')
 
@@ -316,6 +316,10 @@ class MainController(QObject):
             set_enabled_controls(self.view, False)
             QApplication.processEvents()
 
+            # СОХРАНЯЕМ СТАРЫЙ КОНФИГ, если он есть
+            old_data_config = None
+            if self.data_config is not None:
+                old_data_config = self.data_config
             self.data_config = None
             # Если расширение файла - это Excel или Ods
             if file_ext in (".xlsx", ".xls", ".xlsb", ".xlsm", ".ods"):
@@ -421,10 +425,17 @@ class MainController(QObject):
 
                     self.data_loader_thread.start()
             else:
+                # Если диалог предпросмотра закрыт Cancel
                 self.unblock_controls()
+                # Возвращаем конфиг в изначальное состояние
+                # (должен соответствовать данным в главном окне)
+                if old_data_config is not None:
+                    self.data_config = old_data_config
         except Exception as e:
             QMessageBox.critical(self.view, "Ошибка", f"Произошла ошибка:\n {e}")
             self.unblock_controls()
+            if old_data_config is not None:
+                self.data_config = old_data_config
         finally:
             self.big_size = False
             if progress is not None:
