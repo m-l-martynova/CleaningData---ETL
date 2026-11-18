@@ -1,3 +1,4 @@
+import pandas as pd
 import math
 import os
 import threading
@@ -90,12 +91,12 @@ class DataLoaderThread(QThread):
             )
             timer_thread.start()
             # Получаем данные
-            data = get_data(self.data_config, self.count_rows, self.set_header)
+            all_data = get_data(self.data_config, self.count_rows, self.set_header)
             self._is_loading = False
             timer_thread.join(timeout=0.5)
-
+            # Отправляем сигналы
             self.progress_changed.emit(95)
-            self.loading_finished.emit({'data': data, 'data_config': self.data_config})
+            self.loading_finished.emit({'all_data': all_data})
         except Exception as e:
             self._is_loading = False
             if timer_thread is not None and timer_thread.is_alive():
@@ -212,10 +213,9 @@ class MainController(QObject):
     @Slot(dict)
     def on_loading_complete(self, result: dict):
         # Распаковываем результаты работы потока
-        data = result['data']
-        data_config = result['data_config']
+        all_data = result['all_data']
         # Отправляем данные в функцию вывода на закладки QTabWidget
-        QTimer.singleShot(50, lambda: self.output_data_tab_widget(data, data_config))
+        QTimer.singleShot(50, lambda: self.output_data_tab_widget(all_data))
 
     ######################################
     # Обработка сигнала об ошибке потока #
@@ -229,21 +229,22 @@ class MainController(QObject):
     ############################
     # Вывод данных на закладки #
     ############################
-    def output_data_tab_widget(self, data: dict, data_config: DataConfig):
+    def output_data_tab_widget(self, all_data: dict):
         try:
-            # Переприсваиваем data_config на случай,
-            # если при получении данных через поток поменялся словарь sheets_dict
-            self.data_config = data_config
-
-            if not data or not data.get("data"):
+            if not all_data or not all_data.get('data') or not all_data.get('data_config'):
                 QMessageBox.critical(self.view, 'Ошибка', f'Не удалось загрузить данные из файла:\n{self.file_path}')
                 return
-            bad_lines_list: list[list[str]] =  data['bad_lines_list']
+            bad_lines_list: list[list[str]] = []
+            if all_data.get('bad_lines_list'):
+                bad_lines_list = all_data['bad_lines_list']
             # Получаем ОСНОВНЫЕ ДАННЫЕ ИЗ ФАЙЛА
             # (в виде словаря) имя листа: df
-            data = data['data']
+            data: dict[str, pd.DataFrame] = all_data['data']
+            new_data_config: DataConfig = all_data['data_config']
+            # ОБНОВЛЯЕМ КОНФИГ
+            self.data_config = new_data_config
 
-            # Очищаем закладки tabData
+            # Очищаем закладки
             clear_tabwidget(self.view.tabData)
             self.view.tabInfo.clear()
             # ВЫВОДИМ ДАННЫЕ НА ЗАКЛАДКИ tabData и tabInfo
@@ -373,7 +374,7 @@ class MainController(QObject):
 
             if self.data_config.file_type == 'Excel':
                 # Копируем листы Excel файла в self.excel_config.all_sheets_dict
-                self.data_config.all_sheets_dict = self.data_config.copy_sheets_list()
+                self.data_config.old_sheets_dict = self.data_config.copy_sheets_list()
 
                 # Если снята галочка Загружать все листы,
                 # то показываем ДИАЛОГ С ВЫБОРОМ ЛИСТОВ EXCEL
@@ -410,9 +411,10 @@ class MainController(QObject):
                 set_enabled_controls(self.view, False)
                 QApplication.processEvents()
                 # ПОЛУЧАЕМ ДАННЫЕ ИЗ ФАЙЛА ДЛЯ ГЛАВНОГО ОКНА
+                self.data_config = dialog_preview_contr.get_data_config()
                 if not self.big_size:
-                    data: dict = get_data(self.data_config, parser_config.count_rows, set_header=True)
-                    self.output_data_tab_widget(data, self.data_config)
+                    all_data: dict = get_data(self.data_config, parser_config.count_rows, set_header=True)
+                    self.output_data_tab_widget(all_data)
                 else:
                     # Если файл большой, ПОКАЗЫВАЕМ ПРОГРЕССБАР И ЗАПУСКАЕМ ПОТОК
                     self.view.progressBar.setVisible(True)

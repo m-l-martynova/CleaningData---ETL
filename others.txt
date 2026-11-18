@@ -120,7 +120,7 @@ def _get_excel_info(file_path: str) -> dict:
     }
 
 # С движком calamine
-def get_excel_info_calamine(file_path: str, engine: str) -> dict | None:
+def _get_excel_info_calamine(file_path: str, engine: str) -> dict | None:
     path = Path(file_path)
     try:
         if not path.exists():
@@ -161,8 +161,7 @@ def get_excel_info_calamine(file_path: str, engine: str) -> dict | None:
 
 # Путь к вашему тестовому Excel-файлу
 #FILE_PATH = r'd:\MyPython\data_cleaning\source\plentycar-3.xlsx'
-def get_excel_info(file_path: str, engine: str) -> dict | None:
-    print('start')
+def _get_excel_info(file_path: str, engine: str) -> dict | None:
     path = Path(file_path)
 
     sheets_dict = {}
@@ -171,7 +170,6 @@ def get_excel_info(file_path: str, engine: str) -> dict | None:
         wb = CalamineWorkbook.from_path(path)
         end_time = time.perf_counter()
         execution_time = end_time - start_time
-        print(round(execution_time, 2))
 
         sheets_dict = {}
 
@@ -180,7 +178,6 @@ def get_excel_info(file_path: str, engine: str) -> dict | None:
             #sheets_dict[name] = df.shape
 
         xl = pd.ExcelFile(file_path, engine='calamine')
-        print(xl.sheet_names)
         #for sheet_name in xl.sheet_names:
             # Парсим лист — это не полная загрузка, а только метаинформация
             #df = xl.parse(sheet_name)
@@ -190,7 +187,6 @@ def get_excel_info(file_path: str, engine: str) -> dict | None:
          #   r = wb.get_sheet_by_name(name).height
           #  c = wb.get_sheet_by_name(name).width
            # sheets_dict[name] = (r, c)
-        print(sheets_dict)
 
     if engine == "openpyxl":
         xl = pd.ExcelFile(file_path, engine="openpyxl")
@@ -200,14 +196,12 @@ def get_excel_info(file_path: str, engine: str) -> dict | None:
             rows_count = ws.max_row
             cols_count = ws.max_column if rows_count > 0 else 0
             sheets_dict[sheet] = (rows_count, cols_count)
-        print(sheets_dict)
         xl.close()
     if engine == "xlrd":
         wb = xlrd.open_workbook(str(path), on_demand=True)
         for sheet_name in wb.sheet_names():
             sheet = wb.sheet_by_name(sheet_name)
             sheets_dict[sheet_name] = (sheet.nrows, sheet.ncols)
-        print(sheets_dict)
     if engine == "pyxlsb":
         xl = pd.ExcelFile(file_path, engine="pyxlsb")
         # Проверяла на том же большом файле (см. calamine), который пересохранила в xlsb.
@@ -253,7 +247,7 @@ def get_excel_info(file_path: str, engine: str) -> dict | None:
 # Обзор большого файла данных Excel                     #
 # (листы, количество строк и столбцов, первые 30 строк) #
 #########################################################
-def get_excel_info_from_calamine (file_path) -> dict:
+def _get_excel_info_from_calamine (file_path) -> dict:
     preview_data = {}
     try:
         excel_file = pd.ExcelFile(file_path, engine='calamine')
@@ -290,7 +284,7 @@ def get_excel_info_from_calamine (file_path) -> dict:
 # первоначальный вариант с приблизительным         #
 # определением количества строк через размер файла #
 ####################################################
-def get_csv_info(path: str) -> CsvConfig:
+def _get_csv_info(path: str) -> CsvConfig:
     # Получаем точный размер файла на диске
     try:
         file_size_bytes = os.path.getsize(path)
@@ -375,7 +369,7 @@ def get_csv_info(path: str) -> CsvConfig:
 # (после больших файлов)      #
 ###############################
 # первый вариант
-def clear_tabwidget (tab_widget: QTabWidget): # # type: ignore
+def _clear_tabwidget (tab_widget: QTabWidget): # # type: ignore
     if tab_widget.count() == 0:
         return
     for i in range(tab_widget.count()):
@@ -404,7 +398,7 @@ def clear_tabwidget (tab_widget: QTabWidget): # # type: ignore
 ############################################################
 # Получение данных из Excel файла с учетом нового загловка #
 ############################################################
-def get_excel_data(excel_config: DataConfig, count_rows: int | None) -> dict:
+def _get_excel_data(excel_config: DataConfig, count_rows: int | None) -> dict:
     if excel_config is not None:
         file_path = excel_config.file_path
         new_headers = excel_config.new_headers
@@ -427,7 +421,7 @@ def get_excel_data(excel_config: DataConfig, count_rows: int | None) -> dict:
 # Загрузка файла CSV                      #
 # (для главного окна и для предпросмотра) #
 ###########################################
-def get_csv_file(csv_config: DataConfig, count_rows: int | None) -> dict | None:
+def _get_csv_file(csv_config: DataConfig, count_rows: int | None) -> dict | None:
     if csv_config is not None:
         file_path = csv_config.file_path
         engine = csv_config.engine
@@ -455,7 +449,7 @@ def get_csv_file(csv_config: DataConfig, count_rows: int | None) -> dict | None:
 ##################################
 # Начальная загрузка файла Excel #
 ##################################
-def load_excel(self):
+def _load_excel(self):
     self.view.tabData.clear()
     self.view.tabInfo.clear()
     try:
@@ -499,7 +493,7 @@ def load_excel(self):
 ################################
 # Начальная загрузка файла CSV #
 ################################
-def load_csv(self):
+def _load_csv(self):
     self.view.tabData.clear()
     self.view.tabInfo.clear()
     try:
@@ -538,7 +532,7 @@ def load_csv(self):
 # Быстрый подсчет строк в файле Excel (ИИ Google) #
 # (вариант подсчета общего количества строк)      #
 ###################################################
-def fast_excel_row_count(file_path: str) -> int:
+def _fast_excel_row_count(file_path: str) -> int:
     total_rows = 0
     with zipfile.ZipFile(file_path, 'r') as z:
         # Находим все файлы листов внутри архива
@@ -558,7 +552,7 @@ def fast_excel_row_count(file_path: str) -> int:
 ###################################
 # Вариант загрузки CSV с очисткой #
 ###################################
-def load_clean_csv(filepath: str, sep: str = ";") -> pd.DataFrame:
+def _load_clean_csv(filepath: str, sep: str = ";") -> pd.DataFrame:
     bad_lines_log = []
     # Кастомный обработчик для отлова строк с лишними разделителями
     def handle_bad_lines(bad_line: list[str]):
@@ -596,7 +590,7 @@ def load_clean_csv(filepath: str, sep: str = ";") -> pd.DataFrame:
 ###################################
 # Класс потока загрузки CSV файла #
 ###################################
-class CsvLoaderThread(QThread):
+class _CsvLoaderThread(QThread):
     # Сигналы для связи с главным окном
     progress_changed = Signal(int)       # Передает процент выполнения (0-100)
     loading_finished = Signal(dict)      # Передает итоговый словарь с DataFrame и битыми строками
@@ -652,36 +646,36 @@ class CsvLoaderThread(QThread):
 # (выполнится, когда файл полностью прочитается (прогресс бар будет 95%) #
 ##########################################################################
 # Первоначальный вариант для больших CSV
-@Slot(dict)
-def on_loading_complete(self, result: dict):
-    # Блокируем элементы управления
-    set_enabled_controls(self.view, False)
-    # Запускаем стандартное окно ожидания
-    progress = QProgressDialog("Вывод данных в таблицу...", "", 0, 0, self.view)
-    progress.setWindowTitle("Ожидайте...")
-    progress.setWindowModality(Qt.WindowModality.WindowModal)
-    progress.setCancelButton(None)               # Убираем кнопку отмены
-    progress.setMinimumDuration(0)               # Показывать окно мгновенно, без задержки
-    progress.show()
-    # Просим Qt перерисовать экран и отобразить окно незамедлительно,
-    QApplication.processEvents()
+        @Slot(dict)
+        def on_loading_complete(self, result: dict):
+            # Блокируем элементы управления
+            set_enabled_controls(self.view, False)
+            # Запускаем стандартное окно ожидания
+            progress = QProgressDialog("Вывод данных в таблицу...", "", 0, 0, self.view)
+            progress.setWindowTitle("Ожидайте...")
+            progress.setWindowModality(Qt.WindowModality.WindowModal)
+            progress.setCancelButton(None)               # Убираем кнопку отмены
+            progress.setMinimumDuration(0)               # Показывать окно мгновенно, без задержки
+            progress.show()
+            # Просим Qt перерисовать экран и отобразить окно незамедлительно,
+            QApplication.processEvents()
 
 
-    df = result['df']
-    bad_lines_list = result['bad_lines_list']
-    csv_config = result['csv_config']
+            df = result['df']
+            bad_lines_list = result['bad_lines_list']
+            csv_config = result['csv_config']
 
-    print(f"Загрузка завершена! Успешно прочитано строк: {len(df)}")
-    print(f"Найдено битых строк: {len(bad_lines_list)}")
+            print(f"Загрузка завершена! Успешно прочитано строк: {len(df)}")
+            print(f"Найдено битых строк: {len(bad_lines_list)}")
 
-    QTimer.singleShot(200, lambda: self.table_render(df, bad_lines_list, csv_config, progress))
+            QTimer.singleShot(200, lambda: self.table_render(df, bad_lines_list, csv_config, progress))
 
 
 ##############################################
 # Отрисовка таблицы с большим объемом данных #
 ##############################################
 # первоначальный вариант для больших CSV
-def table_render(self, df: pd.DataFrame, bad_lines_list: list, data_config: DataConfig, progress: QProgressDialog):
+def _table_render(self, df: pd.DataFrame, bad_lines_list: list, data_config: DataConfig, progress: QProgressDialog):
     # Устанавливаем заголовок, если он есть
     df = set_new_header(df, data_config, data_config.csv_name)
     # Очищаем закладки tabData
@@ -705,8 +699,6 @@ def table_render(self, df: pd.DataFrame, bad_lines_list: list, data_config: Data
         QMessageBox.warning(self.view, 'Предупреждение',
                             f'При загрузке файла\n{self.file_path}\n'
                             f'обнаружены строки, не соответствующие общему формату.')
-        print(bad_lines_list)
-
 
 #####################################
 # Примерное обновление прогрессбара #
@@ -729,7 +721,7 @@ def _simulate_progress(self, total_rows: int):
 # Очистка DataFrame (пустые строки, столбцы) #
 ##############################################
 # Первоначальный вариант
-def clear_df(df: pd.DataFrame)-> pd.DataFrame:
+def _clear_df(df: pd.DataFrame)-> pd.DataFrame:
     # Поиск колонок со скрытыми пробелами, \t и \n
     for col in df.columns:
         # Проверяем только текстовые колонки
@@ -746,49 +738,20 @@ def clear_df(df: pd.DataFrame)-> pd.DataFrame:
     df.columns = pd.RangeIndex(stop=df.shape[1])
     return df
 
+    def _clear_df(df: pd.DataFrame)-> pd.DataFrame:
+        # Выбираем только текстовые (object или string) колонки
+        str_cols = df.select_dtypes(include=['object', 'string']).columns
+        if len(str_cols) > 0:
+            # Заменяем пустые строки и строки только из пробелов/табуляций/переносов на np.nan
+            df[str_cols] = df[str_cols].replace(r'^\s*$', np.nan, regex=True)
+        # Удаляем полностью пустые строки и столбцы
+        df = df.dropna(how='all', axis=0)
+        df = df.dropna(how='all', axis=1)
+        # Сбрасываем индексы только со строк (колонки не трогать!)
+        df = df.reset_index(drop=True)
+        #df.columns = pd.RangeIndex(stop=df.shape[1])
+        return df
 
-
-
-
-###############################################
-# Получение данных из файла (Excel, Ods, CSV) #
-# с учетом нового загловка                    #
-###############################################
-# Сначала вставила потом убрала кусок с выводом в предпросмотр данных через openpyxl
-# Оказалось 17,71 сек против 10,79 calamine который использовался изначально
-# (тестовый файл .xlsm на 2,5 млн строк)
-if data_config.file_type == 'Excel':
-    # Используем быстрый потоковый предпросмотр для форматов на базе XML,
-    # независимо от того, какой движок выбран для полной загрузки
-    if file_ext in ('.xlsx', '.xlsm')and count_rows is not None and count_rows<=1000:
-        with progress_timer("Чтение датафрейма") as timer:
-            wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
-            try:
-                for sheet_name in sheets_list:
-                    if sheet_name not in wb.sheetnames:
-                        continue
-                    ws = wb[sheet_name]
-                    # Читаем только первые count_rows строк с текущего листа
-                    #rows = list(ws.iter_rows(max_row=count_rows, values_only=True))
-                    rows = []
-                    for row in ws.iter_rows(max_row=count_rows + 500, values_only=True):
-                        # Проверяем, есть ли в строке хотя бы одно непустое значение (не None и не пробелы)
-                        if any(cell is not None and str(cell).strip() != "" for cell in row):
-                            rows.append(row)
-                            if len(rows) >= count_rows:
-                                break
-
-                    df = pd.DataFrame(rows)
-                    df = clear_df(df)
-                    if df.empty:
-                        # Если на листе нет данных, то удаляем из словаря
-                        data_config.sheets_dict.pop(sheet_name, None)
-                        continue
-                    if set_header:
-                        df = set_new_header(df, data_config, sheet_name)
-                    result_sheets_dict[sheet_name] = df
-            finally:
-                wb.close()
 
 
 ##################################################################
@@ -796,7 +759,7 @@ if data_config.file_type == 'Excel':
 # на входе словарь, полученный в результате util_data.get_data() #
 # имя листа: df                                                  #
 ##################################################################
-def input_data_on_qtabwidget(width_table: int, data_config: DataConfig, data: dict, tabData: QTabWidget, tabInfo: QTabWidget | None) -> bool | None:
+def _input_data_on_qtabwidget(width_table: int, data_config: DataConfig, data: dict, tabData: QTabWidget, tabInfo: QTabWidget | None) -> bool | None:
     if data is None or len(data) == 0:
         return False
 

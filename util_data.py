@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 import re
 import numpy as np
 from dataclasses import dataclass, field, asdict
-from typing import Any
+from typing import Any, cast
 from odf.table import Table, TableRow, TableCell
 try:
     from pyarrow.lib import ArrowInvalid
@@ -44,22 +44,22 @@ class DataConfig:
     # ИЛИ (если размерность не определяли) имя листа: ('не определено', 'не определено')
     # текущие листы (все или выделенные для предпросмотра)
     # для объединенного Excel или для CSV (один объект списка) file_name: (количество строк, количество столбцов)
-    sheets_dict: dict = field(default_factory=dict)
+    sheets_dict: dict[str, tuple[Any, Any]] = field(default_factory=dict)
     # все листы (только для Excel)
-    all_sheets_dict: dict = field(default_factory=dict)
+    old_sheets_dict: dict[str, tuple[Any, Any]] = field(default_factory=dict)
     # Строки выделенные пользователем как изначальный заголовок
     # имя листа: [список строк] # file_name: [список строк]
-    rows_old_headers: dict = field(default_factory=dict)
+    rows_old_headers: dict[str, list | None] = field(default_factory=dict)
     # Новый заголовок
     # имя_листа: [список имен колонок] # file_name: [список имен колонок]
-    new_headers: dict = field(default_factory=dict)
+    new_headers: dict[str, list | None] = field(default_factory=dict)
     # Список колонок для загрузки (если пользователь выделил и удалил колонки)
     # имя_листа: [список индексов колонок] # file_name: [список индексов колонок]
-    columns_load : dict = field(default_factory=dict)
+    columns_load: dict[str, list | None] = field(default_factory=dict)
 
     # Возвращает копию словаря с информацией о листах
     # (написано для получения all_sheets_dict)
-    def copy_sheets_list(self):
+    def copy_sheets_list(self) -> dict[str, tuple[Any, Any]]:
         return {sheets_name: (c, r) for sheets_name, (c, r) in self.sheets_dict.items()}
 
     # Имя файла CSV (используется в качестве ключа в словарях)
@@ -255,7 +255,7 @@ def get_csv_info(path: str, parser_config: ParserConfig) -> DataConfig:
         return DataConfig(review_status=False, message="Файл пуст.")
 
     # Перехватываем битые строки в CSV
-    bad_lines_list = []
+    bad_lines_list: list[list[str]] = []
     def handle_bad_lines(bad_line):
         # bad_line — это список элементов строки, которую не удалось распарсить
         bad_lines_list.append(bad_line)
@@ -332,20 +332,26 @@ def get_csv_info(path: str, parser_config: ParserConfig) -> DataConfig:
 ##############################################
 # Очистка DataFrame (пустые строки, столбцы) #
 ##############################################
-def clear_df(df: pd.DataFrame)-> pd.DataFrame:
-    # Выбираем только текстовые (object или string) колонки
+def clear_df(df: pd.DataFrame) -> pd.DataFrame:
+    # Приводим None к np.nan, чтобы корректно сработало dropna
+    df = df.replace({None: np.nan})
+    # Выбираем текстовые колонки
     str_cols = df.select_dtypes(include=['object', 'string']).columns
-    if len(str_cols) > 0:
-        # Заменяем пустые строки и строки только из пробелов/табуляций/переносов на np.nan
-        df[str_cols] = df[str_cols].replace(r'^\s*$', np.nan, regex=True)
+    for col in str_cols:
+        # Очищаем только строки: убираем переносы, табуляции, \xa0 и лишние пробелы
+        df[col] = df[col].map(
+            lambda x: ' '.join(x.split()) if isinstance(x, str) else x
+        )
+        # Пустые строки временно превращаем в np.nan для удаления пустых строк/столбцов
+        df[col] = df[col].replace('', np.nan)
     # Удаляем полностью пустые строки и столбцы
     df = df.dropna(how='all', axis=0)
     df = df.dropna(how='all', axis=1)
-    # Сбрасываем индексы только со строк (колонки не трогать!)
+    # Заменяем все оставшиеся np.nan на пустую строку
+    df = df.fillna('')
+    # Сбрасываем индексы строк
     df = df.reset_index(drop=True)
-    #df.columns = pd.RangeIndex(stop=df.shape[1])
     return df
-
 
 #############################
 # Пропуск шапки в DataFrame #
@@ -363,7 +369,7 @@ def clear_row_skip_df(df: pd.DataFrame, row_skip: int)-> pd.DataFrame:
 # Установка нового заголовка на df #
 # (с пропуском строк и очисткой)   #
 ####################################
-def set_new_header(df: pd.DataFrame, data_config: DataConfig, sheet_name: str) -> pd.DataFrame:
+def set_new_header(df: pd.DataFrame, data_config: DataConfig, sheet_name: str, only_skip: bool = False) -> pd.DataFrame:
     if df is None or data_config is None or not sheet_name:
         raise ValueError(
             f"Некорректные аргументы в set_new_header: "
@@ -377,6 +383,10 @@ def set_new_header(df: pd.DataFrame, data_config: DataConfig, sheet_name: str) -
     if row_skip > 0:
         # Удаляем шапку
         df = clear_row_skip_df(df, row_skip)
+
+    if only_skip:
+        return df
+
     # Получаем список с заголовком
     if new_header_list:
         if len(df.columns) > len(new_header_list):
@@ -407,15 +417,19 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
     if data_config.file_type == 'CSV':
         sep=data_config.csv_separator
         encoding=data_config.csv_encoding
-    result_sheets_dict = {}
-    usecols: list[int] | None = None
 
+    result_sheets_dict: dict[str, pd.DataFrame] = {}
+    usecols: list[int] | None = None
+    min_cols_sheet_name: str | None = None
     # Список для битых строк или ошибок
     bad_lines_list: list[list[str]] = []
 
-    # Если в предпросмотре стоит галочка Одинаковая структура у всех листов
-    if data_config.same_structure and data_config.columns_load and len(data_config.columns_load) == 1:
-        usecols = next(iter(data_config.columns_load.values()))
+    # Если в предпросмотре стоит галочка Одинаковая структура у всех листов или Объединять листы
+    if ( (data_config.same_structure or data_config.concat)
+        and data_config.columns_load and len(data_config.columns_load) == 1 ):
+        min_cols_sheet_name, usecols = next(iter(data_config.columns_load.items()))
+
+    only_skip = data_config.concat and not data_config.same_structure
 
     # ЧИТАЕМ EXCEL
     if data_config.file_type == 'Excel':
@@ -425,41 +439,56 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
         except Exception as e:
             msg = f'Exception: При чтении файла Excel произошла ошибка: {e}.'
             bad_lines_list.append([msg])
-        # ФОРМИРУЕМ ИТОГОВЫЙ СЛОВАРЬ
-        # Если в предпросмотре для EXCEL установлена
-        # галочка ОБЪЕДИНЯТЬ ЛИСТЫ (набор данных точно не пустой)
-        if data_config.concat:
-            df = pd.concat(excel_sheets.values(), ignore_index=True)
-            data_config.sheets_dict.clear()
-            # Задаем один айтем в словарь с листами и размерностью по имени файла
-            data_config.sheets_dict[file_name] = (df.shape[0], df.shape[1])
-            if set_header:
-                df = set_new_header(df, data_config, file_name)
-            # Результат в виде словаря из одного айтема
-            result_sheets_dict[file_name] = df
-        # Если листы Excel не объединяются
-        else:
-            for sheet_name, df in excel_sheets.items():
-                df = clear_df(df)
-                if df.empty:
-                    # Если на листе нет данных, то удаляем из словаря
-                    data_config.sheets_dict.pop(sheet_name, None)
-                    continue
-                # Если в предпросмотре были удалены колонки
-                if not data_config.same_structure and data_config.columns_load and data_config.columns_load.get(sheet_name):
-                    cols: list[int] = data_config.columns_load[sheet_name]
-                    df = df.loc[:, cols]
-                if set_header:
-                    df = set_new_header(df, data_config, sheet_name)
-                if count_rows is None:
-                    # Определяем точную размерность df (при загрузке всех данных)
-                    data_config.sheets_dict[sheet_name] = (df.shape[0], df.shape[1])
-                # Результат в виде словаря имя листа: DataFame
-                result_sheets_dict[sheet_name] = df
 
-        return {'bad_lines_list': bad_lines_list, 'data': result_sheets_dict}
-    # ЧИТАЕМ CSV
+        # ФОРМИРУЕМ ИТОГОВЫЙ СЛОВАРЬ
+        for sheet_name, df in excel_sheets.items():
+            df = clear_df(df)
+            if df.empty:
+                # Если на листе нет данных, то удаляем из словаря
+                data_config.sheets_dict.pop(sheet_name, None)
+                continue
+            # Если в предпросмотре были удалены колонки
+            if not data_config.same_structure and data_config.columns_load and data_config.columns_load.get(sheet_name):
+                cols = cast(list, data_config.columns_load[sheet_name])
+                df = df.loc[:, cols]
+            if set_header:
+                df = set_new_header(df, data_config, sheet_name, only_skip)
+            if count_rows is None and not data_config.concat:
+                # Определяем точную размерность df (при загрузке всех данных)
+                data_config.sheets_dict[sheet_name] = (df.shape[0], df.shape[1])
+            # Результат в виде словаря имя листа: DataFame
+            result_sheets_dict[sheet_name] = df
+
+        if data_config.concat:
+            df = [ df.set_axis(range(df.shape[1]), axis=1)
+                   for df in result_sheets_dict.values() ]
+            result_sheets_dict.clear()
+            df = pd.concat(df, ignore_index=True)
+            # Переопределяем словари
+            data_config.old_sheets_dict = data_config.copy_sheets_list()
+            rows_old_header = []
+            new_header = []
+            if min_cols_sheet_name:
+                rows_old_header = data_config.rows_old_headers.get(min_cols_sheet_name)
+                new_header = data_config.new_headers.get(min_cols_sheet_name)
+            else:
+                if data_config.new_headers:
+                    rows_old_header = next(iter(data_config.rows_old_headers.values()))
+                    new_header = next(iter(data_config.new_headers.values()))
+            data_config.sheets_dict.clear()
+            data_config.rows_old_headers.clear()
+            data_config.new_headers.clear()
+            data_config.sheets_dict[file_name] = (df.shape[0], df.shape[1])
+            data_config.rows_old_headers[file_name] = rows_old_header
+            data_config.new_headers[file_name] = new_header
+            if set_header:
+                df = set_new_header(df, data_config, file_name, only_skip=False)
+            result_sheets_dict[file_name] = df
+
+        print(bad_lines_list)
+        return {'bad_lines_list': bad_lines_list, 'data': result_sheets_dict, 'data_config': data_config}
     else:
+    # ЧИТАЕМ CSV
         df = None
         # Список значений, которые нужно считать пустыми (NaN)
         custom_na = ["", " ", "null", "NULL", "None", "nan", "NaN", "-", "N/A", "n/a"]
@@ -515,7 +544,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
         # Результат в виде словаря из одного айтема
         result_sheets_dict[file_name] = df
 
-        return {'bad_lines_list': bad_lines_list, 'data': result_sheets_dict}
+        return {'bad_lines_list': bad_lines_list, 'data': result_sheets_dict, 'data_config': data_config}
 
 
 ####################################################
@@ -673,3 +702,10 @@ def get_xlsx_sheet_names_fast(file_path: str) -> tuple[dict[str, tuple[str, str]
                     if name:
                         sheets_dict[name] = ('не определено', 'не определено')
     return sheets_dict, vba_macros
+
+##########################################
+# Объединение словаря в единый датафрейм #
+##########################################
+def get_concat_dict(concat_dict: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    concat_df: pd.DataFrame = pd.concat(concat_dict.values(), ignore_index=True)
+    return concat_df

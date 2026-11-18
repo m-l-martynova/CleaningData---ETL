@@ -209,6 +209,13 @@ class DialogPreviewController:
             QMessageBox.critical(self.view, 'Ошибка', 'Ошибка set_new_header_row: список заголовков пуст или не найден')
 
 
+    #########################################
+    # Получаем конфиг из окна предпросмотра #
+    #########################################
+    def get_data_config(self) -> DataConfig:
+        return self.data_config
+
+
     ###############################
     # Обработчик кнопки Применить #
     ###############################
@@ -251,9 +258,9 @@ class DialogPreviewController:
     #############################################
     def on_load_source_clicked(self):
         # Очищаем список выделенных строк, заголовков, колонок
-        self._selected_rows_dict[self._current_sheet_name] = []
-        self._new_headers_dict[self._current_sheet_name] = []
-        self._columns_load_dict[self._current_sheet_name] = []
+        self._selected_rows_dict.pop(self._current_sheet_name, None)
+        self._new_headers_dict.pop(self._current_sheet_name, None)
+        self._columns_load_dict.pop(self._current_sheet_name, None)
 
         df = pd.read_excel(self.data_config.file_path, self._current_sheet_name, nrows=self.count_rows,
                            engine=self.data_config.engine, header=None) # type: ignore
@@ -329,10 +336,16 @@ class DialogPreviewController:
         # (чекбоксы доступны только если закладок больше 1 для Excel)
         if self.view.chbSameStructure.isChecked() or self.view.chbConcat.isChecked():
             # Делаем проверку, что изначальное количество колонок на всех листах было одинаковым
-            is_all_cols_same = len(set(self._count_cols_list))
-            if is_all_cols_same != 1:
-                msb = create_dialog_question(self.view, ("Исходное количество колонок на листах было различным.\n"
-                                             "Вы уверены, что листы можно объединять?") )
+            warn_list = []
+            load_cols_same = len(set(self._count_cols_list))
+            if load_cols_same != 1:
+                warn_list.append('Количество колонок после очистки данных на листах было различным.')
+            source_cols_same = [c for _, c in self.data_config.sheets_dict.values() if isinstance(c, int)]
+            if source_cols_same and len(set(source_cols_same)) != 1:
+                warn_list.append('Количество колонок в исходном файле на листах было различным.')
+            if warn_list:
+                txt = '\n'.join(warn_list)
+                msb = create_dialog_question(self.view, (f"{txt}.\nВы уверены, что нужно продолжить?") )
                 msb.setDefaultButton(QMessageBox.StandardButton.Cancel)
                 reply = msb.exec()
                 if  reply == QMessageBox.StandardButton.Cancel:
@@ -351,34 +364,30 @@ class DialogPreviewController:
 
         # Если стоят галочкм Одинаковая структура листов и Объединять листы
         if self.view.chbSameStructure.isChecked() or self.view.chbConcat.isChecked():
-            # Определяем на какой закладке меньше всего колонок
-            count_cols_list = []
-            for i in range(self.view.tabData.count()):
-                cur_table = cast(QTableView, self.view.tabData.widget(i))
-                cur_model = cast(DataToPandas, cur_table.model())
-                count_cols_list.append(cur_model.columnCount())
-            min_idx = count_cols_list.index(min(count_cols_list))
-            sheet_name_min_idx = self.view.tabData.tabText(min_idx)
-            table_min_idx = cast(QTableView, self.view.tabData.widget(min_idx))
-            model_min_idx = cast(DataToPandas, table_min_idx.model())
-            self.data_config.columns_load[sheet_name_min_idx] = model_min_idx.get_columns()
+            sheet_name_min_idx = None
+            # Если есть листы с удаленными колонками
+            if self._columns_load_dict:
+                # Определяем на какой закладке меньше всего колонок и по ней формируем словарь колонок
+                count_cols_list = []
+                for i in range(self.view.tabData.count()):
+                    cur_table = cast(QTableView, self.view.tabData.widget(i))
+                    cur_model = cast(DataToPandas, cur_table.model())
+                    count_cols_list.append(cur_model.columnCount())
+                min_idx = count_cols_list.index(min(count_cols_list))
+                sheet_name_min_idx = self.view.tabData.tabText(min_idx)
+                table_min_idx = cast(QTableView, self.view.tabData.widget(min_idx))
+                model_min_idx = cast(DataToPandas, table_min_idx.model())
+                self._columns_load_dict.clear()
+                self._columns_load_dict[sheet_name_min_idx] = model_min_idx.get_columns()
 
-            rows_old_header = cast(list, self._selected_rows_dict.get(sheet_name_min_idx))
-            new_header = cast(list, self._new_headers_dict.get(sheet_name_min_idx))
-
-            if not self.view.chbConcat.isChecked():
-                # Если листы не объединяются, но у них одинаковая структура
+            if not self.view.chbConcat.isChecked() and sheet_name_min_idx:
+                # Если листы не объединяются, но у них одинаковая структура, и было удаление колонок
                 # Задаем для всех листов одинаковые заголовки по листу, на котором меньше всего колонок
+                rows_old_header = cast(list, self._selected_rows_dict.get(sheet_name_min_idx))
+                new_header = cast(list, self._new_headers_dict.get(sheet_name_min_idx))
                 for name in self.data_config.sheets_dict:
                     self._selected_rows_dict[name] = rows_old_header
                     self._new_headers_dict[name] = new_header
-            else:
-                # Если листы объединяются, то задается один айтем (по типу CSV)
-                file_name = self.data_config.file_name
-                self._selected_rows_dict.clear()
-                self._new_headers_dict.clear()
-                self._selected_rows_dict[file_name] = rows_old_header
-                self._new_headers_dict[file_name] = new_header
 
         self.data_config.same_structure = self.view.chbSameStructure.isChecked()
         self.data_config.concat = self.view.chbConcat.isChecked()

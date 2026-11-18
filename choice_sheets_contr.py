@@ -1,10 +1,8 @@
-# Диалог для выбора листов Excel 
+# Диалог для выбора листов Excel
 # (для последующей загрузки главным контроллером)
-import pandas as pd
 from views import DialogChoiceSheets
-from PySide6.QtWidgets import (QListView, QPushButton, QWidget, QMessageBox, QDialogButtonBox)
+from PySide6.QtWidgets import (QMessageBox)
 from PySide6.QtCore import QStringListModel
-from util_data import get_excel_info
 
 #############################################
 #############################################
@@ -42,8 +40,8 @@ class DialogChoiceSheetsController:
         selected_sheets = [sheet_names[index.row()] for index in selected_indexes]
         self._selected_sheets = {name: (r, c) for name, (r,c) in self.sheets_info.items() if name in selected_sheets }
         return self._selected_sheets
-        
-    
+
+
     ########################
     # Обработчик кнопки OK #
     ########################

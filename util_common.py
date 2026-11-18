@@ -8,7 +8,6 @@ from collections.abc import Callable
 # Получаем строку из вложенного списка (для bad_lines_list) #
 #############################################################
 def get_str_nested_list(nested: list) -> str:
-    print(list(nested))
     msg_list: list = [item for sublist in nested for item in sublist]
     return "\n".join(s for s in msg_list)
 
@@ -34,11 +33,11 @@ def progress_timer(task_name: str = "Загрузка", verbose: bool = True, ou
             output_func(f"Операция: {task_name}, завершена! Время: {result['lead_time']} сек.")
 
 # Использование:
-with progress_timer("Чтение датафрейма") as timer:
-    pass # Ваш pd.read_csv(...) - т.е. здесь тяжелый код
+#with progress_timer("Чтение датафрейма") as timer:
+    #pass # Ваш pd.read_csv(...) - т.е. здесь тяжелый код
 
 # Теперь время доступно в переменной:
-print("Сохраненное время:", timer["lead_time"])
+#print("Сохраненное время:", timer["lead_time"])
 
 """
 Предположим, у вас есть окно в PyQt с виджетом status_label (или QTextEdit).
