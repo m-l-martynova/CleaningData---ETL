@@ -4,6 +4,7 @@ from PySide6.QtCore import Signal
 from ui_main import Ui_MainWindow
 from ui_preview import Ui_DialogPreview
 from ui_dialog_simple_template import Ui_DialogSimpleTemplate
+from ui_settings import Ui_DialogSettings
 
 # Главное окно
 class MainView(QMainWindow, Ui_MainWindow):
@@ -43,3 +44,10 @@ class DialogChoiceSheets(QDialog, Ui_DialogSimpleTemplate):
         layout = cast(QVBoxLayout, self.frTop.layout())
         layout.addWidget(self.lstvChoice)
         self.lbText.setText('Укажите один или несколько листов:')
+
+# Настройки
+class DialogSettings(QDialog, Ui_DialogSettings):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setupUi(self)
+

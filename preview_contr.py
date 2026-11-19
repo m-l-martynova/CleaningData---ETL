@@ -2,7 +2,7 @@ import pandas as pd
 from typing import cast
 from views import DialogPreviewView
 from data_to_pandas import DataToPandas
-from PySide6.QtWidgets import QTableView, QMessageBox, QPlainTextEdit
+from PySide6.QtWidgets import QTableView, QMessageBox, QPlainTextEdit, QFrame, QVBoxLayout, QCheckBox
 from PySide6.QtCore import QItemSelectionModel
 from collections import defaultdict
 from util_data import clear_df, DataConfig, get_data, get_info_sheet_text
@@ -30,7 +30,7 @@ class DialogPreviewController:
         self._columns_load_dict: dict = defaultdict(list)
         # Текущий индекс вкладок с данными и информацией
         self._current_idx_tabs = 0
-        self._count_cols_list: list = []
+        self._count_cols_list: list[int] = []
 
         # Связываем сигналы от вкладок
         self.view.tabData.currentChanged.connect(self._sync_tab_info)
@@ -75,6 +75,27 @@ class DialogPreviewController:
         self.view.tabData.blockSignals(False)
 
 
+    #######################################################
+    # Получение текущего QPlainTextEdit с вкладки tabInfo #
+    #######################################################
+    def get_current_ptxt_edit(self, idx: int) -> QPlainTextEdit | None:
+        current_frame = self.view.tabInfo.widget(idx)
+        if current_frame is not None:
+            ptxt_edit = current_frame.findChild(QPlainTextEdit)
+            return ptxt_edit
+        return None
+
+
+    ##################################################
+    # Получение текущего QCheckBox с вкладки tabInfo #
+    ##################################################
+    def get_current_chb(self, idx: int) -> QCheckBox | None:
+        current_frame = self.view.tabInfo.widget(idx)
+        if current_frame is not None:
+            cur_chb = current_frame.findChild(QCheckBox)
+            return cur_chb
+        return None
+
 
     ############################
     # Начальная загрузка файла #
@@ -92,7 +113,6 @@ class DialogPreviewController:
                 QMessageBox.critical(self.view, 'Ошибка', f'Не удалось загрузить данные для предпросмотра из файла:\n'
                                                           f'{self.data_config.file_path}')
                 return
-
             bad_lines_list = data['bad_lines_list']
             # Получаем ОСНОВНЫЕ ДАННЫЕ ИЗ ФАЙЛА
             # (в виде словаря) имя листа: df
@@ -105,12 +125,20 @@ class DialogPreviewController:
                 cur_table = set_model_to_table(df, width_table)
                 if cur_table is not None:
                     self.view.tabData.addTab(cur_table, str(sheet_name))
-                    # Создание закладок для информации
+                    # Создание закладок для информации tabInfo (имя закладки обязательно sheet_name)
+                    # на каждой закладке многострочный эдит и чекбокс Не загружать данный лист
+                    cur_fr = QFrame()
+                    cur_layout = QVBoxLayout(cur_fr)
                     cur_ptxt_info = QPlainTextEdit()
                     cur_ptxt_info.setReadOnly(True)
                     cur_ptxt_info.setStyleSheet("background-color: transparent; border: none;")
                     cur_ptxt_info.setPlainText(str(get_info_sheet_text(self.data_config, sheet_name)))
-                    self.view.tabInfo.addTab(cur_ptxt_info, str(sheet_name))
+                    cur_chb_not_load = QCheckBox()
+                    cur_chb_not_load.setText('Не загружать данный лист')
+                    cur_chb_not_load.setChecked(False)
+                    cur_layout.addWidget(cur_ptxt_info)
+                    cur_layout.addWidget(cur_chb_not_load)
+                    self.view.tabInfo.addTab(cur_fr, str(sheet_name))
                 # Формируем список с количеством загруженных колонок (для проверки возможности объединения)
                 self._count_cols_list.append(df.shape[1])
 
@@ -248,8 +276,9 @@ class DialogPreviewController:
         else:
             info = f"В качестве заголовка указана строка {selected_rows[0]}."
 
-        cur_ptxt_edit = cast(QPlainTextEdit, self.view.tabInfo.widget(self._current_idx_tabs))
-        cur_ptxt_edit.appendPlainText(info)
+        cur_ptxt_edit: QPlainTextEdit | None = self.get_current_ptxt_edit(self._current_idx_tabs)
+        if cur_ptxt_edit is not None:
+            cur_ptxt_edit.appendPlainText(info)
 
 
     #############################################
@@ -269,8 +298,9 @@ class DialogPreviewController:
         cur_model = cast(DataToPandas, cur_table.model())
         cur_model.update_data(df)
 
-        cur_ptxt_edit = cast(QPlainTextEdit, self.view.tabInfo.widget(self._current_idx_tabs))
-        cur_ptxt_edit.setPlainText(str(get_info_sheet_text(self.data_config, self._current_sheet_name)))
+        cur_ptxt_edit: QPlainTextEdit | None = self.get_current_ptxt_edit(self._current_idx_tabs)
+        if cur_ptxt_edit is not None:
+            cur_ptxt_edit.setPlainText(str(get_info_sheet_text(self.data_config, self._current_sheet_name)))
 
 
     ##############################
@@ -290,16 +320,19 @@ class DialogPreviewController:
         # Удаляем выделенные колонки
         result_del = cur_model.remove_cols(selected_cols)
         if result_del:
-            cur_ptxt_edit = cast(QPlainTextEdit, self.view.tabInfo.widget(self._current_idx_tabs))
+            cur_ptxt_edit: QPlainTextEdit | None = self.get_current_ptxt_edit(self._current_idx_tabs)
             self._columns_load_dict[self._current_sheet_name] = cur_model.get_columns()
             if self._selected_rows_dict[self._current_sheet_name]:
                 QMessageBox.warning(self.view, 'Предупреждение', 'После удаления колонок требуется указать заголовок снова.')
                 # Очищаем список выделенных строк, заголовков
                 self._selected_rows_dict[self._current_sheet_name] = []
                 self._new_headers_dict[self._current_sheet_name] = []
-                cur_ptxt_edit.setPlainText(str(get_info_sheet_text(self.data_config, self._current_sheet_name)))
+                if cur_ptxt_edit is not None:
+                    cur_ptxt_edit.setPlainText(str(get_info_sheet_text(self.data_config, self._current_sheet_name)))
             cols_str = ' '.join(str(idx) for idx in selected_cols)
-            cur_ptxt_edit.appendPlainText(f'Удалены колонки: {cols_str}')
+
+            if cur_ptxt_edit is not None:
+                cur_ptxt_edit.appendPlainText(f'Удалены колонки: {cols_str}')
 
 
     #####################
@@ -332,35 +365,59 @@ class DialogPreviewController:
     # Обработчик кнопки OK #
     ########################
     def on_ok_clicked(self):
+        # Проверяем чекбоксы Не загружать данный лист на закладках tabInfo
+        # Формируем словарь листов, которые не будут загружены
+        not_load_dict: dict[str, int] = {}
+        for i in range(self.view.tabInfo.count()):
+            cur_chb: QCheckBox | None = self.get_current_chb(i)
+            if cur_chb is not None and cur_chb.isChecked():
+                sheet_name = self.view.tabInfo.tabText(i)
+                not_load_dict[sheet_name] = i
+
+        if len(not_load_dict) == self.view.tabData.count():
+            QMessageBox.critical(self.view, 'Ошибка', ('Нельзя удалить из импорта данных все листы.\n'
+                                                        'Хотя бы для одного листа снимите галочку Не загружать данный лист.'))
+            return
+
         # Если задано Одинаковая структура листов или Объединять листы
         # (чекбоксы доступны только если закладок больше 1 для Excel)
         if self.view.chbSameStructure.isChecked() or self.view.chbConcat.isChecked():
-            # Делаем проверку, что изначальное количество колонок на всех листах было одинаковым
+            # Делаем проверку, что изначальное количество колонок на загружаемых листах было одинаковым
+            not_load_list = list(not_load_dict.values()) if not_load_dict else []
             warn_list = []
-            load_cols_same = len(set(self._count_cols_list))
+            source_cols_same = [c for _, c in self.data_config.sheets_dict.values() if isinstance(c, int)]
+            if len(set(source_cols_same)) != 1:
+                warn_list.append('Количество колонок в исходном файле на листах было различным.')
+            load_cols_same = len(set(x for x in self._count_cols_list if x not in not_load_list))
             if load_cols_same != 1:
                 warn_list.append('Количество колонок после очистки данных на листах было различным.')
-            source_cols_same = [c for _, c in self.data_config.sheets_dict.values() if isinstance(c, int)]
-            if source_cols_same and len(set(source_cols_same)) != 1:
-                warn_list.append('Количество колонок в исходном файле на листах было различным.')
             if warn_list:
                 txt = '\n'.join(warn_list)
-                msb = create_dialog_question(self.view, (f"{txt}.\nВы уверены, что нужно продолжить?") )
+                msb = create_dialog_question(self.view, (f"{txt}\nВы уверены, что нужно продолжить?") )
                 msb.setDefaultButton(QMessageBox.StandardButton.Cancel)
                 reply = msb.exec()
                 if  reply == QMessageBox.StandardButton.Cancel:
                     return
 
+        # Удаляем из словарей листы, которые не надо загружать
+        if not_load_dict:
+            for sheet_name in not_load_dict:
+                self.data_config.sheets_dict.pop(sheet_name, None)
+                self.data_config.rows_old_headers.pop(sheet_name, None)
+                self.data_config.new_headers.pop(sheet_name, None)
+                self.data_config.columns_load.pop(sheet_name, None)
+
         # Если стоит галочка Не указанные заголовки таблиц принимать по нулевой строке
         if self.view.chbHeaderInZeroRow.isChecked():
             for i in range(self.view.tabData.count()):
                 sheet_name = self.view.tabData.tabText(i)
-                cur_table = cast(QTableView, self.view.tabData.widget(i))
-                cur_model = cast(DataToPandas, cur_table.model())
-                if not self._new_headers_dict.get(sheet_name):
-                    row_list = cur_model._data.iloc[0].tolist()
-                    self._new_headers_dict[sheet_name] = row_list
-                    self._selected_rows_dict[sheet_name] = [0]
+                if sheet_name in self.data_config.sheets_dict:
+                    cur_table = cast(QTableView, self.view.tabData.widget(i))
+                    cur_model = cast(DataToPandas, cur_table.model())
+                    if not self._new_headers_dict.get(sheet_name):
+                        row_list = cur_model._data.iloc[0].tolist()
+                        self._new_headers_dict[sheet_name] = row_list
+                        self._selected_rows_dict[sheet_name] = [0]
 
         # Если стоят галочкм Одинаковая структура листов и Объединять листы
         if self.view.chbSameStructure.isChecked() or self.view.chbConcat.isChecked():

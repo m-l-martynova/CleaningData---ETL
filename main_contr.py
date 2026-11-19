@@ -3,18 +3,51 @@ import math
 import os
 import threading
 import time
+import json
+from pathlib import Path
+from dataclasses import dataclass, field, asdict
 from PySide6.QtCore import QEventLoop, QObject, Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox, QPlainTextEdit, QProgressDialog
 
 from choice_sheets_contr import DialogChoiceSheetsController
 from data_to_pandas import DataToPandas
 from preview_contr import DialogPreviewController
-from views import DialogChoiceSheets, DialogPreviewView, MainView
+from views import DialogChoiceSheets, DialogPreviewView, MainView, DialogSettings
 from util_data import (DataConfig, ParserConfig, get_csv_info, get_data, get_excel_info,
                        get_extension, get_info_data_config, get_info_sheet_text)
 from util_qt import clear_tabwidget, customize_window_size, set_enabled_controls, set_model_to_table
-from util_common import get_str_nested_list
+from util_common import CommonConfig, get_str_nested_list
 
+##################
+# Класс настроек #
+##################
+@dataclass
+class AppConfig:
+    common_config: CommonConfig = field(default_factory=CommonConfig)
+    parser_config: ParserConfig = field(default_factory=ParserConfig)
+
+    # Сохраняем текущие настройки в файл JSON
+    def save_to_json(self, file_path: str = "config.json"):
+        with open(file_path, "w", encoding="utf-8") as f:
+            json.dump(asdict(self), f, ensure_ascii=False, indent=4)
+
+    # Загружаем настройки из JSON
+    @classmethod
+    def load(cls, path: str = "config.json") -> "AppConfig":
+        file = Path(path)
+        if not file.exists():
+            return cls()
+        try:
+            data = json.loads(file.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                return cls()
+        except (json.JSONDecodeError, OSError):
+            return cls()
+
+        return AppConfig(
+                        common_config=CommonConfig.from_dict(data.get("common_config", {})),
+                        parser_config=ParserConfig.from_dict(data.get("parser_config", {})),
+                        )
 
 ##################################################
 # Класс потока загрузки данных из больших файлов #
@@ -128,8 +161,11 @@ class MainController(QObject):
         self.view.tabData.currentChanged.connect(self._sync_tab_info)
         self.view.tabInfo.currentChanged.connect(self._sync_tab_data)
 
-        # Обработчик кнопки Выберите файл
+        # Обработчик кнопки Выберите файл и пункта меню Импортировать файл
         self.view.btnChoiceFile.clicked.connect(self.load_data)
+        self.view.actChoiceFile.triggered.connect(self.load_data)
+        # Пункт меню Настройки
+        self.view.actShowSettings.triggered.connect(self.show_setting)
 
         # Обработчик выбора космобокса Тип файла
         self.view.cbFileType.currentTextChanged.connect(self.on_cb_file_type_changed)
@@ -442,3 +478,13 @@ class MainController(QObject):
             self.big_size = False
             if progress is not None:
                 progress.close()
+
+
+    def show_setting(self):
+        dialog_settings = DialogSettings(parent=self.view)
+        dialog_settings.finished.connect(dialog_settings.deleteLater)
+        result_dialog = dialog_settings.exec()
+        if result_dialog == QDialog.DialogCode.Accepted:
+            pass
+        else:
+            pass

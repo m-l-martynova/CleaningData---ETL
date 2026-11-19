@@ -165,7 +165,7 @@
              <item>
               <widget class="QLabel" name="label">
                <property name="text">
-                <string>Путь до текущего файла</string>
+                <string>Путь</string>
                </property>
               </widget>
              </item>
@@ -181,8 +181,39 @@
              </item>
              <item>
               <widget class="QPushButton" name="btnChoiceFile">
+               <property name="minimumSize">
+                <size>
+                 <width>105</width>
+                 <height>0</height>
+                </size>
+               </property>
+               <property name="maximumSize">
+                <size>
+                 <width>105</width>
+                 <height>16777215</height>
+                </size>
+               </property>
                <property name="text">
                 <string>Выберите файл</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="btnChoiceFiles">
+               <property name="minimumSize">
+                <size>
+                 <width>105</width>
+                 <height>0</height>
+                </size>
+               </property>
+               <property name="maximumSize">
+                <size>
+                 <width>105</width>
+                 <height>16777215</height>
+                </size>
+               </property>
+               <property name="text">
+                <string>Выберите файлы</string>
                </property>
               </widget>
              </item>
@@ -616,6 +647,21 @@ QTabWidget::pane {
      <height>22</height>
     </rect>
    </property>
+   <widget class="QMenu" name="menu">
+    <property name="title">
+     <string>Файл</string>
+    </property>
+    <addaction name="actChoiceFile"/>
+    <addaction name="actChoiceFiles"/>
+   </widget>
+   <widget class="QMenu" name="menu_2">
+    <property name="title">
+     <string>Настройки</string>
+    </property>
+    <addaction name="actShowSettings"/>
+   </widget>
+   <addaction name="menu"/>
+   <addaction name="menu_2"/>
   </widget>
   <action name="actSelectRows">
    <property name="text">
@@ -623,6 +669,21 @@ QTabWidget::pane {
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
+  <action name="actChoiceFile">
+   <property name="text">
+    <string>Импортировать один файл</string>
+   </property>
+  </action>
+  <action name="actChoiceFiles">
+   <property name="text">
+    <string>Импортировать несколько файлов</string>
+   </property>
+  </action>
+  <action name="actShowSettings">
+   <property name="text">
+    <string>Настройки</string>
    </property>
   </action>
  </widget>

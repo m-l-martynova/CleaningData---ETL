@@ -1,7 +1,6 @@
 from pathlib import Path
 import xlrd
 import csv
-import json
 import pandas as pd
 import os
 import warnings
@@ -10,7 +9,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 import re
 import numpy as np
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field
 from typing import Any, cast
 from odf.table import Table, TableRow, TableCell
 try:
@@ -81,22 +80,10 @@ class ParserConfig:
     # Количество строк для загрузки после предпросмотра
     count_rows: int | None = None
 
-    # Сохраняет текущие настройки в файл JSON
-    def save_to_json(self, file_path: str) -> None:
-        with open(file_path, 'w', encoding='utf-8') as f:
-            json.dump(asdict(self), f, ensure_ascii=False, indent=4)
-
-    #Загружает настройки из JSON
     @classmethod
-    def load_from_json(cls, file_path: str) -> 'ParserConfig':
-        if not os.path.exists(file_path):
-            default_config = cls()
-            default_config.save_to_json(file_path)
-            return default_config
-
-        with open(file_path, encoding='utf-8') as f:
-            data = json.load(f)
-            return cls(**data)
+    def from_dict(cls, data: dict[str, Any]) -> "ParserConfig":
+        valid = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
+        return cls(**valid)
 
 
 ###############################
@@ -469,11 +456,12 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
             rows_old_header = []
             new_header = []
             if min_cols_sheet_name:
-                rows_old_header = data_config.rows_old_headers.get(min_cols_sheet_name)
+                #rows_old_header = data_config.rows_old_headers.get(min_cols_sheet_name)
                 new_header = data_config.new_headers.get(min_cols_sheet_name)
             else:
+                # Берем заголовок по первому в списке листу
                 if data_config.new_headers:
-                    rows_old_header = next(iter(data_config.rows_old_headers.values()))
+                    #rows_old_header = next(iter(data_config.rows_old_headers.values()))
                     new_header = next(iter(data_config.new_headers.values()))
             data_config.sheets_dict.clear()
             data_config.rows_old_headers.clear()
@@ -485,7 +473,6 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
                 df = set_new_header(df, data_config, file_name, only_skip=False)
             result_sheets_dict[file_name] = df
 
-        print(bad_lines_list)
         return {'bad_lines_list': bad_lines_list, 'data': result_sheets_dict, 'data_config': data_config}
     else:
     # ЧИТАЕМ CSV

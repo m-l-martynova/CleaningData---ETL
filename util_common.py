@@ -2,6 +2,22 @@ import time
 from datetime import datetime
 from contextlib import contextmanager
 from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+
+########################
+# Класс общих настроек #
+########################
+@dataclass
+class CommonConfig:
+    auto_save: bool = False
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "CommonConfig":
+        valid = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
+        return cls(**valid)
+
 
 
 #############################################################
