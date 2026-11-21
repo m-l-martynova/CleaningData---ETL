@@ -3,51 +3,18 @@ import math
 import os
 import threading
 import time
-import json
-from pathlib import Path
-from dataclasses import dataclass, field, asdict
 from PySide6.QtCore import QEventLoop, QObject, Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox, QPlainTextEdit, QProgressDialog
 
 from choice_sheets_contr import DialogChoiceSheetsController
 from data_to_pandas import DataToPandas
 from preview_contr import DialogPreviewController
+from setting_contr import DialogSettingsController
 from views import DialogChoiceSheets, DialogPreviewView, MainView, DialogSettings
-from util_data import (DataConfig, ParserConfig, get_csv_info, get_data, get_excel_info,
-                       get_extension, get_info_data_config, get_info_sheet_text)
+from util_data import (DataConfig, get_csv_info, get_data, get_excel_info, get_extension,
+                       get_info_data_config, get_info_sheet_text)
 from util_qt import clear_tabwidget, customize_window_size, set_enabled_controls, set_model_to_table
-from util_common import CommonConfig, get_str_nested_list
-
-##################
-# Класс настроек #
-##################
-@dataclass
-class AppConfig:
-    common_config: CommonConfig = field(default_factory=CommonConfig)
-    parser_config: ParserConfig = field(default_factory=ParserConfig)
-
-    # Сохраняем текущие настройки в файл JSON
-    def save_to_json(self, file_path: str = "config.json"):
-        with open(file_path, "w", encoding="utf-8") as f:
-            json.dump(asdict(self), f, ensure_ascii=False, indent=4)
-
-    # Загружаем настройки из JSON
-    @classmethod
-    def load(cls, path: str = "config.json") -> "AppConfig":
-        file = Path(path)
-        if not file.exists():
-            return cls()
-        try:
-            data = json.loads(file.read_text(encoding="utf-8"))
-            if not isinstance(data, dict):
-                return cls()
-        except (json.JSONDecodeError, OSError):
-            return cls()
-
-        return AppConfig(
-                        common_config=CommonConfig.from_dict(data.get("common_config", {})),
-                        parser_config=ParserConfig.from_dict(data.get("parser_config", {})),
-                        )
+from util_common import AppConfig, get_str_nested_list, format_read_error
 
 ##################################################
 # Класс потока загрузки данных из больших файлов #
@@ -134,7 +101,7 @@ class DataLoaderThread(QThread):
             self._is_loading = False
             if timer_thread is not None and timer_thread.is_alive():
                 timer_thread.join(timeout=0.5)
-            error_text = f'При загрузке файла {self.data_config.file_path}\nПроизошла ошибка:\n{e}'
+            error_text = format_read_error(e, self.data_config.file_path, self.data_config.engine)
             self.loading_failed.emit(error_text)
             return
 
@@ -152,6 +119,7 @@ class MainController(QObject):
         self.file_path: str = ''
         self.big_size: bool = False
         self.data_config: DataConfig | None = None
+        self.app_config: AppConfig = AppConfig.load()
         # Ширина для настройки отображения таблиц с данными
         self.width_table: int = 0
         # Текущий индекс вкладок с данными и информацией
@@ -336,10 +304,8 @@ class MainController(QObject):
             return
         # Определяем размер файла в мегабайтах
         file_size_mb = os.path.getsize(self.file_path) / (1024 * 1024)
-        if file_size_mb > 15:
+        if file_size_mb > self.app_config.parser_config.big_file_size:
             self.big_size = True
-        # Создаем (а в дальнейшем считываем конфигурацию парсера файлов)
-        parser_config = ParserConfig()
         # Определяем расширение файла
         file_ext = get_extension(self.file_path)
         # Инициализируем окно ожидания
@@ -358,26 +324,31 @@ class MainController(QObject):
             if self.data_config is not None:
                 old_data_config = self.data_config
             self.data_config = None
+            engine: str = ''
             # Если расширение файла - это Excel или Ods
             if file_ext in (".xlsx", ".xls", ".xlsb", ".xlsm", ".ods"):
-                # Пока задаем конфигурацию парсера (по умолчанию стоит openpyxl, что подойдет для .xlsx и .xlsm)
-                # (в дальнейшем читаем из настроек и проверяем на совместимость с расширением файла)
-                if file_ext == ".xls":
-                    parser_config.excel_engine = "xlrd"
-                if file_ext in (".xlsb", ".xlsm"):
-                    parser_config.excel_engine = "calamine"
-                if file_ext == ".xlsx" and self.big_size:
-                    parser_config.excel_engine = "calamine"
-                if file_ext == ".ods":
+                # Если в настройках установлена галочка Использовать движки по умолчанию
+                if self.app_config.parser_config.use_engines_default:
+                    # Настройки по умолчанию с учетом размера файла
+                    engine = "openpyxl"
+                    engine = "xlrd" if file_ext == ".xls" and not self.big_size else "calamine"
+                    if file_ext in (".xlsb", ".xlsm"):
+                        engine = "calamine"
+                    if file_ext == ".xlsx" and self.big_size:
+                        engine = "calamine"
+                    if file_ext == ".ods":
+                        engine = "calamine" if self.big_size else "odf"
+                    self.app_config.parser_config.excel_engine = engine
                     if self.big_size:
-                        parser_config.excel_engine = "calamine"
-                    else:
-                        parser_config.excel_engine = 'odf'
-                if self.big_size:
-                    parser_config.search_dimension = False
-            if file_ext == '.csv' and self.big_size:
-                    parser_config.csv_engine = 'pyarrow'
-                    pass
+                        self.app_config.parser_config.search_dimension = False
+                else:
+                    key_engine = file_ext.strip('.')
+                    key_engine = f'{key_engine}_engine'
+                    engine: str = getattr(self.app_config.parser_config, key_engine)
+                    self.app_config.parser_config.excel_engine = engine
+            if file_ext == '.csv' and self.app_config.parser_config.use_engines_default:
+                engine = 'pyarrow' if self.big_size else 'python'
+                self.app_config.parser_config.csv_engine = engine
 
             # Если файл большой ВЫВОДИМ ОКНО ОЖИДАНИЯ
             if self.big_size:
@@ -394,10 +365,13 @@ class MainController(QObject):
 
             # ПОЛУЧАЕМ self.DATA_CONFIG
             if file_ext in (".xlsx", ".xls", ".xlsb", ".xlsm", ".ods"):
-                self.data_config = get_excel_info(self.file_path, parser_config=parser_config)
+                self.data_config = get_excel_info(self.file_path,
+                                                  engine=self.app_config.parser_config.excel_engine,
+                                                  search_dimension=self.app_config.parser_config.search_dimension)
+                self.data_config.dtype = object if self.app_config.parser_config.dtype else None
             if file_ext == '.csv':
                 # из обзора файла CSV
-                self.data_config = get_csv_info(self.file_path, parser_config=parser_config)
+                self.data_config = get_csv_info(self.file_path, parser_config=self.app_config.parser_config)
 
             # Если файл пустой или не найден или self.data_config не инициализировался
             if self.data_config is not None:
@@ -433,7 +407,8 @@ class MainController(QObject):
             dialog_preview_veiw = DialogPreviewView(self.data_config.file_type, parent=self.view)
             dialog_preview_veiw.setWindowTitle(f'Предварительный просмотр {self.file_path}')
             dialog_preview_contr = DialogPreviewController(dialog_preview_veiw, parent_width=self.view.width(),
-                                                          data_config=self.data_config, count_rows=parser_config.count_rows_preview)
+                                                          data_config=self.data_config,
+                                                          count_rows=self.app_config.parser_config.count_rows_preview)
 
             dialog_preview_contr.load_data_preview()
 
@@ -449,13 +424,17 @@ class MainController(QObject):
                 # ПОЛУЧАЕМ ДАННЫЕ ИЗ ФАЙЛА ДЛЯ ГЛАВНОГО ОКНА
                 self.data_config = dialog_preview_contr.get_data_config()
                 if not self.big_size:
-                    all_data: dict = get_data(self.data_config, parser_config.count_rows, set_header=True)
+                    all_data: dict = get_data(self.data_config,
+                                              self.app_config.parser_config.count_rows,
+                                              set_header=True)
                     self.output_data_tab_widget(all_data)
                 else:
                     # Если файл большой, ПОКАЗЫВАЕМ ПРОГРЕССБАР И ЗАПУСКАЕМ ПОТОК
                     self.view.progressBar.setVisible(True)
                     self.view.progressBar.setValue(0)
-                    self.data_loader_thread = DataLoaderThread(self.data_config, count_rows=parser_config.count_rows, set_header=True)
+                    self.data_loader_thread = DataLoaderThread(self.data_config,
+                                                               count_rows=self.app_config.parser_config.count_rows,
+                                                               set_header=True)
                     # Подключаем сигналы из потока к методам главного окна (слотам)
                     self.data_loader_thread.progress_changed.connect(self.update_progress)
                     self.data_loader_thread.loading_finished.connect(self.on_loading_complete)
@@ -470,7 +449,8 @@ class MainController(QObject):
                 if old_data_config is not None:
                     self.data_config = old_data_config
         except Exception as e:
-            QMessageBox.critical(self.view, "Ошибка", f"Произошла ошибка:\n {e}")
+            msg = format_read_error(e, self.file_path, engine)
+            QMessageBox.critical(self.view, "Ошибка", msg)
             self.unblock_controls()
             if old_data_config is not None:
                 self.data_config = old_data_config
@@ -482,9 +462,8 @@ class MainController(QObject):
 
     def show_setting(self):
         dialog_settings = DialogSettings(parent=self.view)
+        dialog_settings_contr = DialogSettingsController(dialog_settings, self.app_config)
         dialog_settings.finished.connect(dialog_settings.deleteLater)
         result_dialog = dialog_settings.exec()
         if result_dialog == QDialog.DialogCode.Accepted:
-            pass
-        else:
-            pass
+            self.app_config = dialog_settings_contr.get_app_config()

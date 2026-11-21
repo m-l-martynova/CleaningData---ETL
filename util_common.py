@@ -1,9 +1,13 @@
 import time
+import json
 from datetime import datetime
+from pathlib import Path
 from contextlib import contextmanager
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field, asdict
+from zipfile import BadZipFile
 from typing import Any
+from util_data import ParserConfig, get_extension
 
 
 ########################
@@ -18,6 +22,36 @@ class CommonConfig:
         valid = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
         return cls(**valid)
 
+##################
+# Класс настроек #
+##################
+@dataclass
+class AppConfig:
+    common_config: CommonConfig = field(default_factory=CommonConfig)
+    parser_config: ParserConfig = field(default_factory=ParserConfig)
+
+    # Сохраняем текущие настройки в файл JSON
+    def save_to_json(self, file_path: str = "config.json"):
+        with open(file_path, "w", encoding="utf-8") as f:
+            json.dump(asdict(self), f, ensure_ascii=False, indent=4)
+
+    # Загружаем настройки из JSON
+    @classmethod
+    def load(cls, path: str = "config.json") -> "AppConfig":
+        file = Path(path)
+        if not file.exists():
+            return cls()
+        try:
+            data = json.loads(file.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                return cls()
+        except (json.JSONDecodeError, OSError):
+            return cls()
+
+        return AppConfig(
+                        common_config=CommonConfig.from_dict(data.get("common_config", {})),
+                        parser_config=ParserConfig.from_dict(data.get("parser_config", {})),
+                        )
 
 
 #############################################################
@@ -27,6 +61,34 @@ def get_str_nested_list(nested: list) -> str:
     msg_list: list = [item for sublist in nested for item in sublist]
     return "\n".join(s for s in msg_list)
 
+
+
+#################################
+# Формируем сообщение об ошибке #
+#################################
+def format_read_error(err: Exception, file_path: str, engine: str) -> str:
+    ext = get_extension(file_path) if file_path else ''
+    if isinstance(err, PermissionError):
+        reason = "Файл открыт в другой программе (например, в Excel) или нет прав доступа."
+        hint = "Попробуйте закрыть файл."
+    elif isinstance(err, FileNotFoundError):
+        reason = "Файл не найден — возможно, он был перемещен или удален."
+        hint = "Проверьте путь к файлу."
+    elif isinstance(err, ImportError):
+        reason = f"В программе не установлена библиотека для движка «{engine}»."
+        hint = f"Установите библиотеку для движка «{engine}»."
+    elif isinstance(err, (BadZipFile, ValueError)) or "corrupt" in str(err).lower():
+        reason = f"Файл поврежден или имеет нестандартную структуру для движка «{engine}»."
+        hint = f"Попробуйте выбрать другой движок для «{ext}» в настройках программы."
+    else:
+        reason = f"Движок «{engine}» не смог распознать структуру файла ({type(err).__name__})."
+        hint = f"Попробуйте выбрать другой движок для «{ext}» в настройках программы."
+
+    return (
+        f"Не удалось прочитать файл «{file_path}»:\n"
+        f"{reason}\n\n"
+        f"{hint}"
+    )
 
 
 

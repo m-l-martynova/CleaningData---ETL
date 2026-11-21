@@ -1,6 +1,7 @@
 from typing import cast
 from PySide6.QtWidgets import QMainWindow, QDialog, QListView, QVBoxLayout, QAbstractItemView
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Signal, QRegularExpression
+from PySide6.QtGui import QRegularExpressionValidator
 from ui_main import Ui_MainWindow
 from ui_preview import Ui_DialogPreview
 from ui_dialog_simple_template import Ui_DialogSimpleTemplate
@@ -50,4 +51,7 @@ class DialogSettings(QDialog, Ui_DialogSettings):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setupUi(self)
-
+        # Разрешит любое количество цифр (0 и больше), без верхней границы
+        validator = QRegularExpressionValidator(QRegularExpression(r"\d*"), self)
+        self.count_rows_preview.setValidator(validator)
+        self.count_rows.setValidator(validator)

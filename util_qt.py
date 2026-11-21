@@ -47,20 +47,16 @@ def set_model_to_table(df: pd.DataFrame, width_table: int) -> QTableView | None:
     cur_model = DataToPandas(df)
     cur_table = QTableView()
     cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
-    cur_table.setSelectionMode(QTableView.SelectionMode.ExtendedSelection)
+    cur_table.setSelectionMode(QTableView.SelectionMode.MultiSelection)
+
     # Устанавливаем стиль, чтобы выделенные ячейки всегда оставались желтыми
-
-
     palette = cur_table.palette()
-
     # Берем текущий цвет выделения и текста из активного состояния
     active_highlight = palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.Highlight)
     active_text = palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.HighlightedText)
-
     # Назначаем их же для неактивного состояния (когда фокус ушел с таблицы)
     palette.setColor(QPalette.ColorGroup.Inactive, QPalette.ColorRole.Highlight, active_highlight)
     palette.setColor(QPalette.ColorGroup.Inactive, QPalette.ColorRole.HighlightedText, active_text)
-
     cur_table.setPalette(palette)
 
     cur_table.setModel(cur_model)

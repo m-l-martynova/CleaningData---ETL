@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>408</width>
-    <height>458</height>
+    <width>442</width>
+    <height>484</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -66,18 +66,6 @@ QTabWidget::pane {
           <string>Чтение файлов</string>
          </attribute>
          <layout class="QVBoxLayout" name="verticalLayout_3">
-          <property name="leftMargin">
-           <number>6</number>
-          </property>
-          <property name="topMargin">
-           <number>0</number>
-          </property>
-          <property name="rightMargin">
-           <number>6</number>
-          </property>
-          <property name="bottomMargin">
-           <number>0</number>
-          </property>
           <item>
            <widget class="QFrame" name="frEngineDefault">
             <property name="frameShape">
@@ -100,9 +88,9 @@ QTabWidget::pane {
               <number>0</number>
              </property>
              <item>
-              <widget class="QCheckBox" name="chbEngineDefault">
+              <widget class="QCheckBox" name="use_engines_default">
                <property name="text">
-                <string>Принимать движки по умолчанию</string>
+                <string>Использовать движки по умолчанию</string>
                </property>
                <property name="checked">
                 <bool>true</bool>
@@ -141,24 +129,24 @@ QTabWidget::pane {
                <item row="0" column="0">
                 <widget class="QLabel" name="label">
                  <property name="text">
-                  <string>Движок для файлов Excel с расширением .xlsx</string>
+                  <string>    Движок для файлов Excel с расширением .xlsx</string>
                  </property>
                 </widget>
                </item>
                <item row="0" column="1">
-                <widget class="QComboBox" name="cbEngineXlsx">
+                <widget class="QComboBox" name="xlsx_engine">
                  <property name="enabled">
                   <bool>false</bool>
                  </property>
                  <property name="minimumSize">
                   <size>
-                   <width>50</width>
+                   <width>120</width>
                    <height>0</height>
                   </size>
                  </property>
                  <property name="maximumSize">
                   <size>
-                   <width>120</width>
+                   <width>16777215</width>
                    <height>16777215</height>
                   </size>
                  </property>
@@ -167,24 +155,24 @@ QTabWidget::pane {
                <item row="1" column="0">
                 <widget class="QLabel" name="label_2">
                  <property name="text">
-                  <string>Движок для файлов Excel с расширением .xls</string>
+                  <string>    Движок для файлов Excel с расширением .xls</string>
                  </property>
                 </widget>
                </item>
                <item row="1" column="1">
-                <widget class="QComboBox" name="cbEngineXls">
+                <widget class="QComboBox" name="xls_engine">
                  <property name="enabled">
                   <bool>false</bool>
                  </property>
                  <property name="minimumSize">
                   <size>
-                   <width>50</width>
+                   <width>120</width>
                    <height>0</height>
                   </size>
                  </property>
                  <property name="maximumSize">
                   <size>
-                   <width>120</width>
+                   <width>16777215</width>
                    <height>16777215</height>
                   </size>
                  </property>
@@ -193,24 +181,24 @@ QTabWidget::pane {
                <item row="2" column="0">
                 <widget class="QLabel" name="label_3">
                  <property name="text">
-                  <string>Движок для файлов Excel с расширением .xlsb</string>
+                  <string>    Движок для файлов Excel с расширением .xlsb</string>
                  </property>
                 </widget>
                </item>
                <item row="2" column="1">
-                <widget class="QComboBox" name="cbEngineXlsb">
+                <widget class="QComboBox" name="xlsb_engine">
                  <property name="enabled">
                   <bool>false</bool>
                  </property>
                  <property name="minimumSize">
                   <size>
-                   <width>50</width>
+                   <width>120</width>
                    <height>0</height>
                   </size>
                  </property>
                  <property name="maximumSize">
                   <size>
-                   <width>120</width>
+                   <width>16777215</width>
                    <height>16777215</height>
                   </size>
                  </property>
@@ -219,24 +207,24 @@ QTabWidget::pane {
                <item row="3" column="0">
                 <widget class="QLabel" name="label_4">
                  <property name="text">
-                  <string>Движок для файлов Excel с расширением .xlsm</string>
+                  <string>    Движок для файлов Excel с расширением .xlsm</string>
                  </property>
                 </widget>
                </item>
                <item row="3" column="1">
-                <widget class="QComboBox" name="cbEngineXlsm">
+                <widget class="QComboBox" name="xlsm_engine">
                  <property name="enabled">
                   <bool>false</bool>
                  </property>
                  <property name="minimumSize">
                   <size>
-                   <width>50</width>
+                   <width>120</width>
                    <height>0</height>
                   </size>
                  </property>
                  <property name="maximumSize">
                   <size>
-                   <width>120</width>
+                   <width>16777215</width>
                    <height>16777215</height>
                   </size>
                  </property>
@@ -245,24 +233,24 @@ QTabWidget::pane {
                <item row="4" column="0">
                 <widget class="QLabel" name="label_5">
                  <property name="text">
-                  <string>Движок для файлов CSV (.csv)</string>
+                  <string>    Движок для файлов CSV (.csv)</string>
                  </property>
                 </widget>
                </item>
                <item row="4" column="1">
-                <widget class="QComboBox" name="cbEngineCsv">
+                <widget class="QComboBox" name="csv_engine">
                  <property name="enabled">
                   <bool>false</bool>
                  </property>
                  <property name="minimumSize">
                   <size>
-                   <width>50</width>
+                   <width>120</width>
                    <height>0</height>
                   </size>
                  </property>
                  <property name="maximumSize">
                   <size>
-                   <width>120</width>
+                   <width>16777215</width>
                    <height>16777215</height>
                   </size>
                  </property>
@@ -271,24 +259,24 @@ QTabWidget::pane {
                <item row="5" column="0">
                 <widget class="QLabel" name="label_6">
                  <property name="text">
-                  <string>Движок для файлов OpenDocument (.ods)</string>
+                  <string>    Движок для файлов OpenDocument (.ods)</string>
                  </property>
                 </widget>
                </item>
                <item row="5" column="1">
-                <widget class="QComboBox" name="cbEngineOds">
+                <widget class="QComboBox" name="ods_engine">
                  <property name="enabled">
                   <bool>false</bool>
                  </property>
                  <property name="minimumSize">
                   <size>
-                   <width>50</width>
+                   <width>120</width>
                    <height>0</height>
                   </size>
                  </property>
                  <property name="maximumSize">
                   <size>
-                   <width>120</width>
+                   <width>16777215</width>
                    <height>16777215</height>
                   </size>
                  </property>
@@ -297,52 +285,31 @@ QTabWidget::pane {
                <item row="6" column="0">
                 <widget class="QLabel" name="label_7">
                  <property name="text">
-                  <string>Количество строк в режиме предпросмотра</string>
+                  <string>Количество строк для режима предпросмотра</string>
                  </property>
                 </widget>
                </item>
                <item row="6" column="1">
-                <widget class="QLineEdit" name="leCountRowPreview">
+                <widget class="QLineEdit" name="count_rows_preview">
                  <property name="minimumSize">
                   <size>
-                   <width>50</width>
+                   <width>120</width>
                    <height>0</height>
                   </size>
-                 </property>
-                 <property name="maximumSize">
-                  <size>
-                   <width>120</width>
-                   <height>16777215</height>
-                  </size>
-                 </property>
-                 <property name="text">
-                  <string>30</string>
                  </property>
                 </widget>
                </item>
                <item row="7" column="0">
                 <widget class="QLabel" name="label_8">
                  <property name="text">
-                  <string>Количество строк в главном окне</string>
+                  <string>Количество строк для главного окна</string>
                  </property>
                 </widget>
                </item>
                <item row="7" column="1">
-                <widget class="QLineEdit" name="leCountRow">
+                <widget class="QLineEdit" name="count_rows">
                  <property name="enabled">
                   <bool>false</bool>
-                 </property>
-                 <property name="minimumSize">
-                  <size>
-                   <width>50</width>
-                   <height>0</height>
-                  </size>
-                 </property>
-                 <property name="maximumSize">
-                  <size>
-                   <width>120</width>
-                   <height>16777215</height>
-                  </size>
                  </property>
                 </widget>
                </item>
@@ -373,14 +340,14 @@ QTabWidget::pane {
               <number>0</number>
              </property>
              <item>
-              <widget class="QCheckBox" name="chbPreviewLoadRawAll">
+              <widget class="QCheckBox" name="chb_count_rows_preview">
                <property name="text">
                 <string>Загружать все строки в режиме предпросмотра</string>
                </property>
               </widget>
              </item>
              <item>
-              <widget class="QCheckBox" name="chbLoadRawAll">
+              <widget class="QCheckBox" name="chb_count_rows">
                <property name="text">
                 <string>Загружать все строки в главном окне</string>
                </property>
@@ -390,12 +357,19 @@ QTabWidget::pane {
               </widget>
              </item>
              <item>
-              <widget class="QCheckBox" name="chbSearchDimension">
+              <widget class="QCheckBox" name="search_dimension">
                <property name="text">
                 <string>Не определять размерность в предпросмотре для больших файлов</string>
                </property>
                <property name="checked">
                 <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QCheckBox" name="dtype">
+               <property name="text">
+                <string>Читать как текст (сохранять ведущие нули)</string>
                </property>
               </widget>
              </item>
@@ -436,10 +410,10 @@ QTabWidget::pane {
                 </widget>
                </item>
                <item>
-                <widget class="QLineEdit" name="leBigFileSize">
+                <widget class="QSpinBox" name="big_file_size">
                  <property name="minimumSize">
                   <size>
-                   <width>50</width>
+                   <width>120</width>
                    <height>0</height>
                   </size>
                  </property>
@@ -448,9 +422,6 @@ QTabWidget::pane {
                    <width>120</width>
                    <height>16777215</height>
                   </size>
-                 </property>
-                 <property name="text">
-                  <string>15</string>
                  </property>
                 </widget>
                </item>

@@ -7,7 +7,7 @@ from PySide6.QtCore import QItemSelectionModel
 from collections import defaultdict
 from util_data import clear_df, DataConfig, get_data, get_info_sheet_text
 from util_qt import set_model_to_table, get_selected_cols, get_selected_rows, create_dialog_question
-from util_common import get_str_nested_list
+from util_common import get_str_nested_list, format_read_error
 
 #####################################
 #####################################
@@ -44,7 +44,7 @@ class DialogPreviewController:
         self.view.btnOK.clicked.connect(self.on_ok_clicked)
         self.view.btnCancel.clicked.connect(self.on_cancel_clicked)
 
-        # Обработчик комбобокса
+        # Обработчик комбобокса режима выбора
         self.view.cbSelectMode.currentIndexChanged.connect(self.on_cb_select_mode_changed)
 
     #######################
@@ -108,15 +108,16 @@ class DialogPreviewController:
             width_table = self.estimated_width - self.view.frRight.minimumWidth()
 
             # Читаем файл
-            data = get_data(self.data_config, self.count_rows)
-            if data is None or not data.get('data'):
+            all_data = get_data(self.data_config, self.count_rows)
+            if all_data is None or not all_data.get('data') or all_data.get('data_config') is None:
                 QMessageBox.critical(self.view, 'Ошибка', f'Не удалось загрузить данные для предпросмотра из файла:\n'
                                                           f'{self.data_config.file_path}')
                 return
-            bad_lines_list = data['bad_lines_list']
+            bad_lines_list = all_data['bad_lines_list']
             # Получаем ОСНОВНЫЕ ДАННЫЕ ИЗ ФАЙЛА
             # (в виде словаря) имя листа: df
-            data = data['data']
+            data = all_data['data']
+            self.data_config = all_data['data_config']
 
             # Выводим данные на закладки tabData и tabInfo
             for sheet_name, df in data.items():
@@ -165,6 +166,7 @@ class DialogPreviewController:
                 QMessageBox.warning(self.view, 'Предупреждение',
                                     f'При загрузке файла получены сообщения:\n{msg}')
         except Exception as e:
+            msg = format_read_error(e, self.data_config.file_path, self.data_config.engine) # type: ignore
             QMessageBox.critical(self.view, "Ошибка", f"При загрузке файла произошла ошибка:\n {e}")
 
 
@@ -177,6 +179,23 @@ class DialogPreviewController:
         for r in rows:
             row_data = []
             for c in range(columns_count):
+                idx = model.index(r,c)
+                val = model.data(idx)
+                val = " ".join(str(val).split())
+                row_data.append(val)
+            result_list.append(row_data)
+        return result_list
+
+    #####################################
+    # Создание матрицы выделенных ячеек #
+    #####################################
+    def _create_rows_list(self, model: DataToPandas, rows: list)-> list[list]:
+        columns_list = model._data.columns.tolist()
+        result_list = []
+        for r in rows:
+            row_data = []
+            for col in columns_list:
+                c = int(col)
                 idx = model.index(r,c)
                 val = model.data(idx)
                 val = " ".join(str(val).split())
@@ -222,7 +241,8 @@ class DialogPreviewController:
     def set_new_header_row(self, model: DataToPandas, selected_rows_: list, rows_list_: list):
         header_row = selected_rows_[0]
         columns_name_list = self.get_new_header_list(rows_list_)
-        df = model._data
+        df = model._data.astype(object)
+        #df = model._data
         columns_count = model.columnCount()
         if columns_name_list:
             for c, column_name in enumerate(columns_name_list):

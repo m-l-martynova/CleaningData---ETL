@@ -39,6 +39,8 @@ class DataConfig:
     same_structure: bool = False
     # Объединять листы Excel
     concat : bool = False
+    # Автоопределение типов при dtype=None или Исходные значения без преобразования dtype=object
+    dtype: type[Any] | str | None = None
     # Информация о листах Excel (словарь) имя листа: (количество строк, количество столбцов)
     # ИЛИ (если размерность не определяли) имя листа: ('не определено', 'не определено')
     # текущие листы (все или выделенные для предпросмотра)
@@ -72,13 +74,21 @@ class DataConfig:
 ###########################
 @dataclass
 class ParserConfig:
-    search_dimension: bool = True
-    excel_engine: str = "openpyxl"
+    use_engines_default: bool = True
+    excel_engine = "openpyxl"
+    xlsx_engine: str = "openpyxl"
+    xls_engine: str = "xlrd"
+    xlsb_engine: str = "calamine"
+    xlsm_engine: str = "calamine"
     csv_engine: str = "python"
+    ods_engine: str = "odf"
     # Количество строк для предпросмотра с учетом пустых строк
     count_rows_preview: int | None = 30
-    # Количество строк для загрузки после предпросмотра
+    # Количество строк для загрузки в главном окне
     count_rows: int | None = None
+    search_dimension: bool = True
+    big_file_size: int = 15
+    dtype: bool = False
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ParserConfig":
@@ -97,7 +107,7 @@ def get_extension(file_path: str) -> str:
 # Обзор файла данных Excel и Ods       #
 # (листы, количество строк и столбцов) #
 ########################################
-def get_excel_info(file_path: str, parser_config: ParserConfig) -> DataConfig:
+def get_excel_info(file_path: str, engine: str, search_dimension: bool) -> DataConfig:
     path = Path(file_path)
     file_ext = get_extension(file_path)
     try:
@@ -110,17 +120,15 @@ def get_excel_info(file_path: str, parser_config: ParserConfig) -> DataConfig:
 
     xl = None
     sheets_dict: dict[str, tuple[Any, Any]] = {}
-    search_dimension = parser_config.search_dimension
     vba_macros = False
-    engine: Any = parser_config.excel_engine
     try:
         # Режим без определения размерности (только имена листов)
         if not search_dimension:
             if file_ext in (".xlsx", ".xlsm"):
-                # Мгновенное чтение из xl/workbook.xml без запуска pandas и парсинга строк
+                # Чтение из xl/workbook.xml без запуска pandas и парсинга строк
                 sheets_dict, vba_macros = get_xlsx_sheet_names_fast(file_path)
             else:
-                xl = pd.ExcelFile(file_path, engine=engine)
+                xl = pd.ExcelFile(file_path, engine=engine) # type: ignore
                 if not xl.sheet_names:
                     return DataConfig(review_status=False, message="В файле нет листов.")
                 sheet_names: list[str] = [str(s) for s in xl.sheet_names]
@@ -144,7 +152,7 @@ def get_excel_info(file_path: str, parser_config: ParserConfig) -> DataConfig:
                     wb_xls.release_resources()
 
             elif file_ext in (".xls", ".xlsb", ".ods"):
-                xl = pd.ExcelFile(file_path, engine=engine)
+                xl = pd.ExcelFile(file_path, engine=engine) # type: ignore
                 if not xl.sheet_names:
                     return DataConfig(review_status=False, message="В файле нет листов.")
 
@@ -401,6 +409,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
     file_name = data_config.file_name
     if data_config.file_type == 'Excel':
         sheets_list = list(data_config.sheets_dict.keys())
+        dtype = data_config.dtype
     if data_config.file_type == 'CSV':
         sep=data_config.csv_separator
         encoding=data_config.csv_encoding
@@ -422,7 +431,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
     if data_config.file_type == 'Excel':
         try:
             excel_sheets = pd.read_excel(file_path, sheet_name=sheets_list, nrows=count_rows,
-                                         engine=engine, header=None, usecols=usecols) # type: ignore
+                                         engine=engine, header=None, usecols=usecols, dtype=dtype) # type: ignore
         except Exception as e:
             msg = f'Exception: При чтении файла Excel произошла ошибка: {e}.'
             bad_lines_list.append([msg])
