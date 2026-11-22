@@ -34,6 +34,9 @@ class DataConfig:
     csv_encoding: str = "utf-8"
     csv_separator: str = ";"
     csv_has_header: bool = False
+    # Преобразовывать HTML-коды (&quot;, &amp; и &nbsp;) в обычные символы перед чтением CSV
+    # Помогает избежать ошибок разбиения строк при разделителе «;»
+    csv_unescape: bool = False
     vba_macros: bool = False
     # Одинаковая структура всех листов Excel
     same_structure: bool = False
@@ -89,6 +92,7 @@ class ParserConfig:
     search_dimension: bool = True
     big_file_size: int = 15
     dtype: bool = False
+    csv_unescape: bool = False
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ParserConfig":
@@ -320,6 +324,7 @@ def get_csv_info(path: str, parser_config: ParserConfig) -> DataConfig:
             csv_encoding = encoding,
             csv_separator = separator,
             csv_has_header = has_header,
+            csv_unescape = parser_config.csv_unescape,
             sheets_dict=sheets_dict
              )
 

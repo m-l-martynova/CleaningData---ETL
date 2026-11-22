@@ -1,5 +1,5 @@
-# Model для main
 import pandas as pd
+import numpy as np
 from PySide6.QtCore import QAbstractTableModel, Qt, QModelIndex
 
 class DataToPandas(QAbstractTableModel):
@@ -32,9 +32,9 @@ class DataToPandas(QAbstractTableModel):
     #    return None
 
 
-    #############################################
-    # Данные для отрисовки таблицы
-    #############################################
+    ################################
+    # Данные для отрисовки таблицы #
+    ################################
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if not index.isValid():
             return None
@@ -50,10 +50,69 @@ class DataToPandas(QAbstractTableModel):
         return None
 
 
-    #############################################
-    # Отрисовка заголовка таблицы
-    # (section - целочисленный индекс (номер) строки или столбца, запрашиваемый таблицей)
-    #############################################
+    ####################################################################
+    # Записывает новое значение в ячейку DataFrame и обновляет таблицу #
+    # с учётом типа столбца и пустых значений                          #
+    ####################################################################
+    def setData(self, index: QModelIndex, value, role: int = Qt.ItemDataRole.EditRole) -> bool:
+        if not index.isValid() or role != Qt.ItemDataRole.EditRole:
+            return False
+
+        row = index.row()
+        col = index.column()
+        col_dtype = self._data.dtypes.iloc[col]
+        str_val = str(value).strip()
+        is_empty = str_val == "" or str_val.lower() in ("nan", "none", "nat", "<na>")
+
+        try:
+            # Целые числа (int64, Int64 и т.д.)
+            if pd.api.types.is_integer_dtype(col_dtype):
+                if is_empty:
+                    # Стандартный numpy int64 не умеет хранить NaN, поэтому используем 0
+                    # (если у вас nullable Int64, можно записать pd.NA)
+                    converted = pd.NA if isinstance(col_dtype, pd.Int64Dtype) else 0
+                else:
+                    converted = int(float(str_val.replace(",", ".")))
+
+            # Дробные числа (float64 и т.д.)
+            elif pd.api.types.is_float_dtype(col_dtype):
+                converted = np.nan if is_empty else float(str_val.replace(" ", "").replace(",", "."))
+
+            # Даты и время (datetime64)
+            elif pd.api.types.is_datetime64_any_dtype(col_dtype):
+                converted = pd.NaT if is_empty else pd.to_datetime(str_val, dayfirst=True)
+
+            # Логический тип (bool)
+            elif pd.api.types.is_bool_dtype(col_dtype):
+                if is_empty:
+                    converted = False
+                elif str_val.lower() in ("true", "1", "да", "yes"):
+                    converted = True
+                elif str_val.lower() in ("false", "0", "нет", "no"):
+                    converted = False
+                else:
+                    return False
+
+            # Текст / object / string
+            else:
+                converted = np.nan if is_empty else str(value)
+
+        except (ValueError, TypeError):
+            # Если ввели некорректное значение (например, текст в дату или число), отменяем запись
+            return False
+
+        # Записываем через iloc
+        self._data.iloc[row, col] = converted
+
+        # Уведомляем таблицу об обновлении ячейки
+        self.dataChanged.emit(index, index, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole])
+        return True
+
+
+    #######################################################################################
+    # Отрисовка заголовка таблицы                                                         #
+    # (section - целочисленный индекс (номер) строки или столбца, запрашиваемый таблицей) #
+    #######################################################################################
     def headerData(self, section, orientation, role = Qt.ItemDataRole.DisplayRole):
         if role == Qt.ItemDataRole.DisplayRole:
             if orientation == Qt.Orientation.Horizontal:
@@ -63,10 +122,10 @@ class DataToPandas(QAbstractTableModel):
         #return None
         return super().headerData(section, orientation, role)
 
-    #############################################
-    # Удаление колонок идущих подряд
-    # (column индекс стартовой колонки, count - количество, начиная со стартовой)
-    #############################################
+    ###############################################################################
+    # Удаление колонок идущих подряд                                              #
+    # (column индекс стартовой колонки, count - количество, начиная со стартовой) #
+    ###############################################################################
     def removeColumns(self, column: int, count: int, parent=QModelIndex()) -> bool:
         # Проверяем только границы DataFrame (убираем проверку if not self._headers)
         if column < 0 or count <= 0 or column + count > self.columnCount():
@@ -87,26 +146,26 @@ class DataToPandas(QAbstractTableModel):
     ############################
     ############################
 
-    ############################
-    # Перерисовка таблицы при изменении DataFrame
-    ############################
+    ###############################################
+    # Перерисовка таблицы при изменении DataFrame #
+    ###############################################
     def update_data(self, new_df: pd.DataFrame):
         self.beginResetModel()
         self._data = new_df
         self.endResetModel()
 
-    ############################
-    # Пользовательское удаление строк из таблицы
-    ############################
+    ##############################################
+    # Пользовательское удаление строк из таблицы #
+    ##############################################
     def remove_rows(self, rows_indices: list) -> bool:
         self.beginResetModel()
         self._data = self._data.drop(self._data.index[rows_indices]).reset_index(drop=True)
         self.endResetModel()
         return True
 
-    ############################
-    # Пользовательское удаление колонок из таблицы
-    ############################
+    ################################################
+    # Пользовательское удаление колонок из таблицы #
+    ################################################
     def remove_cols(self, cols_indices: list) -> bool:
         if not cols_indices:
             return False
@@ -128,20 +187,20 @@ class DataToPandas(QAbstractTableModel):
     def get_columns(self) -> list:
         return self._data.columns.tolist()
 
-    ############################
-    # Очистка модели
-    ############################
+    ##################
+    # Очистка модели #
+    ##################
     def clear_data(self):
         self.beginResetModel()
         self._data = pd.DataFrame()
         self.endResetModel()
 
-    ############################
-    # Перерисовка талицы для больших файлов
-    # Добавляет порцию данных (DataFrame) в конец существующей структуры
-    # и уведомляет QTableView для мгновенной отрисовки
-    # нужно установить: pip install pandas python-calamine PyQt6
-    ############################
+    ######################################################################
+    # Перерисовка талицы для больших файлов (сейчас не используется)     #
+    # Добавляет порцию данных (DataFrame) в конец существующей структуры #
+    # и уведомляет QTableView для мгновенной отрисовки                   #
+    # нужно установить: pip install pandas python-calamine PyQt6         #
+    ######################################################################
     def update_data_chunk(self, chunk_df):
         # Если прилетел пустой чанк, ничего не делаем
         if chunk_df is None or chunk_df.empty:

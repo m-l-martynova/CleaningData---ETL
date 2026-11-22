@@ -57,9 +57,10 @@ class AppConfig:
 #############################################################
 # Получаем строку из вложенного списка (для bad_lines_list) #
 #############################################################
-def get_str_nested_list(nested: list) -> str:
+def get_str_nested_list(nested: list) -> list:
     msg_list: list = [item for sublist in nested for item in sublist]
-    return "\n".join(s for s in msg_list)
+    #return "\n".join(s for s in msg_list)
+    return msg_list
 
 
 

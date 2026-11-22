@@ -36,6 +36,9 @@ class Ui_MainWindow(object):
         self.actChoiceFiles.setObjectName(u"actChoiceFiles")
         self.actShowSettings = QAction(MainWindow)
         self.actShowSettings.setObjectName(u"actShowSettings")
+        self.actEditRow = QAction(MainWindow)
+        self.actEditRow.setObjectName(u"actEditRow")
+        self.actEditRow.setMenuRole(QAction.MenuRole.NoRole)
         self.centralwidget = QWidget(MainWindow)
         self.centralwidget.setObjectName(u"centralwidget")
         self.horizontalLayout = QHBoxLayout(self.centralwidget)
@@ -184,17 +187,11 @@ class Ui_MainWindow(object):
 
         self.horizontalLayout_3.addWidget(self.pushButton_2)
 
-        self.pushButton_3 = QPushButton(self.frDataButtons)
-        self.pushButton_3.setObjectName(u"pushButton_3")
-        self.pushButton_3.setMinimumSize(QSize(125, 0))
+        self.btnEditRow = QPushButton(self.frDataButtons)
+        self.btnEditRow.setObjectName(u"btnEditRow")
+        self.btnEditRow.setMinimumSize(QSize(125, 0))
 
-        self.horizontalLayout_3.addWidget(self.pushButton_3)
-
-        self.pushButton_4 = QPushButton(self.frDataButtons)
-        self.pushButton_4.setObjectName(u"pushButton_4")
-        self.pushButton_4.setMinimumSize(QSize(125, 0))
-
-        self.horizontalLayout_3.addWidget(self.pushButton_4)
+        self.horizontalLayout_3.addWidget(self.btnEditRow)
 
         self.frame_4 = QFrame(self.frDataButtons)
         self.frame_4.setObjectName(u"frame_4")
@@ -203,7 +200,7 @@ class Ui_MainWindow(object):
 
         self.horizontalLayout_3.addWidget(self.frame_4)
 
-        self.horizontalLayout_3.setStretch(5, 1)
+        self.horizontalLayout_3.setStretch(4, 1)
 
         self.verticalLayout_2.addWidget(self.frDataButtons)
 
@@ -367,15 +364,21 @@ class Ui_MainWindow(object):
         self.menu.setObjectName(u"menu")
         self.menu_2 = QMenu(self.menubar)
         self.menu_2.setObjectName(u"menu_2")
+        self.menu_3 = QMenu(self.menubar)
+        self.menu_3.setObjectName(u"menu_3")
         MainWindow.setMenuBar(self.menubar)
 
         self.menubar.addAction(self.menu.menuAction())
         self.menubar.addAction(self.menu_2.menuAction())
+        self.menubar.addAction(self.menu_3.menuAction())
         self.menu.addAction(self.actChoiceFile)
         self.menu.addAction(self.actChoiceFiles)
         self.menu_2.addAction(self.actShowSettings)
+        self.menu_3.addAction(self.actEditRow)
 
         self.retranslateUi(MainWindow)
+        self.btnChoiceFile.clicked.connect(self.actChoiceFile.trigger)
+        self.btnEditRow.clicked.connect(self.actEditRow.trigger)
 
         self.tabData.setCurrentIndex(0)
         self.tabInfo.setCurrentIndex(0)
@@ -391,6 +394,7 @@ class Ui_MainWindow(object):
         self.actChoiceFile.setText(QCoreApplication.translate("MainWindow", u"\u0418\u043c\u043f\u043e\u0440\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043e\u0434\u0438\u043d \u0444\u0430\u0439\u043b", None))
         self.actChoiceFiles.setText(QCoreApplication.translate("MainWindow", u"\u0418\u043c\u043f\u043e\u0440\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043d\u0435\u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0444\u0430\u0439\u043b\u043e\u0432", None))
         self.actShowSettings.setText(QCoreApplication.translate("MainWindow", u"\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438", None))
+        self.actEditRow.setText(QCoreApplication.translate("MainWindow", u"\u0420\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u0441\u0442\u0440\u043e\u043a\u0443", None))
         self.label_6.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700; color:#00aa00;\">\u0418\u0441\u0445\u043e\u0434\u043d\u044b\u0435 \u0434\u0430\u043d\u043d\u044b\u0435</span></p></body></html>", None))
         self.label_2.setText(QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0438\u043f \u0444\u0430\u0439\u043b\u0430", None))
         self.cbFileType.setItemText(0, QCoreApplication.translate("MainWindow", u"Excel", None))
@@ -406,8 +410,7 @@ class Ui_MainWindow(object):
 
         self.pushButton.setText(QCoreApplication.translate("MainWindow", u"\u0421\u043d\u044f\u0442\u044c \u0432\u044b\u0434\u0435\u043b\u0435\u043d\u0438\u0435", None))
         self.pushButton_2.setText(QCoreApplication.translate("MainWindow", u"\u0423\u0434\u0430\u043b\u0438\u0442\u044c \u0432\u044b\u0434\u0435\u043b\u0435\u043d\u043d\u043e\u0435", None))
-        self.pushButton_3.setText(QCoreApplication.translate("MainWindow", u"\u041e\u0442\u043c\u0435\u043d\u0438\u0442\u044c", None))
-        self.pushButton_4.setText(QCoreApplication.translate("MainWindow", u"\u0412\u0435\u0440\u043d\u0443\u0442\u044c", None))
+        self.btnEditRow.setText(QCoreApplication.translate("MainWindow", u"\u0420\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u0441\u0442\u0440\u043e\u043a\u0443", None))
 #if QT_CONFIG(tooltip)
         self.tabData.setToolTip(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><br/></p></body></html>", None))
 #endif // QT_CONFIG(tooltip)
@@ -425,5 +428,6 @@ class Ui_MainWindow(object):
         self.btnSave.setText(QCoreApplication.translate("MainWindow", u"\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c", None))
         self.menu.setTitle(QCoreApplication.translate("MainWindow", u"\u0424\u0430\u0439\u043b", None))
         self.menu_2.setTitle(QCoreApplication.translate("MainWindow", u"\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438", None))
+        self.menu_3.setTitle(QCoreApplication.translate("MainWindow", u"\u041f\u0440\u0430\u0432\u043a\u0430", None))
     # retranslateUi
 

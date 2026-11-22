@@ -186,23 +186,6 @@ class DialogPreviewController:
             result_list.append(row_data)
         return result_list
 
-    #####################################
-    # Создание матрицы выделенных ячеек #
-    #####################################
-    def _create_rows_list(self, model: DataToPandas, rows: list)-> list[list]:
-        columns_list = model._data.columns.tolist()
-        result_list = []
-        for r in rows:
-            row_data = []
-            for col in columns_list:
-                c = int(col)
-                idx = model.index(r,c)
-                val = model.data(idx)
-                val = " ".join(str(val).split())
-                row_data.append(val)
-            result_list.append(row_data)
-        return result_list
-
 
     ######################################################
     # Получение заголовка из текущей таблицы             #

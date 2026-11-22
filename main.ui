@@ -305,7 +305,7 @@
             <property name="frameShadow">
              <enum>QFrame::Shadow::Raised</enum>
             </property>
-            <layout class="QHBoxLayout" name="horizontalLayout_3" stretch="0,0,0,0,0,1">
+            <layout class="QHBoxLayout" name="horizontalLayout_3" stretch="0,0,0,0,1">
              <property name="leftMargin">
               <number>0</number>
              </property>
@@ -365,7 +365,7 @@
               </widget>
              </item>
              <item>
-              <widget class="QPushButton" name="pushButton_3">
+              <widget class="QPushButton" name="btnEditRow">
                <property name="minimumSize">
                 <size>
                  <width>125</width>
@@ -373,20 +373,7 @@
                 </size>
                </property>
                <property name="text">
-                <string>Отменить</string>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QPushButton" name="pushButton_4">
-               <property name="minimumSize">
-                <size>
-                 <width>125</width>
-                 <height>0</height>
-                </size>
-               </property>
-               <property name="text">
-                <string>Вернуть</string>
+                <string>Редактировать строку</string>
                </property>
               </widget>
              </item>
@@ -660,8 +647,15 @@ QTabWidget::pane {
     </property>
     <addaction name="actShowSettings"/>
    </widget>
+   <widget class="QMenu" name="menu_3">
+    <property name="title">
+     <string>Правка</string>
+    </property>
+    <addaction name="actEditRow"/>
+   </widget>
    <addaction name="menu"/>
    <addaction name="menu_2"/>
+   <addaction name="menu_3"/>
   </widget>
   <action name="actSelectRows">
    <property name="text">
@@ -686,7 +680,48 @@ QTabWidget::pane {
     <string>Настройки</string>
    </property>
   </action>
+  <action name="actEditRow">
+   <property name="text">
+    <string>Редактировать строку</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
  </widget>
  <resources/>
- <connections/>
+ <connections>
+  <connection>
+   <sender>btnChoiceFile</sender>
+   <signal>clicked()</signal>
+   <receiver>actChoiceFile</receiver>
+   <slot>trigger()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>349</x>
+     <y>88</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>-1</x>
+     <y>-1</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>btnEditRow</sender>
+   <signal>clicked()</signal>
+   <receiver>actEditRow</receiver>
+   <slot>trigger()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>470</x>
+     <y>136</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>-1</x>
+     <y>-1</y>
+    </hint>
+   </hints>
+  </connection>
+ </connections>
 </ui>

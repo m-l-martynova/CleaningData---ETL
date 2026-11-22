@@ -96,7 +96,7 @@ QTabWidget::pane {
        </widget>
       </item>
       <item>
-       <widget class="QFrame" name="frame_2">
+       <widget class="QFrame" name="frButtons">
         <property name="frameShape">
          <enum>QFrame::Shape::StyledPanel</enum>
         </property>

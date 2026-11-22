@@ -3,18 +3,21 @@ import math
 import os
 import threading
 import time
+from typing import cast
 from PySide6.QtCore import QEventLoop, QObject, Qt, QThread, QTimer, Signal, Slot
-from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox, QPlainTextEdit, QProgressDialog
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox, QPlainTextEdit, QProgressDialog, QTableView
 
 from choice_sheets_contr import DialogChoiceSheetsController
 from data_to_pandas import DataToPandas
 from preview_contr import DialogPreviewController
 from setting_contr import DialogSettingsController
-from views import DialogChoiceSheets, DialogPreviewView, MainView, DialogSettings
+from edit_row_contr import DialogEditRowController
+from views import DialogChoiceSheets, DialogPreviewView, MainView, DialogSettings, DialogEditRow
 from util_data import (DataConfig, get_csv_info, get_data, get_excel_info, get_extension,
                        get_info_data_config, get_info_sheet_text)
-from util_qt import clear_tabwidget, customize_window_size, set_enabled_controls, set_model_to_table
+from util_qt import clear_tabwidget, customize_window_size, set_enabled_controls, set_model_to_table, create_dialog_question
 from util_common import AppConfig, get_str_nested_list, format_read_error
+
 
 ##################################################
 # Класс потока загрузки данных из больших файлов #
@@ -130,10 +133,11 @@ class MainController(QObject):
         self.view.tabInfo.currentChanged.connect(self._sync_tab_data)
 
         # Обработчик кнопки Выберите файл и пункта меню Импортировать файл
-        self.view.btnChoiceFile.clicked.connect(self.load_data)
         self.view.actChoiceFile.triggered.connect(self.load_data)
         # Пункт меню Настройки
         self.view.actShowSettings.triggered.connect(self.show_setting)
+        # Кнопка и пункт меню Редактировать строку
+        self.view.actEditRow.triggered.connect(self.show_edit_row)
 
         # Обработчик выбора космобокса Тип файла
         self.view.cbFileType.currentTextChanged.connect(self.on_cb_file_type_changed)
@@ -282,9 +286,32 @@ class MainController(QObject):
 
             # Если есть битые строки в файле CSV или ошибки
             if bad_lines_list:
-                msg = get_str_nested_list(bad_lines_list)
-                QMessageBox.warning(self.view, 'Предупреждение',
-                                    f'При загрузке файла получены сообщения:\n{msg}')
+                #msg = get_str_nested_list(bad_lines_list)
+                msg_list = get_str_nested_list(bad_lines_list)
+                msg: str = ''
+                ex_str = 'Exception: '
+                skip_str = 'Skipping line'
+                bad_lines: list = []
+                for m in msg_list:
+                    if m.startswith(ex_str):
+                        msg = f'{msg}\n{m.removeprefix(ex_str).strip()}'
+                    elif m.startswith(skip_str):
+                        msg = f'{msg}\nВозникла ошибка в строке {m.removeprefix(skip_str).strip()}. Рекомендуется импортировать файл CSV движком  «python».'
+                    else:
+                        bad_lines.append(m)
+                if not bad_lines:
+                    QMessageBox.warning(self.view, 'Предупреждение',
+                                        f'При загрузке файла получены сообщения:{msg}')
+                if bad_lines and self.data_config.file_type == 'CSV':
+                    msb = create_dialog_question(self.view, 'При импорте данных обнаружены битые строки. Хотите просмотреть?')
+                    reply = msb.exec()
+                    if reply == QMessageBox.StandardButton.Ok:
+                        pass
+                        # Передаем bad_lines, колонки основного датафрейма и разделитель, которым читали файл
+                        #dialog = BadLinesDialog(bad_lines, list(df.columns), sep=self.data_config.csv_separator, parent=self.view)
+                        #if dialog.exec() == QDialog.DialogCode.Accepted and dialog.fixed_df is not None:
+                            #df = pd.concat([df, dialog.fixed_df], ignore_index=True)
+
         except Exception as e:
             QMessageBox.critical(self.view, 'Ошибка', f'При выводе данных в таблицу произошла ошибка:\n{e}')
 
@@ -404,7 +431,7 @@ class MainController(QObject):
 
             # Создаем ДИАЛОГ ПРЕДПРОСМОТРА EXCEL
             # (чтобы пользователь мог указать заголовки для листов и т.д.)
-            dialog_preview_veiw = DialogPreviewView(self.data_config.file_type, parent=self.view)
+            dialog_preview_veiw = DialogPreviewView(parent=self.view)
             dialog_preview_veiw.setWindowTitle(f'Предварительный просмотр {self.file_path}')
             dialog_preview_contr = DialogPreviewController(dialog_preview_veiw, parent_width=self.view.width(),
                                                           data_config=self.data_config,
@@ -460,10 +487,28 @@ class MainController(QObject):
                 progress.close()
 
 
+    ##################################################
+    # Показать диалог Настройки #
+    ##################################################
     def show_setting(self):
         dialog_settings = DialogSettings(parent=self.view)
         dialog_settings_contr = DialogSettingsController(dialog_settings, self.app_config)
         dialog_settings.finished.connect(dialog_settings.deleteLater)
-        result_dialog = dialog_settings.exec()
-        if result_dialog == QDialog.DialogCode.Accepted:
+        if dialog_settings.exec() == QDialog.DialogCode.Accepted:
             self.app_config = dialog_settings_contr.get_app_config()
+
+
+    ########################################
+    # Показать диалог Редактировать строку #
+    ########################################
+    def show_edit_row(self):
+        cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
+        current_index = cur_table.currentIndex()
+        # Передаём стандартный QModelIndex в контроллер
+        if current_index.isValid():
+            dialog_edit_row = DialogEditRow(parent=self.view)
+            dialog_edit_row_contr = DialogEditRowController(dialog_edit_row, current_index)
+            dialog_edit_row_contr.fill_data()
+            dialog_edit_row.finished.connect(dialog_edit_row.deleteLater)
+            if dialog_edit_row.exec() == QDialog.DialogCode.Accepted:
+                pass

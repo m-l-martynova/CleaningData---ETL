@@ -6,6 +6,7 @@ from ui_main import Ui_MainWindow
 from ui_preview import Ui_DialogPreview
 from ui_dialog_simple_template import Ui_DialogSimpleTemplate
 from ui_settings import Ui_DialogSettings
+from ui_edit_row import Ui_DialogEditRow
 
 # Главное окно
 class MainView(QMainWindow, Ui_MainWindow):
@@ -25,7 +26,7 @@ class MainView(QMainWindow, Ui_MainWindow):
 
 # Загрузка файлов Excel и CSV
 class DialogPreviewView(QDialog, Ui_DialogPreview):
-    def __init__(self, mode: str, parent=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
         self.setupUi(self)
         self.tabData.clear()
@@ -55,3 +56,9 @@ class DialogSettings(QDialog, Ui_DialogSettings):
         validator = QRegularExpressionValidator(QRegularExpression(r"\d*"), self)
         self.count_rows_preview.setValidator(validator)
         self.count_rows.setValidator(validator)
+
+# Ручное редактирование строки
+class DialogEditRow(QDialog, Ui_DialogEditRow):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setupUi(self)

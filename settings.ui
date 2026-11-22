@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>442</width>
-    <height>484</height>
+    <height>510</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -369,11 +369,18 @@ QTabWidget::pane {
              <item>
               <widget class="QCheckBox" name="dtype">
                <property name="text">
-                <string>Читать как текст (сохранять ведущие нули)</string>
+                <string>Читать как текст Excel файлы (сохранять ведущие нули)</string>
                </property>
               </widget>
              </item>
             </layout>
+           </widget>
+          </item>
+          <item>
+           <widget class="QCheckBox" name="csv_unescape">
+            <property name="text">
+             <string>Очищать HTML-коды в тексте CSV файлов</string>
+            </property>
            </widget>
           </item>
           <item>

@@ -1,7 +1,7 @@
 import pandas as pd
 import gc
 from PySide6.QtGui import QPalette
-from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QApplication,
+from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QApplication, QLayout,
                                QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit, QMessageBox)
 from data_to_pandas import DataToPandas
 
@@ -146,3 +146,25 @@ def create_dialog_question(parent: QWidget, text: str) -> QMessageBox:
     cancel_button = msg_box.button(QMessageBox.StandardButton.Cancel)
     cancel_button.setText("Отмена")
     return msg_box
+
+#############################################
+#Полностью удаляет все виджеты, спейсеры    #
+#и вложенные компоновщики из любого QLayout #
+#############################################
+def clear_layout(layout: QLayout | None) -> None:
+    if layout is None:
+        return
+    while layout.count():
+        item = layout.takeAt(0)
+        if item is None:
+            continue
+        # Если внутри лежит обычный виджет (QLabel, QLineEdit, QPushButton и т.д.)
+        widget = item.widget()
+        if widget is not None:
+            widget.setParent(None)
+            widget.deleteLater()
+        # Если внутри лежит вложенный QLayout (например, QHBoxLayout внутри QVBoxLayout)
+        child_layout = item.layout()
+        if child_layout is not None:
+            clear_layout(child_layout)
+            child_layout.deleteLater()
