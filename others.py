@@ -809,3 +809,93 @@ def _clear_tabwidget (tab_widget: QTabWidget):
     # Принудительно вызываем сборщик мусора
     # (возможно это избыточно, надо посмотреть)
     gc.collect()
+
+
+    # Вариант переопределения метода setData для кастомной модели DataToPandas
+    ####################################################################
+    # Записывает новое значение в ячейку DataFrame и обновляет таблицу #
+    # с учётом типа столбца и пустых значений                          #
+    ####################################################################
+    def setData(self, index: QModelIndex, value, role: int = Qt.ItemDataRole.EditRole) -> bool:
+        """Записывает новое значение в ячейку DataFrame и обновляет таблицу."""
+        if not index.isValid() or role != Qt.ItemDataRole.EditRole:
+            return False
+
+        row = index.row()
+        col = index.column()
+
+        # Сохраняем исходный тип данных столбца (число, дата или строка)
+        col_dtype = self._data.dtypes.iloc[col]
+        try:
+            if pd.api.types.is_integer_dtype(col_dtype):
+                value = int(value) if str(value).strip() != "" else 0
+            elif pd.api.types.is_float_dtype(col_dtype):
+                value = float(str(value).replace(",", ".")) if str(value).strip() != "" else 0.0
+        except ValueError:
+            return False  # Не даём записать буквы в числовой столбец
+
+        # Правильная запись по числовым индексам в pandas DataFrame
+        self._data.iloc[row, col] = value
+
+        self.dataChanged.emit(index, index, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole])
+        return True
+
+# Кастомные классы отмены (Google)
+# Отказалась в пользу единой группы стеков отмены для главного окна
+    from PySide6.QtGui import QUndoCommand
+    class UndoRedoEditRow(QUndoCommand):
+        def __init__(self, model, row: int, old_values: list, new_values: list):
+            super().__init__(f"Изменение строки {row}")
+            self.model = model
+            self.row = row
+            self.old_values = old_values
+            self.new_values = new_values
+
+        def undo(self):
+            """Откат (Ctrl+Z): возвращаем старые значения строки."""
+            for col, val in enumerate(self.old_values):
+                self.model.setData(self.model.index(self.row, col), val)
+
+        def redo(self):
+            """Применение / Повтор (Ctrl+Y): записываем новые значения."""
+            for col, val in enumerate(self.new_values):
+                self.model.setData(self.model.index(self.row, col), val)
+
+
+class MoveRowToMainCommand(QUndoCommand):
+    """Команда переноса очищенной строки из буфера в главную таблицу."""
+    def __init__(self, buffer_model, buffer_row: int, raw_row_data, main_model, clean_row_data):
+        super().__init__("перенос строки в таблицу")
+        self.buffer_model = buffer_model
+        self.buffer_row = buffer_row
+        self.raw_row_data = raw_row_data      # копия исходной строки из буфера
+        self.main_model = main_model
+        self.clean_row_data = clean_row_data  # готовая строка для главной таблицы
+
+    def redo(self):
+        self.buffer_model.remove_row(self.buffer_row)
+        self.main_model.append_row(self.clean_row_data)
+
+    def undo(self):
+        self.main_model.remove_last_row()
+        self.buffer_model.insert_row(self.buffer_row, self.raw_row_data)
+
+
+    ################################
+    # Данные для отрисовки таблицы #
+    ################################
+    # вариант class DataToPandas(QAbstractTableModel):
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        # Обрабатываем обе роли, чтобы не терять сырые данные
+        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole):
+            row = index.row()
+            col = index.column()
+            val = self._data.iloc[row, col]
+            # Если это NaN или None, возвращаем пустую строку
+            if pd.isna(val):
+                return ""
+            return str(val)
+        return None
+

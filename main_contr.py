@@ -6,7 +6,7 @@ import time
 from typing import cast
 from PySide6.QtCore import QEventLoop, QObject, Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox, QPlainTextEdit, QProgressDialog, QTableView
-
+from PySide6.QtGui import QUndoStack, QKeySequence, QUndoGroup
 from choice_sheets_contr import DialogChoiceSheetsController
 from data_to_pandas import DataToPandas
 from preview_contr import DialogPreviewController
@@ -15,7 +15,8 @@ from edit_row_contr import DialogEditRowController
 from views import DialogChoiceSheets, DialogPreviewView, MainView, DialogSettings, DialogEditRow
 from util_data import (DataConfig, get_csv_info, get_data, get_excel_info, get_extension,
                        get_info_data_config, get_info_sheet_text)
-from util_qt import clear_tabwidget, customize_window_size, set_enabled_controls, set_model_to_table, create_dialog_question
+from util_qt import (clear_tabwidget, clear_table, customize_window_size, set_enabled_controls, set_model_to_table,
+                     create_dialog_question)
 from util_common import AppConfig, get_str_nested_list, format_read_error
 
 
@@ -115,6 +116,11 @@ class DataLoaderThread(QThread):
 ##############################
 ##############################
 class MainController(QObject):
+    # Глубина отмены.
+    UNDO_LIMIT = 30
+    TYPE_FILE_DICT = {'Excel': '(*.xlsx *.xls *.xlsb *.xlsm)', 'CSV': '(*.csv)', 'Ods': '(*.ods)'}
+    SAVE_FILE_DICT = {"Excel": "(*.xlsx *.xlsm)", "CSV": "(*.csv)", "Ods": "(*.ods)",}
+
     def __init__(self, model: DataToPandas):
         self.model = model
         self.view = MainView()
@@ -128,6 +134,34 @@ class MainController(QObject):
         # Текущий индекс вкладок с данными и информацией
         self._current_idx_tabs = 0
 
+        # Отмена действий
+        # Создаём единую группу стеков отмены для главного окна
+        self.undo_group = QUndoGroup(self.view)
+        # Словарь стеков отмены: {имя листа: его личный QUndoStack}
+        self.undo_stacks_dict: dict[str, QUndoStack] = {}
+
+        # Привязываем actUndo и actRedo из Qt Designer к undo_group
+        self.view.actUndo.triggered.connect(self.undo_group.undo)
+        self.view.actUndo.setShortcut(QKeySequence.StandardKey.Undo)
+        self.view.actRedo.triggered.connect(self.undo_group.redo)
+        self.view.actRedo.setShortcuts(QKeySequence.StandardKey.Redo)
+        # Устанавливаем доступность контролов Undo Redo
+        self.view.actUndo.setEnabled(False)
+        self.view.actRedo.setEnabled(False)
+        self.undo_group.canUndoChanged.connect(self.view.actUndo.setEnabled)
+        self.undo_group.canRedoChanged.connect(self.view.actRedo.setEnabled)
+        # Автоматически обновляем текст ("Отменить Изменение ячейки (0, 1)")
+        self.undo_group.undoTextChanged.connect(
+            lambda text: self.view.actUndo.setText(f"Отменить {text}" if text else "Отменить")
+        )
+        self.undo_group.redoTextChanged.connect(
+            lambda text: self.view.actRedo.setText(f"Повторить {text}" if text else "Повторить")
+        )
+
+        # Следим за переключением и закрытием вкладки tabData
+        self.view.tabData.currentChanged.connect(self.on_tab_data_changed)
+        self.view.tabData.tabCloseRequested.connect(self.close_tab)
+
         # Связываем сигналы от вкладок
         self.view.tabData.currentChanged.connect(self._sync_tab_info)
         self.view.tabInfo.currentChanged.connect(self._sync_tab_data)
@@ -138,6 +172,8 @@ class MainController(QObject):
         self.view.actShowSettings.triggered.connect(self.show_setting)
         # Кнопка и пункт меню Редактировать строку
         self.view.actEditRow.triggered.connect(self.show_edit_row)
+        # Кнопка и пункт меню Сохранить
+        self.view.actSave.triggered.connect(self.save_to_file)
 
         # Обработчик выбора космобокса Тип файла
         self.view.cbFileType.currentTextChanged.connect(self.on_cb_file_type_changed)
@@ -155,6 +191,10 @@ class MainController(QObject):
             return ""
         return self.view.tabData.tabText(self._current_idx_tabs)
 
+    def get_current_undo_stack(self) -> QUndoStack | None:
+        """Удобный метод, чтобы получить стек активной вкладки при открытии редактора строки."""
+        return self.undo_group.activeStack()
+
     ##########################
     # Закрываем главное окно #
     ##########################
@@ -168,6 +208,27 @@ class MainController(QObject):
             # Ждем завершения потока (максимум 3 секунды, чтобы не зависнуть навечно)
             self.data_loader_thread.wait(3000)
             QApplication.restoreOverrideCursor()
+
+
+    def on_tab_data_changed(self, index: int):
+        sheet_name = self.view.tabData.tabText(index)
+        # При смене вкладки переключаем активный стек в QUndoGroup
+        stack = self.undo_stacks_dict.get(sheet_name)
+        # Если вкладок нет (index == -1), передастся None, и кнопки Undo/Redo сами станут серыми
+        if stack:
+            self.undo_group.setActiveStack(stack)
+
+    def close_tab(self, index: int):
+        # Очистка памяти при закрытии вкладки.
+        # Берём имя и таблицу именно той вкладки, на крестик которой нажали (index).
+        sheet_name = self.view.tabData.tabText(index)
+        cur_table = cast(QTableView, self.view.tabData.widget(index))
+        # Удаляем стек из группы и словаря (он удалится сам вместе с cur_table, так как cur_table — его parent)
+        if stack := self.undo_stacks_dict.pop(sheet_name, None):
+            self.undo_group.removeStack(stack)
+        clear_table(cur_table)
+        self.view.tabData.removeTab(index)
+
 
     #########################
     # Синхронизация вкладок #
@@ -185,6 +246,7 @@ class MainController(QObject):
         self.view.tabData.blockSignals(True)
         self.view.tabData.setCurrentIndex(index)
         self.view.tabData.blockSignals(False)
+
 
     ##########################################
     # Обработка чекбокса Загружать все листы #
@@ -253,13 +315,19 @@ class MainController(QObject):
             self.data_config = new_data_config
 
             # Очищаем закладки
+            self.view.tabData.blockSignals(True)
+            self.view.tabInfo.blockSignals(True)
             clear_tabwidget(self.view.tabData)
             self.view.tabInfo.clear()
             # ВЫВОДИМ ДАННЫЕ НА ЗАКЛАДКИ tabData и tabInfo
             for sheet_name, df in data.items():
                 if df.empty:
                     continue
-                cur_table = set_model_to_table(df, self.width_table)
+                # Создаём личный стек отмены для этой вкладки
+                stack = QUndoStack(self.undo_group)
+                stack.setUndoLimit(self.UNDO_LIMIT)
+                self.undo_stacks_dict[sheet_name] = stack
+                cur_table = set_model_to_table(df, self.width_table, stack)
                 if cur_table is not None:
                     self.view.tabData.addTab(cur_table, str(sheet_name))
                     # Создание закладок для информации
@@ -276,6 +344,10 @@ class MainController(QObject):
                 self.view.tabData.setCurrentIndex(0)
             if self.view.tabInfo.count() > 0:
                 self.view.tabInfo.setCurrentIndex(0)
+            # Активируем стек отмены
+            stack = self.undo_stacks_dict.get(self._current_sheet_name)
+            if stack:
+                self.undo_group.setActiveStack(stack)
 
             # Делаем прогрессбар невидимым
             self.view.progressBar.setVisible(False)
@@ -314,6 +386,10 @@ class MainController(QObject):
 
         except Exception as e:
             QMessageBox.critical(self.view, 'Ошибка', f'При выводе данных в таблицу произошла ошибка:\n{e}')
+        finally:
+            self.view.tabData.blockSignals(False)
+            self.view.tabInfo.blockSignals(False)
+
 
     ################################################
     # Загрузка файла данных (.xlsx, .xls или .csv) #
@@ -323,8 +399,7 @@ class MainController(QObject):
         self.width_table = self.view.width() - self.view.frRight.width() - 20
 
         # Определяем тип файла
-        type_file_dict = {'Excel': '(*.xlsx *.xls *.xlsb *.xlsm)', 'CSV': '(*.csv)', 'Ods': '(*.ods)'}
-        extension: str = type_file_dict[self.view.cbFileType.currentText()]
+        extension: str = self.TYPE_FILE_DICT[self.view.cbFileType.currentText()]
 
         self.file_path, _ = QFileDialog.getOpenFileName(self.view, f"Открыть {self.view.cbFileType.currentText()}", "", extension)
         if not self.file_path:
@@ -368,6 +443,8 @@ class MainController(QObject):
                     self.app_config.parser_config.excel_engine = engine
                     if self.big_size:
                         self.app_config.parser_config.search_dimension = False
+                    else:
+                        self.app_config.parser_config.search_dimension = True
                 else:
                     key_engine = file_ext.strip('.')
                     key_engine = f'{key_engine}_engine'
@@ -502,13 +579,64 @@ class MainController(QObject):
     # Показать диалог Редактировать строку #
     ########################################
     def show_edit_row(self):
+        active_stack = self.undo_group.activeStack()
         cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
         current_index = cur_table.currentIndex()
         # Передаём стандартный QModelIndex в контроллер
         if current_index.isValid():
             dialog_edit_row = DialogEditRow(parent=self.view)
-            dialog_edit_row_contr = DialogEditRowController(dialog_edit_row, current_index)
-            dialog_edit_row_contr.fill_data()
+            dialog_edit_row_contr = DialogEditRowController(dialog_edit_row, current_index, active_stack)
+            dialog_edit_row_contr.fill_data_row()
             dialog_edit_row.finished.connect(dialog_edit_row.deleteLater)
             if dialog_edit_row.exec() == QDialog.DialogCode.Accepted:
                 pass
+
+
+    def save_to_file(self):
+        if self.view.tabData.count() == 0:
+            return
+        file_filter = ";;".join(f"{name} {ext}" for name, ext in self.SAVE_FILE_DICT.items())
+        # Вызываем диалог сохранения
+        file_path, selected_filter = QFileDialog.getSaveFileName(self.view,"Сохранить файл", "",
+                                                                 # Сюда можно подставить путь/имя по умолчанию, например "result.xlsx"
+                                                                file_filter,
+                                                                )
+        if not file_path:
+            return
+
+        sheets_to_save: dict[str, pd.DataFrame] = {}
+        for i in range(self.view.tabData.count()):
+            sheet_name = self.view.tabData.tabText(i)
+            cur_table = cast(QTableView, self.view.tabData.widget(i))
+        if cur_table is not None and cur_table.model() is not None:
+            cur_model = cast(DataToPandas, cur_table.model())
+            sheets_to_save[sheet_name] = cur_model._data
+
+        if not sheets_to_save:
+            return
+
+        ext = os.path.splitext(file_path)[1].lower()
+
+        try:
+            if ext in (".xlsx", ".xlsm"):
+                with pd.ExcelWriter(file_path, engine="openpyxl") as writer:
+                    for sheet_name, df in sheets_to_save.items():
+                        df.to_excel(writer, sheet_name=sheet_name, index=False)
+
+            elif ext == ".ods":
+                with pd.ExcelWriter(file_path, engine="odf") as writer:
+                    for sheet_name, df in sheets_to_save.items():
+                        df.to_excel(writer, sheet_name=sheet_name, index=False)
+
+            elif ext == ".csv":
+                sheet_name, df = next(iter(sheets_to_save.items()))
+                if df is not None:
+                    df.to_csv(file_path, index=False, encoding="utf-8-sig", sep=";")
+
+            QMessageBox.information(self.view, "Успех", "Файл успешно сохранен!")
+
+        except Exception as e:
+            QMessageBox.critical(self.view, "Ошибка сохранения", f"Не удалось сохранить файл:\n{e}")
+
+
+

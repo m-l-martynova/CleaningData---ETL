@@ -1,9 +1,12 @@
 import pandas as pd
 import gc
-from PySide6.QtGui import QPalette
+from PySide6.QtGui import QPalette, QUndoStack
+from PySide6.QtCore import QAbstractProxyModel
 from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QApplication, QLayout,
-                               QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit, QMessageBox)
+                               QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit, QMessageBox,
+                               QAbstractItemView)
 from data_to_pandas import DataToPandas
+
 
 #############################################################
 # Выравнивание колонок для таблиц с листами Excel в tabData #
@@ -43,9 +46,16 @@ def customize_window_size(parent: QWidget, dialog_view: QDialog, percent_width: 
 ################################
 # Передача данных в QTableView #
 ################################
-def set_model_to_table(df: pd.DataFrame, width_table: int) -> QTableView | None:
-    cur_model = DataToPandas(df)
+def set_model_to_table(df: pd.DataFrame, width_table: int, undo_stack: QUndoStack | None = None) -> QTableView | None:
+    cur_model = DataToPandas(df, undo_stack=undo_stack)
     cur_table = QTableView()
+
+    # Включаем редактирование по двойному клику, клавише Enter/F2 и т.д.
+    cur_table.setEditTriggers(
+        QAbstractItemView.EditTrigger.DoubleClicked |
+        QAbstractItemView.EditTrigger.EditKeyPressed |
+        QAbstractItemView.EditTrigger.AnyKeyPressed
+    )
     cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
     cur_table.setSelectionMode(QTableView.SelectionMode.MultiSelection)
 
@@ -70,6 +80,33 @@ def set_model_to_table(df: pd.DataFrame, width_table: int) -> QTableView | None:
 # Очистка данных в QTableView #
 # (после больших файлов)      #
 ###############################
+def clear_table(table: QTableView | None) -> None:
+    """Безопасно отвязывает модель (включая прокси-модели), очищает DataFrame и освобождает память."""
+    if table is None:
+        return
+
+    sel_model = table.selectionModel()
+    model = table.model()
+    table.setModel(None)
+
+    if sel_model is not None:
+        sel_model.deleteLater()
+
+    # Разматываем цепочку прокси-моделей (если в будущем появятся сортировка или фильтры)
+    while isinstance(model, QAbstractProxyModel):
+        proxy = model
+        model = proxy.sourceModel()
+        proxy.setSourceModel(None) # type: ignore[arg-type]
+        if proxy.parent() is None:
+            proxy.deleteLater()
+
+    # Очищаем саму исходную модель DataToPandas
+    if model is not None:
+        if isinstance(model, DataToPandas):
+            model.clear_data()
+        if hasattr(model, "deleteLater") and model.parent() is None:
+            model.deleteLater()
+
 def clear_tabwidget(tab_widget: QTabWidget):
     if tab_widget.count() == 0:
         return
@@ -79,15 +116,7 @@ def clear_tabwidget(tab_widget: QTabWidget):
         if tab is None:
             continue
         for table in tab.findChildren(QTableView):
-            model = table.model()
-            table.setModel(None)  # Отвязываем модель от отображения
-            if model is not None:
-                # Очищаем тяжелый DataFrame внутри модели
-                if isinstance(model, DataToPandas):
-                    model.clear_data()
-                # Проверяем, что это именно объект Qt (имеет метод deleteLater)
-                if hasattr(model, 'deleteLater') and model.parent() is None:
-                    model.deleteLater()
+            clear_table(table)
         # Удаляем саму вкладку
         tab_widget.removeTab(i)
         tab.deleteLater()
@@ -147,10 +176,10 @@ def create_dialog_question(parent: QWidget, text: str) -> QMessageBox:
     cancel_button.setText("Отмена")
     return msg_box
 
-#############################################
-#Полностью удаляет все виджеты, спейсеры    #
-#и вложенные компоновщики из любого QLayout #
-#############################################
+##############################################
+# Полностью удаляет все виджеты, спейсеры    #
+# и вложенные компоновщики из любого QLayout #
+##############################################
 def clear_layout(layout: QLayout | None) -> None:
     if layout is None:
         return

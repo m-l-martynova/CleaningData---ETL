@@ -24,7 +24,7 @@ class Ui_DialogSettings(object):
     def setupUi(self, DialogSettings):
         if not DialogSettings.objectName():
             DialogSettings.setObjectName(u"DialogSettings")
-        DialogSettings.resize(442, 484)
+        DialogSettings.resize(442, 510)
         self.verticalLayout = QVBoxLayout(DialogSettings)
         self.verticalLayout.setObjectName(u"verticalLayout")
         self.verticalLayout.setContentsMargins(0, 0, 0, 0)
@@ -213,6 +213,11 @@ class Ui_DialogSettings(object):
 
         self.verticalLayout_3.addWidget(self.frCheckBoxOnly)
 
+        self.csv_unescape = QCheckBox(self.sheetParsing)
+        self.csv_unescape.setObjectName(u"csv_unescape")
+
+        self.verticalLayout_3.addWidget(self.csv_unescape)
+
         self.frBigFile = QFrame(self.sheetParsing)
         self.frBigFile.setObjectName(u"frBigFile")
         self.frBigFile.setFrameShape(QFrame.Shape.StyledPanel)
@@ -312,8 +317,9 @@ class Ui_DialogSettings(object):
         self.label_8.setText(QCoreApplication.translate("DialogSettings", u"\u041a\u043e\u043b\u0438\u0447\u0435\u0441\u0442\u0432\u043e \u0441\u0442\u0440\u043e\u043a \u0434\u043b\u044f \u0433\u043b\u0430\u0432\u043d\u043e\u0433\u043e \u043e\u043a\u043d\u0430", None))
         self.chb_count_rows_preview.setText(QCoreApplication.translate("DialogSettings", u"\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0442\u044c \u0432\u0441\u0435 \u0441\u0442\u0440\u043e\u043a\u0438 \u0432 \u0440\u0435\u0436\u0438\u043c\u0435 \u043f\u0440\u0435\u0434\u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440\u0430", None))
         self.chb_count_rows.setText(QCoreApplication.translate("DialogSettings", u"\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0442\u044c \u0432\u0441\u0435 \u0441\u0442\u0440\u043e\u043a\u0438 \u0432 \u0433\u043b\u0430\u0432\u043d\u043e\u043c \u043e\u043a\u043d\u0435", None))
-        self.search_dimension.setText(QCoreApplication.translate("DialogSettings", u"\u041d\u0435 \u043e\u043f\u0440\u0435\u0434\u0435\u043b\u044f\u0442\u044c \u0440\u0430\u0437\u043c\u0435\u0440\u043d\u043e\u0441\u0442\u044c \u0432 \u043f\u0440\u0435\u0434\u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440\u0435 \u0434\u043b\u044f \u0431\u043e\u043b\u044c\u0448\u0438\u0445 \u0444\u0430\u0439\u043b\u043e\u0432", None))
-        self.dtype.setText(QCoreApplication.translate("DialogSettings", u"\u0427\u0438\u0442\u0430\u0442\u044c \u043a\u0430\u043a \u0442\u0435\u043a\u0441\u0442 (\u0441\u043e\u0445\u0440\u0430\u043d\u044f\u0442\u044c \u0432\u0435\u0434\u0443\u0449\u0438\u0435 \u043d\u0443\u043b\u0438)", None))
+        self.search_dimension.setText(QCoreApplication.translate("DialogSettings", u"\u041e\u043f\u0440\u0435\u0434\u0435\u043b\u044f\u0442\u044c \u0440\u0430\u0437\u043c\u0435\u0440\u043d\u043e\u0441\u0442\u044c \u0432 \u043f\u0440\u0435\u0434\u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440\u0435", None))
+        self.dtype.setText(QCoreApplication.translate("DialogSettings", u"\u0427\u0438\u0442\u0430\u0442\u044c \u043a\u0430\u043a \u0442\u0435\u043a\u0441\u0442 Excel \u0444\u0430\u0439\u043b\u044b (\u0441\u043e\u0445\u0440\u0430\u043d\u044f\u0442\u044c \u0432\u0435\u0434\u0443\u0449\u0438\u0435 \u043d\u0443\u043b\u0438)", None))
+        self.csv_unescape.setText(QCoreApplication.translate("DialogSettings", u"\u041e\u0447\u0438\u0449\u0430\u0442\u044c HTML-\u043a\u043e\u0434\u044b \u0432 \u0442\u0435\u043a\u0441\u0442\u0435 CSV \u0444\u0430\u0439\u043b\u043e\u0432", None))
         self.label_9.setText(QCoreApplication.translate("DialogSettings", u"\u0420\u0430\u0437\u043c\u0435\u0440 \u0431\u043e\u043b\u044c\u0448\u0438\u0445 \u0444\u0430\u0439\u043b\u043e\u0432 (\u041c\u0411)", None))
         self.tabData.setTabText(self.tabData.indexOf(self.sheetParsing), QCoreApplication.translate("DialogSettings", u"\u0427\u0442\u0435\u043d\u0438\u0435 \u0444\u0430\u0439\u043b\u043e\u0432", None))
         self.tabData.setTabText(self.tabData.indexOf(self.sheetCommon), QCoreApplication.translate("DialogSettings", u"\u041e\u0431\u0449\u0438\u0435", None))

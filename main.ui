@@ -611,7 +611,7 @@ QTabWidget::pane {
          <item>
           <widget class="QPushButton" name="btnSave">
            <property name="text">
-            <string>Сохранить</string>
+            <string>Сохранить в файл</string>
            </property>
            <property name="default">
             <bool>false</bool>
@@ -634,28 +634,33 @@ QTabWidget::pane {
      <height>22</height>
     </rect>
    </property>
-   <widget class="QMenu" name="menu">
+   <widget class="QMenu" name="menuFile">
     <property name="title">
      <string>Файл</string>
     </property>
     <addaction name="actChoiceFile"/>
     <addaction name="actChoiceFiles"/>
+    <addaction name="separator"/>
+    <addaction name="actSaveToFile"/>
    </widget>
-   <widget class="QMenu" name="menu_2">
+   <widget class="QMenu" name="menuSettings">
     <property name="title">
      <string>Настройки</string>
     </property>
     <addaction name="actShowSettings"/>
    </widget>
-   <widget class="QMenu" name="menu_3">
+   <widget class="QMenu" name="menuEdit">
     <property name="title">
      <string>Правка</string>
     </property>
     <addaction name="actEditRow"/>
+    <addaction name="separator"/>
+    <addaction name="actUndo"/>
+    <addaction name="actRedo"/>
    </widget>
-   <addaction name="menu"/>
-   <addaction name="menu_2"/>
-   <addaction name="menu_3"/>
+   <addaction name="menuFile"/>
+   <addaction name="menuSettings"/>
+   <addaction name="menuEdit"/>
   </widget>
   <action name="actSelectRows">
    <property name="text">
@@ -683,6 +688,39 @@ QTabWidget::pane {
   <action name="actEditRow">
    <property name="text">
     <string>Редактировать строку</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
+  <action name="actUndo">
+   <property name="text">
+    <string>Отменить</string>
+   </property>
+   <property name="shortcut">
+    <string>Ctrl+Z</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
+  <action name="actRedo">
+   <property name="text">
+    <string>Повторить</string>
+   </property>
+   <property name="shortcut">
+    <string>Ctrl+Y</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
+  <action name="actSaveToFile">
+   <property name="text">
+    <string>Сохранить в файл</string>
+   </property>
+   <property name="shortcut">
+    <string>Ctrl+S</string>
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::NoRole</enum>
@@ -716,6 +754,22 @@ QTabWidget::pane {
     <hint type="sourcelabel">
      <x>470</x>
      <y>136</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>-1</x>
+     <y>-1</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>btnSave</sender>
+   <signal>clicked()</signal>
+   <receiver>actSaveToFile</receiver>
+   <slot>trigger()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>921</x>
+     <y>671</y>
     </hint>
     <hint type="destinationlabel">
      <x>-1</x>

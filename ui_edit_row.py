@@ -55,18 +55,20 @@ class Ui_DialogEditRow(object):
         self.verticalLayout_2.setContentsMargins(0, 0, 0, 0)
         self.frCaptionLeft = QFrame(self.frLeft)
         self.frCaptionLeft.setObjectName(u"frCaptionLeft")
-        self.frCaptionLeft.setMinimumSize(QSize(0, 50))
-        self.frCaptionLeft.setMaximumSize(QSize(16777215, 140))
+        self.frCaptionLeft.setMinimumSize(QSize(0, 20))
+        self.frCaptionLeft.setMaximumSize(QSize(16777215, 75))
         self.frCaptionLeft.setFrameShape(QFrame.Shape.StyledPanel)
         self.frCaptionLeft.setFrameShadow(QFrame.Shadow.Raised)
-        self.horizontalLayout_5 = QHBoxLayout(self.frCaptionLeft)
-        self.horizontalLayout_5.setObjectName(u"horizontalLayout_5")
-        self.horizontalLayout_5.setContentsMargins(0, 0, 0, 0)
+        self.verticalLayout_4 = QVBoxLayout(self.frCaptionLeft)
+        self.verticalLayout_4.setObjectName(u"verticalLayout_4")
+        self.verticalLayout_4.setContentsMargins(0, 0, 0, 0)
         self.ptxtCaptionLeft = QPlainTextEdit(self.frCaptionLeft)
         self.ptxtCaptionLeft.setObjectName(u"ptxtCaptionLeft")
+        self.ptxtCaptionLeft.setMinimumSize(QSize(0, 70))
+        self.ptxtCaptionLeft.setMaximumSize(QSize(16777215, 70))
         self.ptxtCaptionLeft.setStyleSheet(u"background-color: transparent; border: none")
 
-        self.horizontalLayout_5.addWidget(self.ptxtCaptionLeft)
+        self.verticalLayout_4.addWidget(self.ptxtCaptionLeft)
 
 
         self.verticalLayout_2.addWidget(self.frCaptionLeft)
@@ -90,6 +92,7 @@ class Ui_DialogEditRow(object):
 
         self.verticalLayout_2.addWidget(self.frListView)
 
+        self.verticalLayout_2.setStretch(1, 1)
         self.splitter.addWidget(self.frLeft)
         self.line = QFrame(self.splitter)
         self.line.setObjectName(u"line")
@@ -106,7 +109,7 @@ class Ui_DialogEditRow(object):
         self.frCaptionRight = QFrame(self.frRight)
         self.frCaptionRight.setObjectName(u"frCaptionRight")
         self.frCaptionRight.setMinimumSize(QSize(0, 20))
-        self.frCaptionRight.setMaximumSize(QSize(16777215, 50))
+        self.frCaptionRight.setMaximumSize(QSize(16777215, 75))
         self.frCaptionRight.setFrameShape(QFrame.Shape.StyledPanel)
         self.frCaptionRight.setFrameShadow(QFrame.Shadow.Raised)
         self.horizontalLayout_6 = QHBoxLayout(self.frCaptionRight)
@@ -114,6 +117,7 @@ class Ui_DialogEditRow(object):
         self.horizontalLayout_6.setContentsMargins(0, 0, 0, 0)
         self.ptxtCaptionRight = QPlainTextEdit(self.frCaptionRight)
         self.ptxtCaptionRight.setObjectName(u"ptxtCaptionRight")
+        self.ptxtCaptionRight.setMinimumSize(QSize(0, 0))
         self.ptxtCaptionRight.setStyleSheet(u"background-color: transparent; border: none")
 
         self.horizontalLayout_6.addWidget(self.ptxtCaptionRight)
@@ -126,7 +130,7 @@ class Ui_DialogEditRow(object):
         self.scrollArea.setWidgetResizable(True)
         self.scrollAreaWidgetContents = QWidget()
         self.scrollAreaWidgetContents.setObjectName(u"scrollAreaWidgetContents")
-        self.scrollAreaWidgetContents.setGeometry(QRect(0, 0, 291, 394))
+        self.scrollAreaWidgetContents.setGeometry(QRect(0, 0, 291, 369))
         self.verticalLayout_5 = QVBoxLayout(self.scrollAreaWidgetContents)
         self.verticalLayout_5.setObjectName(u"verticalLayout_5")
         self.LayoutRight = QVBoxLayout()
@@ -138,6 +142,7 @@ class Ui_DialogEditRow(object):
 
         self.verticalLayout_3.addWidget(self.scrollArea)
 
+        self.verticalLayout_3.setStretch(1, 1)
         self.splitter.addWidget(self.frRight)
 
         self.horizontalLayout.addWidget(self.splitter)
@@ -166,13 +171,13 @@ class Ui_DialogEditRow(object):
         self.frame_3.setFrameShadow(QFrame.Shadow.Raised)
         self.horizontalLayout_8 = QHBoxLayout(self.frame_3)
         self.horizontalLayout_8.setObjectName(u"horizontalLayout_8")
-        self.horizontalLayout_8.setContentsMargins(0, 0, 0, 0)
-        self.btnLoadAll = QPushButton(self.frame_3)
-        self.btnLoadAll.setObjectName(u"btnLoadAll")
-        self.btnLoadAll.setMinimumSize(QSize(150, 0))
-        self.btnLoadAll.setMaximumSize(QSize(150, 16777215))
+        self.horizontalLayout_8.setContentsMargins(9, 0, 0, 0)
+        self.btnLoadSource = QPushButton(self.frame_3)
+        self.btnLoadSource.setObjectName(u"btnLoadSource")
+        self.btnLoadSource.setMinimumSize(QSize(290, 0))
+        self.btnLoadSource.setMaximumSize(QSize(210, 16777215))
 
-        self.horizontalLayout_8.addWidget(self.btnLoadAll)
+        self.horizontalLayout_8.addWidget(self.btnLoadSource)
 
 
         self.horizontalLayout_7.addWidget(self.frame_3)
@@ -219,10 +224,9 @@ class Ui_DialogEditRow(object):
 
     def retranslateUi(self, DialogEditRow):
         DialogEditRow.setWindowTitle(QCoreApplication.translate("DialogEditRow", u"\u0420\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 \u0441\u0442\u0440\u043e\u043a\u0438", None))
-        self.ptxtCaptionLeft.setPlainText(QCoreApplication.translate("DialogEditRow", u"\u0412 \u0441\u043f\u0438\u0441\u043a\u0435 \u043f\u0440\u0438\u0432\u0435\u0434\u0435\u043d\u044b \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f \u0438\u0437 \u044f\u0447\u0435\u0435\u043a \u0441\u0442\u0440\u043e\u043a\u0438. \u0412\u044b\u0434\u0435\u043b\u0438\u0442\u0435 \u0441\u0442\u0440\u043e\u043a\u0443 \u0438 \u043f\u0435\u0440\u0435\u0442\u0430\u0449\u0438\u0442\u0435 \u043d\u0430 \u043f\u043e\u043b\u0435 \u0441\u043f\u0440\u0430\u0432\u0430, \u0441\u043e\u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0443\u044e\u0449\u0435\u0435 \u043d\u0443\u0436\u043d\u043e\u0439 \u043a\u043e\u043b\u043e\u043d\u043a\u0435. \u041f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e \u043e\u0442\u043e\u0431\u0440\u0430\u0436\u0430\u044e\u0442\u0441\u044f \u0442\u043e\u043b\u044c\u043a\u043e \u0442\u0435 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f, \u043a\u043e\u0442\u043e\u0440\u044b\u0435 \u0440\u0430\u0441\u043f\u043e\u043b\u043e\u0436\u0435\u043d\u044b \u0432 \u0441\u0442\u043e\u043b\u0431\u0446"
-                        "\u0430\u0445 \u0431\u0435\u0437 \u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0430. \u0415\u0441\u043b\u0438 \u043d\u0435\u043e\u0431\u0445\u043e\u0434\u0438\u043c\u043e \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0435 \u0432\u0441\u0435 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f \u0438\u0437 \u044f\u0447\u0435\u0435\u043a \u0441\u0442\u0440\u043e\u043a\u0438, \u043d\u0430\u0436\u0430\u0432 \u0441\u043e\u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0443\u0449\u0443\u044e \u043a\u043d\u043e\u043f\u043a\u0443.", None))
-        self.ptxtCaptionRight.setPlainText(QCoreApplication.translate("DialogEditRow", u"\u041e\u0442\u0440\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u0443\u0439\u0442\u0435 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f, \u0435\u0441\u043b\u0438 \u044d\u0442\u043e \u043d\u0435\u043e\u0431\u0445\u043e\u0434\u0438\u043c\u043e.", None))
-        self.btnLoadAll.setText(QCoreApplication.translate("DialogEditRow", u"\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0432\u0441\u0435 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f", None))
+        self.ptxtCaptionLeft.setPlainText(QCoreApplication.translate("DialogEditRow", u"\u0412 \u0441\u043f\u0438\u0441\u043a\u0435 \u043f\u0440\u0438\u0432\u0435\u0434\u0435\u043d\u044b \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f \u0438\u0437 \u044f\u0447\u0435\u0435\u043a \u0441\u0442\u0440\u043e\u043a\u0438. \u0412\u044b\u0434\u0435\u043b\u0438\u0442\u0435 \u0441\u0442\u0440\u043e\u043a\u0443 \u0438 \u043f\u0435\u0440\u0435\u0442\u0430\u0449\u0438\u0442\u0435 \u043d\u0430 \u043f\u043e\u043b\u0435 \u0441\u043f\u0440\u0430\u0432\u0430, \u0441\u043e\u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0443\u044e\u0449\u0435\u0435 \u043d\u0443\u0436\u043d\u043e\u0439 \u043a\u043e\u043b\u043e\u043d\u043a\u0435.", None))
+        self.ptxtCaptionRight.setPlainText(QCoreApplication.translate("DialogEditRow", u"\u041e\u0442\u0440\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u0443\u0439\u0442\u0435 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f, \u0435\u0441\u043b\u0438 \u044d\u0442\u043e \u043d\u0435\u043e\u0431\u0445\u043e\u0434\u0438\u043c\u043e. \u0414\u043b\u044f \u043f\u0435\u0440\u0435\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0438 \u0438\u043b\u0438 \u0432\u043e\u0441\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u0439 \u044f\u0447\u0435\u0435\u043a \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u0439\u0442\u0435 \u0441\u043f\u0438\u0441\u043e\u043a \u0441\u043b\u0435\u0432\u0430.", None))
+        self.btnLoadSource.setText(QCoreApplication.translate("DialogEditRow", u"\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0432 \u0441\u043f\u0438\u0441\u043e\u043a \u043f\u0435\u0440\u0432\u043e\u043d\u0430\u0447\u0430\u043b\u044c\u043d\u044b\u0439 \u0432\u0430\u0440\u0438\u0430\u043d\u0442", None))
         self.btnOK.setText(QCoreApplication.translate("DialogEditRow", u"OK", None))
         self.btnCancel.setText(QCoreApplication.translate("DialogEditRow", u"\u041e\u0442\u043c\u0435\u043d\u0430", None))
     # retranslateUi

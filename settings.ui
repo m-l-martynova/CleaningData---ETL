@@ -359,7 +359,7 @@ QTabWidget::pane {
              <item>
               <widget class="QCheckBox" name="search_dimension">
                <property name="text">
-                <string>Не определять размерность в предпросмотре для больших файлов</string>
+                <string>Определять размерность в предпросмотре</string>
                </property>
                <property name="checked">
                 <bool>true</bool>

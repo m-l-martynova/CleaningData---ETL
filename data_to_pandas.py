@@ -1,11 +1,19 @@
 import pandas as pd
 import numpy as np
 from PySide6.QtCore import QAbstractTableModel, Qt, QModelIndex
+from PySide6.QtGui import QUndoStack
+from undo_redo import UndoRedoEditCell
 
+################################################
+################################################
+# Кастомный класс модели для таблиц QTableView #
+################################################
+################################################
 class DataToPandas(QAbstractTableModel):
-    def __init__(self, data: pd.DataFrame):
+    def __init__(self, data: pd.DataFrame, undo_stack: QUndoStack | None = None, parent=None):
         super().__init__()
         self._data = data
+        self.undo_stack = undo_stack
 
 
     #############################################
@@ -38,17 +46,17 @@ class DataToPandas(QAbstractTableModel):
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if not index.isValid():
             return None
-        # Обрабатываем обе роли, чтобы не терять сырые данные
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole):
-            row = index.row()
-            col = index.column()
-            val = self._data.iloc[row, col]
-            # Если это NaN или None, возвращаем пустую строку
+            val = self._data.iat[index.row(), index.column()]
             if pd.isna(val):
                 return ""
+            # Форматируем Timestamp в привычный российский формат без "00:00:00"
+            if isinstance(val, pd.Timestamp):
+                if val.hour == 0 and val.minute == 0 and val.second == 0:
+                    return val.strftime("%d.%m.%Y")
+                return val.strftime("%d.%m.%Y %H:%M:%S")
             return str(val)
         return None
-
 
     ####################################################################
     # Записывает новое значение в ячейку DataFrame и обновляет таблицу #
@@ -57,31 +65,26 @@ class DataToPandas(QAbstractTableModel):
     def setData(self, index: QModelIndex, value, role: int = Qt.ItemDataRole.EditRole) -> bool:
         if not index.isValid() or role != Qt.ItemDataRole.EditRole:
             return False
-
         row = index.row()
         col = index.column()
         col_dtype = self._data.dtypes.iloc[col]
         str_val = str(value).strip()
         is_empty = str_val == "" or str_val.lower() in ("nan", "none", "nat", "<na>")
-
         try:
             # Целые числа (int64, Int64 и т.д.)
             if pd.api.types.is_integer_dtype(col_dtype):
                 if is_empty:
                     # Стандартный numpy int64 не умеет хранить NaN, поэтому используем 0
-                    # (если у вас nullable Int64, можно записать pd.NA)
+                    # (если nullable Int64, можно записать pd.NA)
                     converted = pd.NA if isinstance(col_dtype, pd.Int64Dtype) else 0
                 else:
                     converted = int(float(str_val.replace(",", ".")))
-
             # Дробные числа (float64 и т.д.)
             elif pd.api.types.is_float_dtype(col_dtype):
                 converted = np.nan if is_empty else float(str_val.replace(" ", "").replace(",", "."))
-
             # Даты и время (datetime64)
             elif pd.api.types.is_datetime64_any_dtype(col_dtype):
-                converted = pd.NaT if is_empty else pd.to_datetime(str_val, dayfirst=True)
-
+                converted = pd.NaT if is_empty else pd.to_datetime(str_val, dayfirst=True, format="mixed")
             # Логический тип (bool)
             elif pd.api.types.is_bool_dtype(col_dtype):
                 if is_empty:
@@ -92,21 +95,42 @@ class DataToPandas(QAbstractTableModel):
                     converted = False
                 else:
                     return False
-
             # Текст / object / string
             else:
                 converted = np.nan if is_empty else str(value)
-
         except (ValueError, TypeError):
             # Если ввели некорректное значение (например, текст в дату или число), отменяем запись
             return False
 
-        # Записываем через iloc
-        self._data.iloc[row, col] = converted
+        old_val = self._data.iat[row, col]
+        # Защита от пустых записей в стек (если пользователь открыл ячейку и нажал Enter, ничего не меняя)
+        old_is_na = pd.isna(old_val)
+        new_is_na = pd.isna(converted)
+        if old_is_na and new_is_na:
+            return False
+        if not old_is_na and not new_is_na and old_val == converted:
+            return False
 
-        # Уведомляем таблицу об обновлении ячейки
-        self.dataChanged.emit(index, index, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole])
+        if self.undo_stack is not None:
+            # push() автоматически вызовет command.redo(), который и запишет данные
+            cmd = UndoRedoEditCell(self, index, old_val, converted)
+            self.undo_stack.push(cmd)
+        else:
+            # Запасной вариант, если модель создана без стека отмены
+            self._data.iat[row, col] = converted
+            self.dataChanged.emit(index, index, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole])
+
         return True
+
+
+    ######################################
+    # Чтобы ячейка открывалась для ввода #
+    ######################################
+    def flags(self, index):
+        if not index.isValid():
+            return Qt.ItemFlag.NoItemFlags
+        # Добавляем флаг возможности редактирования
+        return super().flags(index) | Qt.ItemFlag.ItemIsEditable
 
 
     #######################################################################################
@@ -139,6 +163,7 @@ class DataToPandas(QAbstractTableModel):
         self._data = self._data.iloc[:, keep_indices]
         self.endRemoveColumns()
         return True
+
 
     ############################
     ############################
