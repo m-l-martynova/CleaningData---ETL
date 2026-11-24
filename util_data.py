@@ -9,95 +9,14 @@ import zipfile
 import xml.etree.ElementTree as ET
 import re
 import numpy as np
-from dataclasses import dataclass, field
 from typing import Any, cast
 from odf.table import Table, TableRow, TableCell
+from configs import DataConfig, ParserConfig
 try:
     from pyarrow.lib import ArrowInvalid
     PYARROW_ERRORS = (ArrowInvalid,)
 except ImportError:
     PYARROW_ERRORS = ()
-
-
-
-####################################################
-# Структура словаря с обзорной информацией о файле #
-####################################################
-@dataclass
-class DataConfig:
-    file_type: str = '' # Excel или CSV
-    file_path: str = ''
-    review_status: bool = False
-    message: str = ''
-    engine: str = ''
-    search_dimension: bool = True
-    csv_encoding: str = "utf-8"
-    csv_separator: str = ";"
-    csv_has_header: bool = False
-    # Преобразовывать HTML-коды (&quot;, &amp; и &nbsp;) в обычные символы перед чтением CSV
-    # Помогает избежать ошибок разбиения строк при разделителе «;»
-    csv_unescape: bool = False
-    vba_macros: bool = False
-    # Одинаковая структура всех листов Excel
-    same_structure: bool = False
-    # Объединять листы Excel
-    concat : bool = False
-    # Автоопределение типов при dtype=None или Исходные значения без преобразования dtype=object
-    dtype: type[Any] | str | None = None
-    # Информация о листах Excel (словарь) имя листа: (количество строк, количество столбцов)
-    # ИЛИ (если размерность не определяли) имя листа: ('не определено', 'не определено')
-    # текущие листы (все или выделенные для предпросмотра)
-    # для объединенного Excel или для CSV (один объект списка) file_name: (количество строк, количество столбцов)
-    sheets_dict: dict[str, tuple[Any, Any]] = field(default_factory=dict)
-    # все листы (только для Excel)
-    old_sheets_dict: dict[str, tuple[Any, Any]] = field(default_factory=dict)
-    # Строки выделенные пользователем как изначальный заголовок
-    # имя листа: [список строк] # file_name: [список строк]
-    rows_old_headers: dict[str, list | None] = field(default_factory=dict)
-    # Новый заголовок
-    # имя_листа: [список имен колонок] # file_name: [список имен колонок]
-    new_headers: dict[str, list | None] = field(default_factory=dict)
-    # Список колонок для загрузки (если пользователь выделил и удалил колонки)
-    # имя_листа: [список индексов колонок] # file_name: [список индексов колонок]
-    columns_load: dict[str, list | None] = field(default_factory=dict)
-
-    # Возвращает копию словаря с информацией о листах
-    # (написано для получения all_sheets_dict)
-    def copy_sheets_list(self) -> dict[str, tuple[Any, Any]]:
-        return {sheets_name: (c, r) for sheets_name, (c, r) in self.sheets_dict.items()}
-
-    # Имя файла CSV (используется в качестве ключа в словарях)
-    @property
-    def file_name(self) -> str:
-        return Path(self.file_path).name if self.file_path else ''
-
-
-###########################
-# Настроеки чтения файлов #
-###########################
-@dataclass
-class ParserConfig:
-    use_engines_default: bool = True
-    excel_engine = "openpyxl"
-    xlsx_engine: str = "openpyxl"
-    xls_engine: str = "xlrd"
-    xlsb_engine: str = "calamine"
-    xlsm_engine: str = "calamine"
-    csv_engine: str = "python"
-    ods_engine: str = "odf"
-    # Количество строк для предпросмотра с учетом пустых строк
-    count_rows_preview: int | None = 30
-    # Количество строк для загрузки в главном окне
-    count_rows: int | None = None
-    search_dimension: bool = True
-    big_file_size: int = 15
-    dtype: bool = False
-    csv_unescape: bool = False
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "ParserConfig":
-        valid = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
-        return cls(**valid)
 
 
 ###############################
@@ -565,15 +484,16 @@ def get_info_sheet_text(data_config: DataConfig, sheet_name: str) -> str:
 #########################################################
 # Получении справочной информации о файле из DataConfig #
 #########################################################
-def get_info_data_config(data_config: DataConfig) -> str:
-    result = ''
+def get_info_data_config(data_config: DataConfig) -> dict[str, str]:
+    result = {}
     if data_config is not None:
         if data_config.file_type == 'Excel':
-            vba_text = 'В файле есть макросы.' if data_config.vba_macros else ''
-            result = f'Для чтения использован движок: {data_config.engine}.\n{vba_text}'
+            result['file_info'] = f'Для чтения использован движок: {data_config.engine}.'
+            result['macros'] = 'В файле есть макросы.' if data_config.vba_macros else ''
         if data_config.file_type == 'CSV':
-            result = (f'Для чтения использован движок: {data_config.engine}.\n'
+            result['file_info'] = (f'Для чтения использован движок: {data_config.engine}.\n'
                      f'Кодировка: {data_config.csv_encoding}, разделитель: {data_config.csv_separator}')
+            result['macros'] = ''
     return result
 
 
@@ -616,17 +536,14 @@ def get_sheets_dict_for_big_excel(file_path: str, skip_hidden: bool = True) -> t
 
     with zipfile.ZipFile(file_path, 'r') as z:
         archive_files = {name.lower(): name for name in z.namelist()}
-
         # 1. Проверяем наличие макросов в архиве
         has_macros = any(name.endswith('vbaproject.bin') for name in archive_files)
-
         # 2. Читаем связи (rId -> путь к XML-файлу листа)
         rels_xml = ET.fromstring(z.read('xl/_rels/workbook.xml.rels'))
         rid_to_target: dict[str, str] = {}
         for rel in rels_xml:
             rid = rel.attrib.get('Id')
             target = rel.attrib.get('Target', '')
-
             if target.startswith('/'):
                 clean_target = target.lstrip('/')
             else:
@@ -634,38 +551,31 @@ def get_sheets_dict_for_big_excel(file_path: str, skip_hidden: bool = True) -> t
 
             if rid:
                 rid_to_target[rid] = clean_target.lower()
-
         # 3. Читаем имена листов из workbook.xml и проверяем их видимость
         wb_xml = ET.fromstring(z.read('xl/workbook.xml'))
         sheets: list[tuple[str, str]] = []
-
         for elem in wb_xml.iter():
             if elem.tag.endswith('}sheet') or elem.tag == 'sheet':
                 state = elem.attrib.get('state', 'visible')
                 if skip_hidden and state in ('hidden', 'veryHidden'):
                     continue
-
                 name = elem.attrib.get('name', 'Unknown')
                 rid = next(
                     (v for k, v in elem.attrib.items() if k.endswith('}id') or k == 'id'),
                     None
                 )
-
                 target_lower = rid_to_target.get(rid) if rid else None
                 if target_lower and target_lower in archive_files:
                     sheets.append((name, archive_files[target_lower]))
-
         # 4. Потоково считаем строки и определяем максимальное число колонок для каждого листа
         for name, target_file in sheets:
             row_count = 0
             col_count = 0
             header_buf = b''
             cols_detected = False
-
             with z.open(target_file) as f:
                 while chunk := f.read(1024 * 1024):  # Читаем чанками по 1 МБ
                     row_count += chunk.count(b'<row ') + chunk.count(b':row ')
-
                     # Накапливаем первые 64 КБ листа для точного определения колонок
                     if not cols_detected:
                         header_buf += chunk
@@ -673,13 +583,10 @@ def get_sheets_dict_for_big_excel(file_path: str, skip_hidden: bool = True) -> t
                             col_count = _detect_max_cols(header_buf[:131072])
                             cols_detected = True
                             header_buf = b''
-
             # Если весь XML-файл листа оказался меньше 64 КБ, определяем колонки из остатка буфера
             if not cols_detected and header_buf:
                 col_count = _detect_max_cols(header_buf)
-
             sheets_info[name] = (row_count, col_count)
-
     return sheets_info, has_macros
 
 
@@ -687,7 +594,6 @@ def get_sheets_dict_for_big_excel(file_path: str, skip_hidden: bool = True) -> t
 # Получение имен листов для большого        #
 # файла Excel в виде словаря (от ИИ Google) #
 # только для форматов ().xlsx и .xlsm)      #
-# имя листа: (0, 0)  #
 #############################################
 def get_xlsx_sheet_names_fast(file_path: str) -> tuple[dict[str, tuple[str, str]], bool]:
     sheets_dict = {}
@@ -710,3 +616,84 @@ def get_xlsx_sheet_names_fast(file_path: str) -> tuple[dict[str, tuple[str, str]
 def get_concat_dict(concat_dict: dict[str, pd.DataFrame]) -> pd.DataFrame:
     concat_df: pd.DataFrame = pd.concat(concat_dict.values(), ignore_index=True)
     return concat_df
+
+
+#####################
+# Сохранение в файл #
+#####################
+def save_data(sheets_dict: dict, engine: str = '', file_path: str = 'results.xlsx') -> dict [str, Any]:
+    result = {}
+    result['file_path'] = file_path
+    try:
+        ext = get_extension(file_path)
+        if ext in (".xlsx", ".xlsm", ".ods"):
+            if engine == "xlsxwriter":
+                save_to_excel_xlsxwriter(sheets_dict, file_path)
+            if engine in ("openpyxl", "odf"):
+                with pd.ExcelWriter(file_path, engine=engine) as writer:
+                    for sheet_name, df in sheets_dict.items():
+                        df.to_excel(writer, sheet_name=sheet_name, index=False)
+        elif ext == ".csv":
+            _, df = next(iter(sheets_dict.items()))
+            if df is not None:
+                df.to_csv(file_path, index=False, encoding="utf-8-sig", sep=";")
+        result['result_save'] = True
+        result['error'] = None
+        return result
+    except Exception as e:
+        result['result_save'] = False
+        result['error'] = e
+        return result
+
+###############################################################
+# Сохранение файла Excel с форматированием движком xlsxwriter #
+###############################################################
+def save_to_excel_xlsxwriter(sheets_dict, file_path):
+    with pd.ExcelWriter(file_path, engine="xlsxwriter",
+                        engine_kwargs={"options": {"strings_to_formulas": False}}) as writer:
+        for sheet_name, df in sheets_dict.items():
+            df.to_excel(writer, sheet_name=sheet_name, index=False)
+
+        workbook = writer.book
+        worksheet = writer.sheets[sheet_name]
+
+        # Стили для шапки (заголовка) и для обычных ячеек
+        header_format = workbook.add_format({
+            "bold": True,
+            "text_wrap": True,
+            "valign": "vcenter",
+            "align": "center",
+            "fg_color": "#D9E1F2",  # Светло-голубая заливка шапки
+            "border": 1,            # Тонкая сплошная рамка вокруг заголовков
+        })
+
+        cell_border_format = workbook.add_format({
+            "border": 1,            # Тонкая сплошная рамка для данных
+            "valign": "vcenter",
+        })
+
+        # Перезаписываем первую строку (заголовки) с красивым стилем
+        for col_num, col_name in enumerate(df.columns):
+            worksheet.write(0, col_num, str(col_name), header_format)
+        worksheet.set_row(0, 28)  # Делаем шапку чуть выше (28 пунктов)
+
+        # Подбираем ширину колонок (анализируем только первые 100 строк для скорости!)
+        sample_df = df.head(100)
+        for col_num, col_name in enumerate(df.columns):
+            max_len = max(
+                sample_df[col_name].astype(str).map(len).max() if not sample_df.empty else 0,
+                len(str(col_name)),
+            )
+            # Ограничиваем ширину от 10 до 45 символов, чтобы узкие не слипались, а длинные не растягивали лист
+            col_width = min(max(max_len + 3, 10), 45)
+            # Применяем ширину и рамки сразу ко всему столбцу (это мгновенно даже для 1 млн строк!)
+            worksheet.set_column(col_num, col_num, col_width, cell_border_format)
+
+        # Настройки печати под лист А4
+        worksheet.set_paper(9)                   # 9 = формат бумаги A4
+        worksheet.set_landscape()                # Альбомная ориентация (удобнее для широких таблиц)
+        worksheet.fit_to_pages(1, 0)             # Вписать ВСЕ столбцы на 1 страницу в ширину (0 = сколько угодно страниц в высоту)
+        worksheet.repeat_rows(0)                 # Повторять шапку таблицы на каждой печатной странице
+        worksheet.freeze_panes(1, 0)             # Закрепить шапку при прокрутке на экране
+        worksheet.hide_gridlines(0)              # Показать стандартную сетку на экране (0 = показывать везде)
+        worksheet.print_gridlines = True         # Печатать сетку линий при выводе на принтер

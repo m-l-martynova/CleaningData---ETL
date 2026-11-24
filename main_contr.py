@@ -5,7 +5,8 @@ import threading
 import time
 from typing import cast
 from PySide6.QtCore import QEventLoop, QObject, Qt, QThread, QTimer, Signal, Slot
-from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox, QPlainTextEdit, QProgressDialog, QTableView
+from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QMessageBox, QPlainTextEdit, QProgressDialog,
+                               QTableView, QAbstractItemView)
 from PySide6.QtGui import QUndoStack, QKeySequence, QUndoGroup
 from choice_sheets_contr import DialogChoiceSheetsController
 from data_to_pandas import DataToPandas
@@ -13,101 +14,86 @@ from preview_contr import DialogPreviewController
 from setting_contr import DialogSettingsController
 from edit_row_contr import DialogEditRowController
 from views import DialogChoiceSheets, DialogPreviewView, MainView, DialogSettings, DialogEditRow
-from util_data import (DataConfig, get_csv_info, get_data, get_excel_info, get_extension,
-                       get_info_data_config, get_info_sheet_text)
+from util_data import (get_csv_info, get_data, get_excel_info,
+                       get_info_data_config, get_info_sheet_text, save_data)
 from util_qt import (clear_tabwidget, clear_table, customize_window_size, set_enabled_controls, set_model_to_table,
                      create_dialog_question)
-from util_common import AppConfig, get_str_nested_list, format_read_error
+from util_common import get_str_nested_list, format_read_error, get_extension
+from configs import DataConfig, AppConfig
 
 
-##################################################
-# Класс потока загрузки данных из больших файлов #
-##################################################
-class DataLoaderThread(QThread):
+############################################################
+# Класс потока загрузки/выгрузки данных для больших файлов #
+############################################################
+class WorkerThread(QThread):
     # Сигналы для связи с главным окном
-    progress_changed = Signal(int)  # Передает процент выполнения (0-100)
-    loading_finished = Signal(dict)  # Передает итоговый словарь с DataFrame и битыми строками
-    loading_failed = Signal(str)
+    finished_signal = Signal(dict) # Передает результат (итоговый словарь для загрузки, bool для сохранения)
+    error_signal = Signal(str)
+    progress_changed = Signal(int) # Передает процент выполнения (0-95)
 
-    # Словарь для вычисления обновления прогрессбара
-    ENGINE_SPEED_MB_PER_SEC = {
-        'pyarrow': 180.0,  # CSV
-        'c': 60.0,  # CSV
-        'python': 20.0,  # CSV с обработкой плохих строк
-        'calamine': 20.0,  # Универсальный быстрый движок для Excel (Rust)
-        'pyxlsb': 30.0,  # Бинарный Excel (.xlsb)
-        'xlrd': 25.0,  # Старый Excel (.xls)
-        'openpyxl': 3.5,  # Стандартный движок для .xlsx (Python)
-    }
-
-    def __init__(self, data_config: DataConfig, count_rows: int | None = None, set_header: bool = True):
+    def __init__(self, fn, *args, size_mb: float = 0.0, speed_mb_s: float = 20.0, **kwargs):
         super().__init__()
-        self.data_config = data_config
-        self.count_rows = count_rows
-        self.set_header = set_header
-        self._is_loading = False
+        self.fn = fn
+        self.args = args
+        self.kwargs = kwargs
+        self.size_mb = size_mb
+        self.speed_mb_s = speed_mb_s
+        self._is_running = False
 
+
+    ##########################################
+    # Для корректного закрытия главного окна #
+    ##########################################
     def stop_gracefully(self):
         # Останавливаем цикл в _simulate_progress
         self._is_loading = False
         # Блокируем отправку сигналов в уже закрывающееся окно
         self.blockSignals(True)
 
+
+    ################
+    # Старт потока #
+    ################
+    def run(self) -> None:
+        self._is_running = True
+        self.progress_changed.emit(0)
+        # Запускаем симуляцию прогресса в легком дочернем потоке, если передан размер
+        sim_thread = None
+        if self.size_mb > 0:
+            sim_thread = threading.Thread(target=self._simulate_progress, daemon=True)
+            sim_thread.start()
+        try:
+            result = self.fn(*self.args, **self.kwargs)
+            self._is_running = False
+            if sim_thread is not None:
+                sim_thread.join(timeout=0.5)
+
+            self.progress_changed.emit(95)
+            self.finished_signal.emit(result)
+        except Exception as e:
+            self._is_running = False
+            if sim_thread is not None and sim_thread.is_alive():
+                sim_thread.join(timeout=0.5)
+            self.error_signal.emit(str(e))
+
+
     #####################################
     # Примерное обновление прогрессбара #
     #####################################
-    def _simulate_progress(self):
-        # Получаем размер файла в мегабайтах
-        try:
-            file_size_mb = os.path.getsize(self.data_config.file_path) / (1024 * 1024)
-        except OSError:
-            file_size_mb = 10.0
-
-        # Определяем скорость под выбранный движок
-        engine = getattr(self.data_config, 'engine', None) or 'calamine'
-        speed_mb_s = self.ENGINE_SPEED_MB_PER_SEC.get(engine, 20.0)
+    def _simulate_progress(self) -> None:
         # Определяем примерное время
-        estimated_seconds = max(0.4, file_size_mb / speed_mb_s)
+        estimated_seconds = max(0.4, self.size_mb / self.speed_mb_s)
         start_time = time.time()
 
-        while self._is_loading:
+        while self._is_running:
             elapsed = time.time() - start_time
             # Плавная кривая от 0.0 до 1.0
             progress_ratio = 1.0 - math.exp(-1.6 * (elapsed / estimated_seconds))
             # Масштабируем от 0% до 95%
             current_percent = int(progress_ratio * 95)
             self.progress_changed.emit(min(current_percent, 95))
-
             time.sleep(0.1)
 
-    ################
-    # Старт потока #
-    ################
-    def run(self):
-        timer_thread = None
-        try:
-            self._is_loading = True
-            # Запускаем фоновый поток-таймер, который плавно двигает прогресс, пока Rust читает файл
-            timer_thread = threading.Thread(
-                target=self._simulate_progress,
-                # args=(self.total_rows,),
-                daemon=True,
-            )
-            timer_thread.start()
-            # Получаем данные
-            all_data = get_data(self.data_config, self.count_rows, self.set_header)
-            self._is_loading = False
-            timer_thread.join(timeout=0.5)
-            # Отправляем сигналы
-            self.progress_changed.emit(95)
-            self.loading_finished.emit({'all_data': all_data})
-        except Exception as e:
-            self._is_loading = False
-            if timer_thread is not None and timer_thread.is_alive():
-                timer_thread.join(timeout=0.5)
-            error_text = format_read_error(e, self.data_config.file_path, self.data_config.engine)
-            self.loading_failed.emit(error_text)
-            return
 
 
 ##############################
@@ -120,11 +106,22 @@ class MainController(QObject):
     UNDO_LIMIT = 30
     TYPE_FILE_DICT = {'Excel': '(*.xlsx *.xls *.xlsb *.xlsm)', 'CSV': '(*.csv)', 'Ods': '(*.ods)'}
     SAVE_FILE_DICT = {"Excel": "(*.xlsx *.xlsm)", "CSV": "(*.csv)", "Ods": "(*.ods)",}
-
+    # Словарь для вычисления обновления прогрессбара
+    ENGINE_SPEED_MB_PER_SEC = {
+        'pyarrow': 180.0,  # CSV
+        'c': 60.0,  # CSV
+        'python': 20.0,  # CSV с обработкой плохих строк
+        'calamine': 20.0,  # Универсальный быстрый движок для Excel (Rust)
+        'pyxlsb': 30.0,  # Бинарный Excel (.xlsb)
+        'xlrd': 25.0,  # Старый Excel (.xls)
+        'openpyxl': 3.5,  # Стандартный движок для .xlsx (Python)
+        'xlsxwriter': 5.0, # Движок на запись для .xlsx
+    }
     def __init__(self, model: DataToPandas):
         self.model = model
         self.view = MainView()
-        self.data_loader_thread: DataLoaderThread | None = None
+        self.data_loader_thread: WorkerThread | None = None
+        self.data_save_thread: WorkerThread | None = None
         self.file_path: str = ''
         self.big_size: bool = False
         self.data_config: DataConfig | None = None
@@ -166,18 +163,21 @@ class MainController(QObject):
         self.view.tabData.currentChanged.connect(self._sync_tab_info)
         self.view.tabInfo.currentChanged.connect(self._sync_tab_data)
 
-        # Обработчик кнопки Выберите файл и пункта меню Импортировать файл
-        self.view.actChoiceFile.triggered.connect(self.load_data)
-        # Пункт меню Настройки
+        # Загрузить файл
+        self.view.actLoadFile.triggered.connect(self.load_data)
+        # Настройки
         self.view.actShowSettings.triggered.connect(self.show_setting)
-        # Кнопка и пункт меню Редактировать строку
+        # Редактировать строку
         self.view.actEditRow.triggered.connect(self.show_edit_row)
-        # Кнопка и пункт меню Сохранить
-        self.view.actSave.triggered.connect(self.save_to_file)
+        # Сохранить в файл
+        self.view.actSaveToFile.triggered.connect(self.save_to_file)
+        # Включить режим редактирования отдельной ячейки
+        self.view.actModeEditCells.toggled.connect(self.mode_edit_cells)
 
         # Обработчик выбора космобокса Тип файла
         self.view.cbFileType.currentTextChanged.connect(self.on_cb_file_type_changed)
 
+        self.set_enabled_action(False)
         # Подключаем сигнал окна к методу контроллера
         self.view.window_closing.connect(self.on_app_closing)
 
@@ -267,34 +267,54 @@ class MainController(QObject):
         current_file_type = self.view.cbFileType.currentText()
         self.on_cb_file_type_changed(current_file_type)
 
-    ###############################################################
-    # Обработка сигнала от потока прогрессбара CsvLoaderThread    #
-    # (вызывается каждый раз, когда поток прочитает кусок данных) #
-    ###############################################################
-    @Slot(int)
-    def update_progress(self, value: int):
-        # Этот метод вызывается каждый раз, когда поток считает кусок данных
-        self.view.progressBar.setValue(value)
 
     ##########################################################################
-    # Обработка сигнала от потока прогрессбара DataLoaderThread              #
+    # Обработка сигнала от потока прогрессбара WorkerThread для load_data    #
     # (выполнится, когда файл полностью прочитается (прогресс бар будет 95%) #
     ##########################################################################
     @Slot(dict)
     def on_loading_complete(self, result: dict):
-        # Распаковываем результаты работы потока
-        all_data = result['all_data']
         # Отправляем данные в функцию вывода на закладки QTabWidget
-        QTimer.singleShot(50, lambda: self.output_data_tab_widget(all_data))
+        QTimer.singleShot(50, lambda: self.output_data_tab_widget(all_data=result))
 
-    ######################################
-    # Обработка сигнала об ошибке потока #
-    ######################################
+
+    ###################################################
+    # Обработка сигнала об ошибке потока WorkerThread #
+    ###################################################
     @Slot(str)
     def on_loading_error(self, error_msg: str):
         QMessageBox.critical(self.view, 'Ошибка', error_msg)
         self.view.progressBar.setVisible(False)
         self.unblock_controls()
+
+
+    #################################################################
+    # Включение - отключение доступности редактирования, сохранения #
+    #################################################################
+    def set_enabled_action(self, enabled: bool):
+        self.view.actModeEditCells.setEnabled(enabled)
+        self.view.actEditRow.setEnabled(enabled)
+        self.view.actSaveToFile.setEnabled(enabled)
+        self.view.btnEditRow.setEnabled(enabled)
+        self.view.btnSaveToFile.setEnabled(enabled)
+
+    ######################################################
+    # Обработка завершения сохранения данных в файл      #
+    # (используется и для потока и для маленьких файлов) #
+    ######################################################
+    @Slot(dict)
+    def on_save_finished(self, result: dict) -> None:
+        self.view.save_progress_bar.setVisible(False)
+        result_save: bool = result['result_save']
+        file_path: str = result['file_path']
+        error: Exception = result['error']
+        file_name = os.path.basename(file_path)
+        msg = f"Файл {file_name} успешно сохранен." if result_save else f"Не удалось сохранить файл {file_name}."
+        self.view.statusBar().showMessage(msg, 10000)
+        if not result_save and error is not None:
+            msg = format_read_error(error, file_path, '')
+            QMessageBox.critical(self.view, 'Ошибка', msg)
+
 
     ############################
     # Вывод данных на закладки #
@@ -337,7 +357,12 @@ class MainController(QObject):
                     cur_ptxt_info.setPlainText(str(get_info_sheet_text(self.data_config, sheet_name)))
                     self.view.tabInfo.addTab(cur_ptxt_info, str(sheet_name))
             # Выводим общую информацию о файле
-            self.view.ptxtFileInfo.setPlainText(get_info_data_config(self.data_config))
+            info_dict = get_info_data_config(self.data_config)
+            self.view.ptxtFileInfo.setPlainText(info_dict['file_info'])
+            self.view.ptxtFileInfo.setVisible(True)
+            if info_dict['macros'] !='':
+                self.view.lbMacros.setText(info_dict['macros'])
+                self.view.lbMacros.setVisible(True)
             # Устанавливаем закладки на нулевые позиции
             self._current_idx_tabs = 0
             if self.view.tabData.count() > 0:
@@ -350,11 +375,14 @@ class MainController(QObject):
                 self.undo_group.setActiveStack(stack)
 
             # Делаем прогрессбар невидимым
-            self.view.progressBar.setVisible(False)
+            self.view.load_progress_bar.setVisible(False)
             # Разблокируем элементы управления
             self.unblock_controls()
             # Обновляем информацию о пути к файлу
             self.view.leChoiceFile.setText(self.file_path)
+            # Включаем доступность редактирования, сохранения
+            self.set_enabled_action(True)
+            self.view.statusBar().showMessage(f"Файл {self.data_config.file_name} успешно загружен.", 10000)
 
             # Если есть битые строки в файле CSV или ошибки
             if bad_lines_list:
@@ -408,6 +436,8 @@ class MainController(QObject):
         file_size_mb = os.path.getsize(self.file_path) / (1024 * 1024)
         if file_size_mb > self.app_config.parser_config.big_file_size:
             self.big_size = True
+        else:
+            self.big_size = False
         # Определяем расширение файла
         file_ext = get_extension(self.file_path)
         # Инициализируем окно ожидания
@@ -419,6 +449,7 @@ class MainController(QObject):
         try:
             # БЛОКИРУЕМ ЭЛЕМЕНТЫ УПРАВЛЕНИЯ
             set_enabled_controls(self.view, False)
+            self.set_enabled_action(False)
             QApplication.processEvents()
 
             # СОХРАНЯЕМ СТАРЫЙ КОНФИГ, если он есть
@@ -443,8 +474,6 @@ class MainController(QObject):
                     self.app_config.parser_config.excel_engine = engine
                     if self.big_size:
                         self.app_config.parser_config.search_dimension = False
-                    else:
-                        self.app_config.parser_config.search_dimension = True
                 else:
                     key_engine = file_ext.strip('.')
                     key_engine = f'{key_engine}_engine'
@@ -472,7 +501,7 @@ class MainController(QObject):
                 self.data_config = get_excel_info(self.file_path,
                                                   engine=self.app_config.parser_config.excel_engine,
                                                   search_dimension=self.app_config.parser_config.search_dimension)
-                self.data_config.dtype = object if self.app_config.parser_config.dtype else None
+                self.data_config.dtype = object if self.app_config.parser_config.dtype else None # type: ignore
             if file_ext == '.csv':
                 # из обзора файла CSV
                 self.data_config = get_csv_info(self.file_path, parser_config=self.app_config.parser_config)
@@ -533,17 +562,18 @@ class MainController(QObject):
                                               set_header=True)
                     self.output_data_tab_widget(all_data)
                 else:
-                    # Если файл большой, ПОКАЗЫВАЕМ ПРОГРЕССБАР И ЗАПУСКАЕМ ПОТОК
-                    self.view.progressBar.setVisible(True)
-                    self.view.progressBar.setValue(0)
-                    self.data_loader_thread = DataLoaderThread(self.data_config,
-                                                               count_rows=self.app_config.parser_config.count_rows,
-                                                               set_header=True)
+                    # Если файл большой
+                    speed = self.ENGINE_SPEED_MB_PER_SEC.get(engine, 20.0)
+                    # ПОКАЗЫВАЕМ ПРОГРЕССБАР И ЗАПУСКАЕМ ПОТОК
+                    self.view.load_progress_bar.setVisible(True)
+                    self.view.load_progress_bar.setValue(0)
+                    self.data_loader_thread = WorkerThread(get_data, self.data_config,
+                                                           self.app_config.parser_config.count_rows, set_header=True,
+                                                           size_mb=file_size_mb, speed_mb_s=speed)
                     # Подключаем сигналы из потока к методам главного окна (слотам)
-                    self.data_loader_thread.progress_changed.connect(self.update_progress)
-                    self.data_loader_thread.loading_finished.connect(self.on_loading_complete)
-                    self.data_loader_thread.loading_failed.connect(self.on_loading_error)
-
+                    self.data_loader_thread.progress_changed.connect(self.view.load_progress_bar.setValue)
+                    self.data_loader_thread.finished_signal.connect(self.on_loading_complete)
+                    self.data_loader_thread.error_signal.connect(self.on_loading_error)
                     self.data_loader_thread.start()
             else:
                 # Если диалог предпросмотра закрыт Cancel
@@ -558,8 +588,9 @@ class MainController(QObject):
             self.unblock_controls()
             if old_data_config is not None:
                 self.data_config = old_data_config
+            if self.view.tabData.findChild(QTableView):
+                self.set_enabled_action(True)
         finally:
-            self.big_size = False
             if progress is not None:
                 progress.close()
 
@@ -592,6 +623,9 @@ class MainController(QObject):
                 pass
 
 
+    #####################
+    # Сохранение в файл #
+    #####################
     def save_to_file(self):
         if self.view.tabData.count() == 0:
             return
@@ -599,44 +633,63 @@ class MainController(QObject):
         # Вызываем диалог сохранения
         file_path, selected_filter = QFileDialog.getSaveFileName(self.view,"Сохранить файл", "",
                                                                  # Сюда можно подставить путь/имя по умолчанию, например "result.xlsx"
-                                                                file_filter,
-                                                                )
+                                                                file_filter,)
         if not file_path:
             return
-
-        sheets_to_save: dict[str, pd.DataFrame] = {}
+        sheets_dict: dict[str, pd.DataFrame] = {}
         for i in range(self.view.tabData.count()):
             sheet_name = self.view.tabData.tabText(i)
             cur_table = cast(QTableView, self.view.tabData.widget(i))
         if cur_table is not None and cur_table.model() is not None:
             cur_model = cast(DataToPandas, cur_table.model())
-            sheets_to_save[sheet_name] = cur_model._data
+            sheets_dict[sheet_name] = cur_model._data
 
-        if not sheets_to_save:
+        if not sheets_dict:
             return
-
         ext = os.path.splitext(file_path)[1].lower()
-
+        if ext == ".xlsx":
+            engine = "xlsxwriter"
+        elif ext == ".xlsm":
+            engine = "openpyxl"
+        elif ext == ".ods":
+            engine = "odf"
+        else:
+            engine = ""
         try:
-            if ext in (".xlsx", ".xlsm"):
-                with pd.ExcelWriter(file_path, engine="openpyxl") as writer:
-                    for sheet_name, df in sheets_to_save.items():
-                        df.to_excel(writer, sheet_name=sheet_name, index=False)
-
-            elif ext == ".ods":
-                with pd.ExcelWriter(file_path, engine="odf") as writer:
-                    for sheet_name, df in sheets_to_save.items():
-                        df.to_excel(writer, sheet_name=sheet_name, index=False)
-
-            elif ext == ".csv":
-                sheet_name, df = next(iter(sheets_to_save.items()))
-                if df is not None:
-                    df.to_csv(file_path, index=False, encoding="utf-8-sig", sep=";")
-
-            QMessageBox.information(self.view, "Успех", "Файл успешно сохранен!")
-
+            if not self.big_size:
+                result_save = save_data(sheets_dict, engine=engine, file_path=file_path)
+                self.on_save_finished(result_save)
+            else:
+                # Если файл большой
+                total_bytes = sum(df.memory_usage(deep=True).sum() for df in sheets_dict.values())
+                size_mb = total_bytes / (1024 * 1024)
+                speed = speed = self.ENGINE_SPEED_MB_PER_SEC.get(engine, 20.0)
+                # ПОКАЗЫВАЕМ ПРОГРЕССБАР И ЗАПУСКАЕМ ПОТОК
+                self.view.save_progress_bar.setVisible(True)
+                self.view.save_progress_bar.setValue(0)
+                self.data_save_thread = WorkerThread(save_data, sheets_dict,
+                                                        engine, file_path,
+                                                        size_mb=size_mb, speed_mb_s=speed)
+                # Подключаем сигналы из потока к методам главного окна (слотам)
+                self.data_save_thread.progress_changed.connect(self.view.save_progress_bar.setValue)
+                self.data_save_thread.finished_signal.connect(self.on_save_finished)
+                self.data_save_thread.error_signal.connect(self.on_loading_error)
+                self.data_save_thread.start()
         except Exception as e:
             QMessageBox.critical(self.view, "Ошибка сохранения", f"Не удалось сохранить файл:\n{e}")
 
-
-
+    ########################################
+    # Режим редактирования отдельных ячеек #
+    ########################################
+    def mode_edit_cells(self, checked: bool):
+        if checked:
+            # Включаем редактирование по двойному клику, клавише Enter/F2 и т.д.
+            triggers = (
+                QAbstractItemView.EditTrigger.DoubleClicked
+                | QAbstractItemView.EditTrigger.EditKeyPressed
+                | QAbstractItemView.EditTrigger.AnyKeyPressed
+            )
+        else:
+            triggers = QAbstractItemView.EditTrigger.NoEditTriggers
+        for table in self.view.tabData.findChildren(QTableView):
+                table.setEditTriggers(triggers)

@@ -1,5 +1,5 @@
 from views import DialogSettings
-from util_common import AppConfig
+from configs import AppConfig
 from PySide6.QtWidgets import QWidget, QCheckBox, QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QMessageBox
 
 #####################################

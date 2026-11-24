@@ -180,88 +180,51 @@
               </widget>
              </item>
              <item>
-              <widget class="QPushButton" name="btnChoiceFile">
+              <widget class="QPushButton" name="btnLoadFile">
                <property name="minimumSize">
                 <size>
-                 <width>105</width>
+                 <width>120</width>
                  <height>0</height>
                 </size>
                </property>
                <property name="maximumSize">
                 <size>
-                 <width>105</width>
+                 <width>120</width>
                  <height>16777215</height>
                 </size>
                </property>
                <property name="text">
-                <string>Выберите файл</string>
+                <string>Загрузить файл</string>
                </property>
               </widget>
              </item>
              <item>
-              <widget class="QPushButton" name="btnChoiceFiles">
+              <widget class="QPushButton" name="btnLoadFiles">
                <property name="minimumSize">
                 <size>
-                 <width>105</width>
+                 <width>120</width>
                  <height>0</height>
                 </size>
                </property>
                <property name="maximumSize">
                 <size>
-                 <width>105</width>
+                 <width>120</width>
                  <height>16777215</height>
                 </size>
                </property>
                <property name="text">
-                <string>Выберите файлы</string>
+                <string>Загрузить файлы</string>
                </property>
               </widget>
              </item>
              <item>
               <widget class="QCheckBox" name="chbLoadAllSheets">
                <property name="text">
-                <string>Загружать все листы</string>
+                <string>Загружать все листы Excel</string>
                </property>
                <property name="checked">
                 <bool>true</bool>
                </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QFrame" name="frProgress">
-               <property name="minimumSize">
-                <size>
-                 <width>100</width>
-                 <height>0</height>
-                </size>
-               </property>
-               <property name="frameShape">
-                <enum>QFrame::Shape::StyledPanel</enum>
-               </property>
-               <property name="frameShadow">
-                <enum>QFrame::Shadow::Raised</enum>
-               </property>
-               <layout class="QHBoxLayout" name="horizontalLayout_6">
-                <property name="leftMargin">
-                 <number>0</number>
-                </property>
-                <property name="topMargin">
-                 <number>0</number>
-                </property>
-                <property name="rightMargin">
-                 <number>0</number>
-                </property>
-                <property name="bottomMargin">
-                 <number>0</number>
-                </property>
-                <item>
-                 <widget class="QProgressBar" name="progressBar">
-                  <property name="value">
-                   <number>24</number>
-                  </property>
-                 </widget>
-                </item>
-               </layout>
               </widget>
              </item>
             </layout>
@@ -400,7 +363,7 @@
             </property>
             <widget class="QWidget" name="tab">
              <attribute name="title">
-              <string/>
+              <string>Здесь будут данные</string>
              </attribute>
             </widget>
            </widget>
@@ -471,7 +434,7 @@
            <property name="minimumSize">
             <size>
              <width>0</width>
-             <height>40</height>
+             <height>0</height>
             </size>
            </property>
            <property name="maximumSize">
@@ -485,6 +448,18 @@
            </property>
            <property name="plainText">
             <string>ptxtFileInfo</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="lbMacros">
+           <property name="font">
+            <font>
+             <bold>true</bold>
+            </font>
+           </property>
+           <property name="text">
+            <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:700;&quot;&gt;lbMacros&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
            </property>
           </widget>
          </item>
@@ -521,7 +496,7 @@ QTabWidget::pane {
            </property>
            <widget class="QWidget" name="tab_1">
             <attribute name="title">
-             <string/>
+             <string>Здесь будет информация</string>
             </attribute>
             <layout class="QHBoxLayout" name="horizontalLayout_7"/>
            </widget>
@@ -609,7 +584,7 @@ QTabWidget::pane {
           </widget>
          </item>
          <item>
-          <widget class="QPushButton" name="btnSave">
+          <widget class="QPushButton" name="btnSaveToFile">
            <property name="text">
             <string>Сохранить в файл</string>
            </property>
@@ -638,8 +613,10 @@ QTabWidget::pane {
     <property name="title">
      <string>Файл</string>
     </property>
-    <addaction name="actChoiceFile"/>
-    <addaction name="actChoiceFiles"/>
+    <addaction name="actLoadFile"/>
+    <addaction name="actLoadFiles"/>
+    <addaction name="separator"/>
+    <addaction name="actModeLoadAllSheets"/>
     <addaction name="separator"/>
     <addaction name="actSaveToFile"/>
    </widget>
@@ -654,6 +631,7 @@ QTabWidget::pane {
      <string>Правка</string>
     </property>
     <addaction name="actEditRow"/>
+    <addaction name="actModeEditCells"/>
     <addaction name="separator"/>
     <addaction name="actUndo"/>
     <addaction name="actRedo"/>
@@ -662,6 +640,7 @@ QTabWidget::pane {
    <addaction name="menuSettings"/>
    <addaction name="menuEdit"/>
   </widget>
+  <widget class="QStatusBar" name="statusbar"/>
   <action name="actSelectRows">
    <property name="text">
     <string>Выделить строки</string>
@@ -670,14 +649,14 @@ QTabWidget::pane {
     <enum>QAction::MenuRole::NoRole</enum>
    </property>
   </action>
-  <action name="actChoiceFile">
+  <action name="actLoadFile">
    <property name="text">
-    <string>Импортировать один файл</string>
+    <string>Загрузить один файл</string>
    </property>
   </action>
-  <action name="actChoiceFiles">
+  <action name="actLoadFiles">
    <property name="text">
-    <string>Импортировать несколько файлов</string>
+    <string>Загрузить несколько файлов</string>
    </property>
   </action>
   <action name="actShowSettings">
@@ -726,13 +705,38 @@ QTabWidget::pane {
     <enum>QAction::MenuRole::NoRole</enum>
    </property>
   </action>
+  <action name="actModeEditCells">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Включить режим редактирования отдельной ячейки</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
+  <action name="actModeLoadAllSheets">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="checked">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Загружать все листы Excel</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
  </widget>
  <resources/>
  <connections>
   <connection>
-   <sender>btnChoiceFile</sender>
+   <sender>btnLoadFile</sender>
    <signal>clicked()</signal>
-   <receiver>actChoiceFile</receiver>
+   <receiver>actLoadFile</receiver>
    <slot>trigger()</slot>
    <hints>
     <hint type="sourcelabel">
@@ -762,7 +766,7 @@ QTabWidget::pane {
    </hints>
   </connection>
   <connection>
-   <sender>btnSave</sender>
+   <sender>btnSaveToFile</sender>
    <signal>clicked()</signal>
    <receiver>actSaveToFile</receiver>
    <slot>trigger()</slot>
@@ -774,6 +778,38 @@ QTabWidget::pane {
     <hint type="destinationlabel">
      <x>-1</x>
      <y>-1</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>chbLoadAllSheets</sender>
+   <signal>toggled(bool)</signal>
+   <receiver>actModeLoadAllSheets</receiver>
+   <slot>setChecked(bool)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>660</x>
+     <y>88</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>-1</x>
+     <y>-1</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>actModeLoadAllSheets</sender>
+   <signal>toggled(bool)</signal>
+   <receiver>chbLoadAllSheets</receiver>
+   <slot>setChecked(bool)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>-1</x>
+     <y>-1</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>644</x>
+     <y>88</y>
     </hint>
    </hints>
   </connection>

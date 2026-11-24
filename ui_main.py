@@ -19,7 +19,7 @@ from PySide6.QtGui import (QAction, QBrush, QColor, QConicalGradient,
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QMainWindow, QMenu, QMenuBar, QPlainTextEdit,
-    QProgressBar, QPushButton, QSizePolicy, QTabWidget,
+    QPushButton, QSizePolicy, QStatusBar, QTabWidget,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 class Ui_MainWindow(object):
@@ -30,10 +30,10 @@ class Ui_MainWindow(object):
         self.actSelectRows = QAction(MainWindow)
         self.actSelectRows.setObjectName(u"actSelectRows")
         self.actSelectRows.setMenuRole(QAction.MenuRole.NoRole)
-        self.actChoiceFile = QAction(MainWindow)
-        self.actChoiceFile.setObjectName(u"actChoiceFile")
-        self.actChoiceFiles = QAction(MainWindow)
-        self.actChoiceFiles.setObjectName(u"actChoiceFiles")
+        self.actLoadFile = QAction(MainWindow)
+        self.actLoadFile.setObjectName(u"actLoadFile")
+        self.actLoadFiles = QAction(MainWindow)
+        self.actLoadFiles.setObjectName(u"actLoadFiles")
         self.actShowSettings = QAction(MainWindow)
         self.actShowSettings.setObjectName(u"actShowSettings")
         self.actEditRow = QAction(MainWindow)
@@ -45,9 +45,18 @@ class Ui_MainWindow(object):
         self.actRedo = QAction(MainWindow)
         self.actRedo.setObjectName(u"actRedo")
         self.actRedo.setMenuRole(QAction.MenuRole.NoRole)
-        self.actSave = QAction(MainWindow)
-        self.actSave.setObjectName(u"actSave")
-        self.actSave.setMenuRole(QAction.MenuRole.NoRole)
+        self.actSaveToFile = QAction(MainWindow)
+        self.actSaveToFile.setObjectName(u"actSaveToFile")
+        self.actSaveToFile.setMenuRole(QAction.MenuRole.NoRole)
+        self.actModeEditCells = QAction(MainWindow)
+        self.actModeEditCells.setObjectName(u"actModeEditCells")
+        self.actModeEditCells.setCheckable(True)
+        self.actModeEditCells.setMenuRole(QAction.MenuRole.NoRole)
+        self.actModeLoadAllSheets = QAction(MainWindow)
+        self.actModeLoadAllSheets.setObjectName(u"actModeLoadAllSheets")
+        self.actModeLoadAllSheets.setCheckable(True)
+        self.actModeLoadAllSheets.setChecked(True)
+        self.actModeLoadAllSheets.setMenuRole(QAction.MenuRole.NoRole)
         self.centralwidget = QWidget(MainWindow)
         self.centralwidget.setObjectName(u"centralwidget")
         self.horizontalLayout = QHBoxLayout(self.centralwidget)
@@ -118,42 +127,25 @@ class Ui_MainWindow(object):
 
         self.horizontalLayout_2.addWidget(self.leChoiceFile)
 
-        self.btnChoiceFile = QPushButton(self.frWidgetsSourceData)
-        self.btnChoiceFile.setObjectName(u"btnChoiceFile")
-        self.btnChoiceFile.setMinimumSize(QSize(105, 0))
-        self.btnChoiceFile.setMaximumSize(QSize(105, 16777215))
+        self.btnLoadFile = QPushButton(self.frWidgetsSourceData)
+        self.btnLoadFile.setObjectName(u"btnLoadFile")
+        self.btnLoadFile.setMinimumSize(QSize(120, 0))
+        self.btnLoadFile.setMaximumSize(QSize(120, 16777215))
 
-        self.horizontalLayout_2.addWidget(self.btnChoiceFile)
+        self.horizontalLayout_2.addWidget(self.btnLoadFile)
 
-        self.btnChoiceFiles = QPushButton(self.frWidgetsSourceData)
-        self.btnChoiceFiles.setObjectName(u"btnChoiceFiles")
-        self.btnChoiceFiles.setMinimumSize(QSize(105, 0))
-        self.btnChoiceFiles.setMaximumSize(QSize(105, 16777215))
+        self.btnLoadFiles = QPushButton(self.frWidgetsSourceData)
+        self.btnLoadFiles.setObjectName(u"btnLoadFiles")
+        self.btnLoadFiles.setMinimumSize(QSize(120, 0))
+        self.btnLoadFiles.setMaximumSize(QSize(120, 16777215))
 
-        self.horizontalLayout_2.addWidget(self.btnChoiceFiles)
+        self.horizontalLayout_2.addWidget(self.btnLoadFiles)
 
         self.chbLoadAllSheets = QCheckBox(self.frWidgetsSourceData)
         self.chbLoadAllSheets.setObjectName(u"chbLoadAllSheets")
         self.chbLoadAllSheets.setChecked(True)
 
         self.horizontalLayout_2.addWidget(self.chbLoadAllSheets)
-
-        self.frProgress = QFrame(self.frWidgetsSourceData)
-        self.frProgress.setObjectName(u"frProgress")
-        self.frProgress.setMinimumSize(QSize(100, 0))
-        self.frProgress.setFrameShape(QFrame.Shape.StyledPanel)
-        self.frProgress.setFrameShadow(QFrame.Shadow.Raised)
-        self.horizontalLayout_6 = QHBoxLayout(self.frProgress)
-        self.horizontalLayout_6.setObjectName(u"horizontalLayout_6")
-        self.horizontalLayout_6.setContentsMargins(0, 0, 0, 0)
-        self.progressBar = QProgressBar(self.frProgress)
-        self.progressBar.setObjectName(u"progressBar")
-        self.progressBar.setValue(24)
-
-        self.horizontalLayout_6.addWidget(self.progressBar)
-
-
-        self.horizontalLayout_2.addWidget(self.frProgress)
 
 
         self.horizontalLayout_5.addWidget(self.frWidgetsSourceData)
@@ -256,11 +248,19 @@ class Ui_MainWindow(object):
         self.verticalLayout_4.setContentsMargins(-1, 0, -1, -1)
         self.ptxtFileInfo = QPlainTextEdit(self.frRight)
         self.ptxtFileInfo.setObjectName(u"ptxtFileInfo")
-        self.ptxtFileInfo.setMinimumSize(QSize(0, 40))
+        self.ptxtFileInfo.setMinimumSize(QSize(0, 0))
         self.ptxtFileInfo.setMaximumSize(QSize(16777215, 45))
         self.ptxtFileInfo.setStyleSheet(u"background-color: transparent; border: none;")
 
         self.verticalLayout_4.addWidget(self.ptxtFileInfo)
+
+        self.lbMacros = QLabel(self.frRight)
+        self.lbMacros.setObjectName(u"lbMacros")
+        font = QFont()
+        font.setBold(True)
+        self.lbMacros.setFont(font)
+
+        self.verticalLayout_4.addWidget(self.lbMacros)
 
         self.tabInfo = QTabWidget(self.frRight)
         self.tabInfo.setObjectName(u"tabInfo")
@@ -352,10 +352,10 @@ class Ui_MainWindow(object):
 
         self.verticalLayout_5.addWidget(self.tableWidget)
 
-        self.btnSave = QPushButton(self.frRight)
-        self.btnSave.setObjectName(u"btnSave")
+        self.btnSaveToFile = QPushButton(self.frRight)
+        self.btnSaveToFile.setObjectName(u"btnSaveToFile")
 
-        self.verticalLayout_5.addWidget(self.btnSave)
+        self.verticalLayout_5.addWidget(self.btnSaveToFile)
 
 
         self.verticalLayout_6.addLayout(self.verticalLayout_5)
@@ -376,28 +376,36 @@ class Ui_MainWindow(object):
         self.menuEdit = QMenu(self.menubar)
         self.menuEdit.setObjectName(u"menuEdit")
         MainWindow.setMenuBar(self.menubar)
+        self.statusbar = QStatusBar(MainWindow)
+        self.statusbar.setObjectName(u"statusbar")
+        MainWindow.setStatusBar(self.statusbar)
 
         self.menubar.addAction(self.menuFile.menuAction())
         self.menubar.addAction(self.menuSettings.menuAction())
         self.menubar.addAction(self.menuEdit.menuAction())
-        self.menuFile.addAction(self.actChoiceFile)
-        self.menuFile.addAction(self.actChoiceFiles)
+        self.menuFile.addAction(self.actLoadFile)
+        self.menuFile.addAction(self.actLoadFiles)
         self.menuFile.addSeparator()
-        self.menuFile.addAction(self.actSave)
+        self.menuFile.addAction(self.actModeLoadAllSheets)
+        self.menuFile.addSeparator()
+        self.menuFile.addAction(self.actSaveToFile)
         self.menuSettings.addAction(self.actShowSettings)
         self.menuEdit.addAction(self.actEditRow)
+        self.menuEdit.addAction(self.actModeEditCells)
         self.menuEdit.addSeparator()
         self.menuEdit.addAction(self.actUndo)
         self.menuEdit.addAction(self.actRedo)
 
         self.retranslateUi(MainWindow)
-        self.btnChoiceFile.clicked.connect(self.actChoiceFile.trigger)
+        self.btnLoadFile.clicked.connect(self.actLoadFile.trigger)
         self.btnEditRow.clicked.connect(self.actEditRow.trigger)
-        self.btnSave.clicked.connect(self.actSave.trigger)
+        self.btnSaveToFile.clicked.connect(self.actSaveToFile.trigger)
+        self.chbLoadAllSheets.toggled.connect(self.actModeLoadAllSheets.setChecked)
+        self.actModeLoadAllSheets.toggled.connect(self.chbLoadAllSheets.setChecked)
 
         self.tabData.setCurrentIndex(0)
         self.tabInfo.setCurrentIndex(0)
-        self.btnSave.setDefault(False)
+        self.btnSaveToFile.setDefault(False)
 
 
         QMetaObject.connectSlotsByName(MainWindow)
@@ -406,8 +414,8 @@ class Ui_MainWindow(object):
     def retranslateUi(self, MainWindow):
         MainWindow.setWindowTitle(QCoreApplication.translate("MainWindow", u"CleaningExcel - \u0438\u043c\u043f\u043e\u0440\u0442 \u0444\u0430\u0439\u043b\u043e\u0432 Excel \u0441 \u043f\u0440\u0435\u043e\u0431\u0440\u0430\u0437\u043e\u0432\u0430\u043d\u0438\u0435\u043c", None))
         self.actSelectRows.setText(QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0434\u0435\u043b\u0438\u0442\u044c \u0441\u0442\u0440\u043e\u043a\u0438", None))
-        self.actChoiceFile.setText(QCoreApplication.translate("MainWindow", u"\u0418\u043c\u043f\u043e\u0440\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043e\u0434\u0438\u043d \u0444\u0430\u0439\u043b", None))
-        self.actChoiceFiles.setText(QCoreApplication.translate("MainWindow", u"\u0418\u043c\u043f\u043e\u0440\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043d\u0435\u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0444\u0430\u0439\u043b\u043e\u0432", None))
+        self.actLoadFile.setText(QCoreApplication.translate("MainWindow", u"\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u043e\u0434\u0438\u043d \u0444\u0430\u0439\u043b", None))
+        self.actLoadFiles.setText(QCoreApplication.translate("MainWindow", u"\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u043d\u0435\u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0444\u0430\u0439\u043b\u043e\u0432", None))
         self.actShowSettings.setText(QCoreApplication.translate("MainWindow", u"\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438", None))
         self.actEditRow.setText(QCoreApplication.translate("MainWindow", u"\u0420\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u0441\u0442\u0440\u043e\u043a\u0443", None))
         self.actUndo.setText(QCoreApplication.translate("MainWindow", u"\u041e\u0442\u043c\u0435\u043d\u0438\u0442\u044c", None))
@@ -418,10 +426,12 @@ class Ui_MainWindow(object):
 #if QT_CONFIG(shortcut)
         self.actRedo.setShortcut(QCoreApplication.translate("MainWindow", u"Ctrl+Y", None))
 #endif // QT_CONFIG(shortcut)
-        self.actSave.setText(QCoreApplication.translate("MainWindow", u"\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c", None))
+        self.actSaveToFile.setText(QCoreApplication.translate("MainWindow", u"\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c \u0432 \u0444\u0430\u0439\u043b", None))
 #if QT_CONFIG(shortcut)
-        self.actSave.setShortcut(QCoreApplication.translate("MainWindow", u"Ctrl+S", None))
+        self.actSaveToFile.setShortcut(QCoreApplication.translate("MainWindow", u"Ctrl+S", None))
 #endif // QT_CONFIG(shortcut)
+        self.actModeEditCells.setText(QCoreApplication.translate("MainWindow", u"\u0412\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0440\u0435\u0436\u0438\u043c \u0440\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f \u043e\u0442\u0434\u0435\u043b\u044c\u043d\u043e\u0439 \u044f\u0447\u0435\u0439\u043a\u0438", None))
+        self.actModeLoadAllSheets.setText(QCoreApplication.translate("MainWindow", u"\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0442\u044c \u0432\u0441\u0435 \u043b\u0438\u0441\u0442\u044b Excel", None))
         self.label_6.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700; color:#00aa00;\">\u0418\u0441\u0445\u043e\u0434\u043d\u044b\u0435 \u0434\u0430\u043d\u043d\u044b\u0435</span></p></body></html>", None))
         self.label_2.setText(QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0438\u043f \u0444\u0430\u0439\u043b\u0430", None))
         self.cbFileType.setItemText(0, QCoreApplication.translate("MainWindow", u"Excel", None))
@@ -429,9 +439,9 @@ class Ui_MainWindow(object):
         self.cbFileType.setItemText(2, QCoreApplication.translate("MainWindow", u"Ods", None))
 
         self.label.setText(QCoreApplication.translate("MainWindow", u"\u041f\u0443\u0442\u044c", None))
-        self.btnChoiceFile.setText(QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0444\u0430\u0439\u043b", None))
-        self.btnChoiceFiles.setText(QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0444\u0430\u0439\u043b\u044b", None))
-        self.chbLoadAllSheets.setText(QCoreApplication.translate("MainWindow", u"\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0442\u044c \u0432\u0441\u0435 \u043b\u0438\u0441\u0442\u044b", None))
+        self.btnLoadFile.setText(QCoreApplication.translate("MainWindow", u"\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0444\u0430\u0439\u043b", None))
+        self.btnLoadFiles.setText(QCoreApplication.translate("MainWindow", u"\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0444\u0430\u0439\u043b\u044b", None))
+        self.chbLoadAllSheets.setText(QCoreApplication.translate("MainWindow", u"\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0442\u044c \u0432\u0441\u0435 \u043b\u0438\u0441\u0442\u044b Excel", None))
         self.comboBox.setItemText(0, QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0434\u0435\u043b\u044f\u0442\u044c \u0441\u0442\u0440\u043e\u043a\u0438", None))
         self.comboBox.setItemText(1, QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0434\u0435\u043b\u044f\u0442\u044c \u043a\u043e\u043b\u043e\u043d\u043a\u0438", None))
 
@@ -441,10 +451,11 @@ class Ui_MainWindow(object):
 #if QT_CONFIG(tooltip)
         self.tabData.setToolTip(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><br/></p></body></html>", None))
 #endif // QT_CONFIG(tooltip)
-        self.tabData.setTabText(self.tabData.indexOf(self.tab), "")
+        self.tabData.setTabText(self.tabData.indexOf(self.tab), QCoreApplication.translate("MainWindow", u"\u0417\u0434\u0435\u0441\u044c \u0431\u0443\u0434\u0443\u0442 \u0434\u0430\u043d\u043d\u044b\u0435", None))
         self.label_8.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700; color:#00aa00;\">  \u0418\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u044f \u043e \u0444\u0430\u0439\u043b\u0435</span></p></body></html>", None))
         self.ptxtFileInfo.setPlainText(QCoreApplication.translate("MainWindow", u"ptxtFileInfo", None))
-        self.tabInfo.setTabText(self.tabInfo.indexOf(self.tab_1), "")
+        self.lbMacros.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700;\">lbMacros</span></p></body></html>", None))
+        self.tabInfo.setTabText(self.tabInfo.indexOf(self.tab_1), QCoreApplication.translate("MainWindow", u"\u0417\u0434\u0435\u0441\u044c \u0431\u0443\u0434\u0435\u0442 \u0438\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u044f", None))
         self.label_3.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700; color:#00aa00;\">\u041f\u0440\u0430\u0432\u0438\u043b\u0430 \u044d\u043a\u0441\u043f\u043e\u0440\u0442\u0430 \u0434\u0430\u043d\u043d\u044b\u0445</span></p></body></html>", None))
         self.label_7.setText(QCoreApplication.translate("MainWindow", u"   \u041f\u0440\u0435\u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0435 \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u043e\u0432 \u0432 \u0441\u0442\u043e\u043b\u0431\u0446\u044b", None))
         self.chbSubtitleHorizont.setText(QCoreApplication.translate("MainWindow", u"\u041f\u0440\u0435\u0432\u0440\u0430\u0449\u0430\u0442\u044c \u0433\u043e\u0440\u0438\u0437\u043e\u043d\u0442\u0430\u043b\u044c\u043d\u044b\u0435 \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438", None))
@@ -452,7 +463,7 @@ class Ui_MainWindow(object):
         self.chbSubtitleVert.setText(QCoreApplication.translate("MainWindow", u"\u041f\u0440\u0435\u0432\u0440\u0430\u0449\u0430\u0442\u044c \u0432\u0435\u0440\u0442\u0438\u043a\u0430\u043b\u044c\u043d\u044b\u0435 \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438", None))
         self.label_4.setText(QCoreApplication.translate("MainWindow", u"   \u041d\u0430\u0437\u0432\u0430\u043d\u0438\u0435 \u0441\u0442\u043e\u043b\u0431\u0446\u0430 \u0434\u043b\u044f \u0432\u0435\u0440\u0442\u0438\u043a\u0430\u043b\u044c\u043d\u043e\u0433\u043e \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u043e\u0432\u043a\u0430   ", None))
         self.chbChangeColumnName.setText(QCoreApplication.translate("MainWindow", u"\u0418\u0437\u043c\u0435\u043d\u044f\u0442\u044c \u043d\u0430\u0437\u0432\u0430\u043d\u0438\u0435 \u043a\u043e\u043b\u043e\u043d\u043e\u043a (\u043c\u043e\u0436\u043d\u043e \u043d\u0435 \u0432\u0441\u0435\u0445)", None))
-        self.btnSave.setText(QCoreApplication.translate("MainWindow", u"\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c", None))
+        self.btnSaveToFile.setText(QCoreApplication.translate("MainWindow", u"\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c \u0432 \u0444\u0430\u0439\u043b", None))
         self.menuFile.setTitle(QCoreApplication.translate("MainWindow", u"\u0424\u0430\u0439\u043b", None))
         self.menuSettings.setTitle(QCoreApplication.translate("MainWindow", u"\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438", None))
         self.menuEdit.setTitle(QCoreApplication.translate("MainWindow", u"\u041f\u0440\u0430\u0432\u043a\u0430", None))

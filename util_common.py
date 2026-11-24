@@ -1,57 +1,16 @@
 import time
-import json
 from datetime import datetime
 from pathlib import Path
 from contextlib import contextmanager
 from collections.abc import Callable
-from dataclasses import dataclass, field, asdict
 from zipfile import BadZipFile
-from typing import Any
-from util_data import ParserConfig, get_extension
 
 
-########################
-# Класс общих настроек #
-########################
-@dataclass
-class CommonConfig:
-    auto_save: bool = False
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "CommonConfig":
-        valid = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
-        return cls(**valid)
-
-##################
-# Класс настроек #
-##################
-@dataclass
-class AppConfig:
-    common_config: CommonConfig = field(default_factory=CommonConfig)
-    parser_config: ParserConfig = field(default_factory=ParserConfig)
-
-    # Сохраняем текущие настройки в файл JSON
-    def save_to_json(self, file_path: str = "config.json"):
-        with open(file_path, "w", encoding="utf-8") as f:
-            json.dump(asdict(self), f, ensure_ascii=False, indent=4)
-
-    # Загружаем настройки из JSON
-    @classmethod
-    def load(cls, path: str = "config.json") -> "AppConfig":
-        file = Path(path)
-        if not file.exists():
-            return cls()
-        try:
-            data = json.loads(file.read_text(encoding="utf-8"))
-            if not isinstance(data, dict):
-                return cls()
-        except (json.JSONDecodeError, OSError):
-            return cls()
-
-        return AppConfig(
-                        common_config=CommonConfig.from_dict(data.get("common_config", {})),
-                        parser_config=ParserConfig.from_dict(data.get("parser_config", {})),
-                        )
+###############################
+# Определяем расширение файла #
+###############################
+def get_extension(file_path: str) -> str:
+    return Path(file_path).suffix.lower()
 
 
 #############################################################
@@ -70,7 +29,7 @@ def get_str_nested_list(nested: list) -> list:
 def format_read_error(err: Exception, file_path: str, engine: str) -> str:
     ext = get_extension(file_path) if file_path else ''
     if isinstance(err, PermissionError):
-        reason = "Файл открыт в другой программе (например, в Excel) или нет прав доступа."
+        reason = "Файл открыт в другой программе или нет прав доступа."
         hint = "Попробуйте закрыть файл."
     elif isinstance(err, FileNotFoundError):
         reason = "Файл не найден — возможно, он был перемещен или удален."

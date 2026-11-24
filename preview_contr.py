@@ -104,6 +104,11 @@ class DialogPreviewController:
         try:
             if self.data_config is None:
                 return
+            # Очищаем и блокируем закладки
+            self.view.tabData.clear()
+            self.view.tabInfo.clear()
+            self.view.tabData.blockSignals(True)
+            self.view.tabInfo.blockSignals(True)
             # Определяем ширину для таблиц
             width_table = self.estimated_width - self.view.frRight.minimumWidth()
 
@@ -168,6 +173,10 @@ class DialogPreviewController:
         except Exception as e:
             msg = format_read_error(e, self.data_config.file_path, self.data_config.engine) # type: ignore
             QMessageBox.critical(self.view, "Ошибка", f"При загрузке файла произошла ошибка:\n {e}")
+        finally:
+            self.view.tabData.blockSignals(False)
+            self.view.tabInfo.blockSignals(False)
+
 
 
     #####################################

@@ -3,8 +3,7 @@ import gc
 from PySide6.QtGui import QPalette, QUndoStack
 from PySide6.QtCore import QAbstractProxyModel
 from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QApplication, QLayout,
-                               QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit, QMessageBox,
-                               QAbstractItemView)
+                               QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit, QMessageBox)
 from data_to_pandas import DataToPandas
 
 
@@ -50,12 +49,6 @@ def set_model_to_table(df: pd.DataFrame, width_table: int, undo_stack: QUndoStac
     cur_model = DataToPandas(df, undo_stack=undo_stack)
     cur_table = QTableView()
 
-    # Включаем редактирование по двойному клику, клавише Enter/F2 и т.д.
-    cur_table.setEditTriggers(
-        QAbstractItemView.EditTrigger.DoubleClicked |
-        QAbstractItemView.EditTrigger.EditKeyPressed |
-        QAbstractItemView.EditTrigger.AnyKeyPressed
-    )
     cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
     cur_table.setSelectionMode(QTableView.SelectionMode.MultiSelection)
 
@@ -81,7 +74,7 @@ def set_model_to_table(df: pd.DataFrame, width_table: int, undo_stack: QUndoStac
 # (после больших файлов)      #
 ###############################
 def clear_table(table: QTableView | None) -> None:
-    """Безопасно отвязывает модель (включая прокси-модели), очищает DataFrame и освобождает память."""
+    #Безопасно отвязывает модель (включая прокси-модели), очищает DataFrame и освобождает память.
     if table is None:
         return
 
