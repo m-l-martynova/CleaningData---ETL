@@ -3,7 +3,8 @@ import gc
 from PySide6.QtGui import QPalette, QUndoStack
 from PySide6.QtCore import QAbstractProxyModel
 from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QApplication, QLayout,
-                               QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit, QMessageBox)
+                               QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit, QMessageBox,
+                               QAbstractItemView)
 from data_to_pandas import DataToPandas
 
 
@@ -23,10 +24,10 @@ def set_equal_interactive_columns(table: QTableView, col_count: int, width: int)
     # Включаем интерактивный режим для мыши
     header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
 
-#########################################
-# Подгонка ширины диалогового окна      #
-# по ширине главного окна #             #
-#########################################
+######################################
+# Подгонка размеров диалогового окна #
+# по размерам главного окна          #
+######################################
 def customize_window_size(parent: QWidget, dialog_view: QDialog, percent_width: int | None = None, percent_height: int | None = None):
     # если проценты None, то диалоговое окно почти поразмерам родительского
     main_size = parent.geometry()
@@ -38,7 +39,7 @@ def customize_window_size(parent: QWidget, dialog_view: QDialog, percent_width: 
     if percent_height is not None:
         pass
     else:
-        h = main_size.height() - 20
+        h = main_size.height() - 50
         y = main_size.y() + 10
     dialog_view.setGeometry(x, y, w, h)
 
@@ -48,6 +49,7 @@ def customize_window_size(parent: QWidget, dialog_view: QDialog, percent_width: 
 def set_model_to_table(df: pd.DataFrame, width_table: int, undo_stack: QUndoStack | None = None) -> QTableView | None:
     cur_model = DataToPandas(df, undo_stack=undo_stack)
     cur_table = QTableView()
+    cur_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
 
     cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
     cur_table.setSelectionMode(QTableView.SelectionMode.MultiSelection)

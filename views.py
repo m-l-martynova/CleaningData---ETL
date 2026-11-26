@@ -1,7 +1,7 @@
 from typing import cast
 from PySide6.QtWidgets import QMainWindow, QDialog, QListView, QVBoxLayout, QAbstractItemView, QProgressBar
 from PySide6.QtCore import Signal, QRegularExpression
-from PySide6.QtGui import QRegularExpressionValidator
+from PySide6.QtGui import QRegularExpressionValidator, QCloseEvent
 from ui_main import Ui_MainWindow
 from ui_preview import Ui_DialogPreview
 from ui_dialog_simple_template import Ui_DialogSimpleTemplate
@@ -11,7 +11,7 @@ from ui_edit_row import Ui_DialogEditRow
 # Главное окно
 class MainView(QMainWindow, Ui_MainWindow):
     # Объявляем сигнал закрытия окна
-    window_closing = Signal()
+    window_closing = Signal(QCloseEvent)
     def __init__(self):
         super().__init__()
         self.setupUi(self)
@@ -30,11 +30,9 @@ class MainView(QMainWindow, Ui_MainWindow):
         self.ptxtFileInfo.setVisible(False)
         self.lbMacros.setVisible(False)
 
-        def closeEvent(self, event):
-            # Просто испускаем сигнал при закрытии
-            self.window_closing.emit()
-            event.accept()
-
+    def closeEvent(self, event: QCloseEvent) -> None:
+        # Отправляем событие в контроллер, но НЕ вызываем здесь event.accept()
+        self.window_closing.emit(event)
 
 # Загрузка файлов Excel и CSV
 class DialogPreviewView(QDialog, Ui_DialogPreview):

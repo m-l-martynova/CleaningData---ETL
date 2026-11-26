@@ -3,11 +3,12 @@ import math
 import os
 import threading
 import time
+import multiprocessing as mp
 from typing import cast
 from PySide6.QtCore import QEventLoop, QObject, Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QMessageBox, QPlainTextEdit, QProgressDialog,
                                QTableView, QAbstractItemView)
-from PySide6.QtGui import QUndoStack, QKeySequence, QUndoGroup
+from PySide6.QtGui import QUndoStack, QKeySequence, QUndoGroup, QCloseEvent
 from choice_sheets_contr import DialogChoiceSheetsController
 from data_to_pandas import DataToPandas
 from preview_contr import DialogPreviewController
@@ -20,6 +21,7 @@ from util_qt import (clear_tabwidget, clear_table, customize_window_size, set_en
                      create_dialog_question)
 from util_common import get_str_nested_list, format_read_error, get_extension
 from configs import DataConfig, AppConfig
+from io_workers import _process_target
 
 
 ############################################################
@@ -27,73 +29,100 @@ from configs import DataConfig, AppConfig
 ############################################################
 class WorkerThread(QThread):
     # Сигналы для связи с главным окном
-    finished_signal = Signal(dict) # Передает результат (итоговый словарь для загрузки, bool для сохранения)
+    finished_signal = Signal(dict) # Передает результат (итоговый словарь для загрузки)
     error_signal = Signal(str)
     progress_changed = Signal(int) # Передает процент выполнения (0-95)
 
     def __init__(self, fn, *args, size_mb: float = 0.0, speed_mb_s: float = 20.0, **kwargs):
         super().__init__()
+        self.setObjectName(f"Worker_{fn.__name__}")
         self.fn = fn
         self.args = args
         self.kwargs = kwargs
         self.size_mb = size_mb
         self.speed_mb_s = speed_mb_s
-        self._is_running = False
 
+        self._stop_event = threading.Event()
+        self._proc_lock = threading.Lock()
+        self._process: mp.Process | None = None
 
     ##########################################
     # Для корректного закрытия главного окна #
     ##########################################
     def stop_gracefully(self):
-        # Останавливаем цикл в _simulate_progress
-        self._is_loading = False
-        # Блокируем отправку сигналов в уже закрывающееся окно
+        self._stop_event.set()
         self.blockSignals(True)
+        with self._proc_lock:
+            if self._process is not None and self._process.is_alive():
+                self._process.terminate()
+                self._process.join(timeout=0.5)
 
 
-    ################
-    # Старт потока #
-    ################
+  #########################################
+  # Старт процесса + симуляция прогресса  #
+  #########################################
     def run(self) -> None:
-        self._is_running = True
+        self._stop_event.clear()
         self.progress_changed.emit(0)
-        # Запускаем симуляцию прогресса в легком дочернем потоке, если передан размер
-        sim_thread = None
-        if self.size_mb > 0:
-            sim_thread = threading.Thread(target=self._simulate_progress, daemon=True)
-            sim_thread.start()
-        try:
-            result = self.fn(*self.args, **self.kwargs)
-            self._is_running = False
-            if sim_thread is not None:
-                sim_thread.join(timeout=0.5)
 
-            self.progress_changed.emit(95)
-            self.finished_signal.emit(result)
-        except Exception as e:
-            self._is_running = False
-            if sim_thread is not None and sim_thread.is_alive():
-                sim_thread.join(timeout=0.5)
-            self.error_signal.emit(str(e))
+        # Pipe быстрее и надежнее Queue для передачи одного крупного объекта
+        parent_conn, child_conn = mp.Pipe(duplex=False)
 
+        with self._proc_lock:
+            if self._stop_event.is_set():
+                return
+            self._process = mp.Process(
+                target=_process_target,
+                args=(child_conn, self.fn, self.args, self.kwargs),
+            )
+            self._process.start()
 
-    #####################################
-    # Примерное обновление прогрессбара #
-    #####################################
-    def _simulate_progress(self) -> None:
-        # Определяем примерное время
+        # Закрываем дочерний конец канала в родительском потоке (обязательно)
+        child_conn.close()
+
         estimated_seconds = max(0.4, self.size_mb / self.speed_mb_s)
         start_time = time.time()
+        got_result = False
+        status, payload = None, None
 
-        while self._is_running:
-            elapsed = time.time() - start_time
-            # Плавная кривая от 0.0 до 1.0
-            progress_ratio = 1.0 - math.exp(-1.6 * (elapsed / estimated_seconds))
-            # Масштабируем от 0% до 95%
-            current_percent = int(progress_ratio * 95)
-            self.progress_changed.emit(min(current_percent, 95))
-            time.sleep(0.1)
+        try:
+            while not self._stop_event.is_set():
+                # poll(0.1) неблокирующе ждет появления данных 0.1 сек
+                if parent_conn.poll(0.1):
+                    # recv() целиком вычитает даже огромный словарь без зависаний
+                    status, payload = parent_conn.recv()
+                    got_result = True
+                    break
 
+                with self._proc_lock:
+                    alive = self._process is not None and self._process.is_alive()
+                if not alive:
+                    break
+
+                if self.size_mb > 0 and not self._stop_event.is_set():
+                    elapsed = time.time() - start_time
+                    progress_ratio = 1.0 - math.exp(-1.6 * (elapsed / estimated_seconds))
+                    current_percent = int(progress_ratio * 95)
+                    self.progress_changed.emit(min(current_percent, 95))
+        except EOFError:
+            pass
+        finally:
+            parent_conn.close()
+            with self._proc_lock:
+                if self._process is not None:
+                    self._process.join(timeout=0.5)
+
+        if self._stop_event.is_set():
+            return
+
+        if got_result:
+            if status == "ok":
+                self.progress_changed.emit(95)
+                self.finished_signal.emit(payload if payload is not None else {})
+            else:
+                self.error_signal.emit(payload)
+        else:
+            self.error_signal.emit("Рабочий процесс завершился без ответа.")
 
 
 ##############################
@@ -102,9 +131,10 @@ class WorkerThread(QThread):
 ##############################
 ##############################
 class MainController(QObject):
+    _abandoned_threads = []
     # Глубина отмены.
     UNDO_LIMIT = 30
-    TYPE_FILE_DICT = {'Excel': '(*.xlsx *.xls *.xlsb *.xlsm)', 'CSV': '(*.csv)', 'Ods': '(*.ods)'}
+    LOAD_FILE_DICT = {'Excel': '(*.xlsx *.xls *.xlsb *.xlsm)', 'CSV': '(*.csv)', 'Ods': '(*.ods)'}
     SAVE_FILE_DICT = {"Excel": "(*.xlsx *.xlsm)", "CSV": "(*.csv)", "Ods": "(*.ods)",}
     # Словарь для вычисления обновления прогрессбара
     ENGINE_SPEED_MB_PER_SEC = {
@@ -136,7 +166,6 @@ class MainController(QObject):
         self.undo_group = QUndoGroup(self.view)
         # Словарь стеков отмены: {имя листа: его личный QUndoStack}
         self.undo_stacks_dict: dict[str, QUndoStack] = {}
-
         # Привязываем actUndo и actRedo из Qt Designer к undo_group
         self.view.actUndo.triggered.connect(self.undo_group.undo)
         self.view.actUndo.setShortcut(QKeySequence.StandardKey.Undo)
@@ -159,6 +188,9 @@ class MainController(QObject):
         self.view.tabData.currentChanged.connect(self.on_tab_data_changed)
         self.view.tabData.tabCloseRequested.connect(self.close_tab)
 
+        # Подключаем сигнал окна к методу контроллера
+        self.view.window_closing.connect(self.on_app_closing)
+
         # Связываем сигналы от вкладок
         self.view.tabData.currentChanged.connect(self._sync_tab_info)
         self.view.tabInfo.currentChanged.connect(self._sync_tab_data)
@@ -178,38 +210,50 @@ class MainController(QObject):
         self.view.cbFileType.currentTextChanged.connect(self.on_cb_file_type_changed)
 
         self.set_enabled_action(False)
-        # Подключаем сигнал окна к методу контроллера
-        self.view.window_closing.connect(self.on_app_closing)
 
     #######################
     # Имя текущей вкладки #
     #######################
     @property
     def _current_sheet_name(self) -> str:
-        # Если вкладки еще не созданы, возвращаем пустую строку во избежание ошибок
         if self.view.tabData.count() == 0:
             return ""
         return self.view.tabData.tabText(self._current_idx_tabs)
 
-    def get_current_undo_stack(self) -> QUndoStack | None:
-        """Удобный метод, чтобы получить стек активной вкладки при открытии редактора строки."""
-        return self.undo_group.activeStack()
-
     ##########################
     # Закрываем главное окно #
     ##########################
-    def on_app_closing(self):
-        # Проверяем, работает ли поток прямо сейчас
-        if self.data_loader_thread is not None and self.data_loader_thread.isRunning():
-            # Глушим сигналы и останавливаем таймер прогресса
-            self.data_loader_thread.stop_gracefully()
-            # Меняем курсор на "песочные часы", пока файл дочитывается
-            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-            # Ждем завершения потока (максимум 3 секунды, чтобы не зависнуть навечно)
-            self.data_loader_thread.wait(3000)
-            QApplication.restoreOverrideCursor()
+    def on_app_closing(self, event: QCloseEvent):
+        try:
+            if self.data_loader_thread is not None and self.data_loader_thread.isRunning():
+                # Глушим сигналы и останавливаем таймер прогресса
+                self.data_loader_thread.stop_gracefully()
+                if not self.data_loader_thread.wait(500):
+                    self._abandoned_threads.append(self.data_loader_thread)
 
+            if self.data_save_thread is not None and self.data_save_thread.isRunning():
+                msb = create_dialog_question(self.view, 'При завершении работы прервется сохранение файла.\nВсе равно закрыть программу?')
+                msb.setDefaultButton(QMessageBox.StandardButton.Cancel)
+                if  msb.exec() == QMessageBox.StandardButton.Cancel:
+                    # Отменяем закрытие окна
+                    event.ignore()
+                    return
 
+                # Повторно проверяем, не успел ли файл сохраниться, пока висело окно вопроса
+                if self.data_save_thread.isRunning():
+                    self.data_save_thread.stop_gracefully()
+                if not self.data_save_thread.wait(500):
+                    self._abandoned_threads.append(self.data_save_thread)
+
+            # Если проверки пройдены - закрываем окно
+            event.accept()
+        except Exception as e:
+            print(f'При завершении программы произошла ошибка:{e}')
+            event.accept()
+
+    #########################
+    # Смена вкладки tabData #
+    #########################
     def on_tab_data_changed(self, index: int):
         sheet_name = self.view.tabData.tabText(index)
         # При смене вкладки переключаем активный стек в QUndoGroup
@@ -218,6 +262,10 @@ class MainController(QObject):
         if stack:
             self.undo_group.setActiveStack(stack)
 
+
+    #########################
+    # Смена вкладки tabData #
+    #########################
     def close_tab(self, index: int):
         # Очистка памяти при закрытии вкладки.
         # Берём имя и таблицу именно той вкладки, на крестик которой нажали (index).
@@ -268,13 +316,13 @@ class MainController(QObject):
         self.on_cb_file_type_changed(current_file_type)
 
 
-    ##########################################################################
-    # Обработка сигнала от потока прогрессбара WorkerThread для load_data    #
-    # (выполнится, когда файл полностью прочитается (прогресс бар будет 95%) #
-    ##########################################################################
+    ##########################################################
+    # Обработка сигнала от потока WorkerThread для load_data #
+    ##########################################################
     @Slot(dict)
     def on_loading_complete(self, result: dict):
         # Отправляем данные в функцию вывода на закладки QTabWidget
+        # после небольшой задержки на перерисовку
         QTimer.singleShot(50, lambda: self.output_data_tab_widget(all_data=result))
 
 
@@ -282,9 +330,10 @@ class MainController(QObject):
     # Обработка сигнала об ошибке потока WorkerThread #
     ###################################################
     @Slot(str)
-    def on_loading_error(self, error_msg: str):
+    def on_thread_error(self, error_msg: str):
         QMessageBox.critical(self.view, 'Ошибка', error_msg)
-        self.view.progressBar.setVisible(False)
+        self.view.load_progress_bar.setVisible(False)
+        self.view.save_progress_bar.setVisible(False)
         self.unblock_controls()
 
 
@@ -299,12 +348,14 @@ class MainController(QObject):
         self.view.btnSaveToFile.setEnabled(enabled)
 
     ######################################################
-    # Обработка завершения сохранения данных в файл      #
+    # Обработка сигнала сохранения данных в файл         #
     # (используется и для потока и для маленьких файлов) #
     ######################################################
     @Slot(dict)
     def on_save_finished(self, result: dict) -> None:
         self.view.save_progress_bar.setVisible(False)
+        self.view.actSaveToFile.setEnabled(True)
+        self.view.btnSaveToFile.setEnabled(True)
         result_save: bool = result['result_save']
         file_path: str = result['file_path']
         error: Exception = result['error']
@@ -427,7 +478,7 @@ class MainController(QObject):
         self.width_table = self.view.width() - self.view.frRight.width() - 20
 
         # Определяем тип файла
-        extension: str = self.TYPE_FILE_DICT[self.view.cbFileType.currentText()]
+        extension: str = self.LOAD_FILE_DICT[self.view.cbFileType.currentText()]
 
         self.file_path, _ = QFileDialog.getOpenFileName(self.view, f"Открыть {self.view.cbFileType.currentText()}", "", extension)
         if not self.file_path:
@@ -573,7 +624,13 @@ class MainController(QObject):
                     # Подключаем сигналы из потока к методам главного окна (слотам)
                     self.data_loader_thread.progress_changed.connect(self.view.load_progress_bar.setValue)
                     self.data_loader_thread.finished_signal.connect(self.on_loading_complete)
-                    self.data_loader_thread.error_signal.connect(self.on_loading_error)
+                    self.data_loader_thread.error_signal.connect(self.on_thread_error)
+
+                    # Подключаемся к встроенному сигналу завершения потока
+                    self.data_loader_thread.finished.connect(self.data_loader_thread.deleteLater)
+                    self.data_loader_thread.finished.connect(lambda t=self.data_loader_thread: setattr(self, "data_loader_thread", None)
+                                                             if self.data_loader_thread is t
+                                                             else None )
                     self.data_loader_thread.start()
             else:
                 # Если диалог предпросмотра закрыт Cancel
@@ -637,13 +694,21 @@ class MainController(QObject):
         if not file_path:
             return
         sheets_dict: dict[str, pd.DataFrame] = {}
+        CHUNK_SIZE = 1048576
         for i in range(self.view.tabData.count()):
             sheet_name = self.view.tabData.tabText(i)
             cur_table = cast(QTableView, self.view.tabData.widget(i))
-        if cur_table is not None and cur_table.model() is not None:
-            cur_model = cast(DataToPandas, cur_table.model())
-            sheets_dict[sheet_name] = cur_model._data
-
+            if cur_table is not None and cur_table.model() is not None:
+                cur_model = cast(DataToPandas, cur_table.model())
+                if cur_model.rowCount() < CHUNK_SIZE:
+                    sheets_dict[sheet_name] = cur_model._data
+                else:
+                    # Если в таблице больше 1048575 строк
+                    for part_num, start_row in enumerate(range(0, cur_model.rowCount(), CHUNK_SIZE), start=1):
+                        chunk_df = cur_model._data.iloc[start_row : start_row + CHUNK_SIZE]
+                        # Имя листа в Excel не должно быть длиннее 31 символа
+                        cur_sheet_name = f"{sheet_name[:22]}_part{part_num}"
+                        sheets_dict[cur_sheet_name] = chunk_df
         if not sheets_dict:
             return
         ext = os.path.splitext(file_path)[1].lower()
@@ -667,13 +732,21 @@ class MainController(QObject):
                 # ПОКАЗЫВАЕМ ПРОГРЕССБАР И ЗАПУСКАЕМ ПОТОК
                 self.view.save_progress_bar.setVisible(True)
                 self.view.save_progress_bar.setValue(0)
+                self.view.actSaveToFile.setEnabled(False)
+                self.view.btnSaveToFile.setEnabled(False)
                 self.data_save_thread = WorkerThread(save_data, sheets_dict,
                                                         engine, file_path,
                                                         size_mb=size_mb, speed_mb_s=speed)
                 # Подключаем сигналы из потока к методам главного окна (слотам)
                 self.data_save_thread.progress_changed.connect(self.view.save_progress_bar.setValue)
                 self.data_save_thread.finished_signal.connect(self.on_save_finished)
-                self.data_save_thread.error_signal.connect(self.on_loading_error)
+                self.data_save_thread.error_signal.connect(self.on_thread_error)
+
+                # Подключаемся к встроенному сигналу завершения потока
+                self.data_save_thread.finished.connect(self.data_save_thread.deleteLater)
+                self.data_save_thread.finished.connect(lambda t=self.data_save_thread: setattr(self, "data_save_thread", None)
+                                                            if self.data_save_thread is t
+                                                            else None )
                 self.data_save_thread.start()
         except Exception as e:
             QMessageBox.critical(self.view, "Ошибка сохранения", f"Не удалось сохранить файл:\n{e}")

@@ -397,9 +397,6 @@ class DialogPreviewController:
             # Делаем проверку, что изначальное количество колонок на загружаемых листах было одинаковым
             not_load_list = list(not_load_dict.values()) if not_load_dict else []
             warn_list = []
-            source_cols_same = [c for _, c in self.data_config.sheets_dict.values() if isinstance(c, int)]
-            if len(set(source_cols_same)) != 1:
-                warn_list.append('Количество колонок в исходном файле на листах было различным.')
             load_cols_same = len(set(x for x in self._count_cols_list if x not in not_load_list))
             if load_cols_same != 1:
                 warn_list.append('Количество колонок после очистки данных на листах было различным.')

@@ -1,5 +1,6 @@
 from pathlib import Path
 import xlrd
+import xlsxwriter
 import csv
 import pandas as pd
 import os
@@ -342,7 +343,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
     usecols: list[int] | None = None
     min_cols_sheet_name: str | None = None
     # Список для битых строк или ошибок
-    bad_lines_list: list[list[str]] = []
+    bad_lines_list: list[Any] = []
 
     # Если в предпросмотре стоит галочка Одинаковая структура у всех листов или Объединять листы
     if ( (data_config.same_structure or data_config.concat)
@@ -357,8 +358,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
             excel_sheets = pd.read_excel(file_path, sheet_name=sheets_list, nrows=count_rows,
                                          engine=engine, header=None, usecols=usecols, dtype=dtype) # type: ignore
         except Exception as e:
-            msg = f'Exception: При чтении файла Excel произошла ошибка: {e}.'
-            bad_lines_list.append([msg])
+            bad_lines_list.append(e)
 
         # ФОРМИРУЕМ ИТОГОВЫЙ СЛОВАРЬ
         for sheet_name, df in excel_sheets.items():
@@ -412,9 +412,13 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
         df = None
         # Список значений, которые нужно считать пустыми (NaN)
         custom_na = ["", " ", "null", "NULL", "None", "nan", "NaN", "-", "N/A", "n/a"]
-        def handle_bad_lines(bad_line):
-            bad_lines_list.append(bad_line)
+
+        def handle_bad_lines(bad_line: list[str]) -> None:
+            # Добавляем префикс и собираем строку с исходным разделителем
+            raw_line = sep.join(bad_line)
+            bad_lines_list.append(f"CSV_BAD_LINE: {raw_line}")
             return None
+
         if engine == 'pyarrow' and count_rows is None:
             try:
                 df = pd.read_csv(file_path, sep=sep, encoding=encoding, header=None, nrows=None, engine=engine,
@@ -649,51 +653,125 @@ def save_data(sheets_dict: dict, engine: str = '', file_path: str = 'results.xls
 # Сохранение файла Excel с форматированием движком xlsxwriter #
 ###############################################################
 def save_to_excel_xlsxwriter(sheets_dict, file_path):
-    with pd.ExcelWriter(file_path, engine="xlsxwriter",
-                        engine_kwargs={"options": {"strings_to_formulas": False}}) as writer:
-        for sheet_name, df in sheets_dict.items():
-            df.to_excel(writer, sheet_name=sheet_name, index=False)
+    options = {
+        "strings_to_formulas": False,
+        "constant_memory": True,
+    }
+    workbook = xlsxwriter.Workbook(file_path, options)
 
-        workbook = writer.book
-        worksheet = writer.sheets[sheet_name]
+    # 1. Создаем стили ОДИН раз для всей книги
+    header_format = workbook.add_format({
+        "bold": True,
+        "text_wrap": True,
+        "valign": "vcenter",
+        "align": "center",
+        "fg_color": "#D9E1F2",
+        "border": 1,
+    })
+    cell_border_format = workbook.add_format({
+        "border": 1,
+        "valign": "vcenter",
+    })
+    date_format = workbook.add_format({
+        "border": 1,
+        "valign": "vcenter",
+        "num_format": "dd.mm.yyyy",  # Или "dd.mm.yyyy hh:mm", если нужно время
+    })
 
-        # Стили для шапки (заголовка) и для обычных ячеек
-        header_format = workbook.add_format({
-            "bold": True,
-            "text_wrap": True,
-            "valign": "vcenter",
-            "align": "center",
-            "fg_color": "#D9E1F2",  # Светло-голубая заливка шапки
-            "border": 1,            # Тонкая сплошная рамка вокруг заголовков
-        })
+    try:
+        for sheet_name, raw_df in sheets_dict.items():
+            # 1. Превращаем строковые даты в настоящие datetime64
+            df = convert_string_dates(raw_df)
 
-        cell_border_format = workbook.add_format({
-            "border": 1,            # Тонкая сплошная рамка для данных
-            "valign": "vcenter",
-        })
+            safe_name = str(sheet_name)[:31]
+            worksheet = workbook.add_worksheet(safe_name)
 
-        # Перезаписываем первую строку (заголовки) с красивым стилем
-        for col_num, col_name in enumerate(df.columns):
-            worksheet.write(0, col_num, str(col_name), header_format)
-        worksheet.set_row(0, 28)  # Делаем шапку чуть выше (28 пунктов)
+            # 2. Записываем шапку (строка 0)
+            worksheet.set_row(0, 28)
+            worksheet.write_row(0, 0, [str(col) for col in df.columns], header_format)
 
-        # Подбираем ширину колонок (анализируем только первые 100 строк для скорости!)
-        sample_df = df.head(100)
-        for col_num, col_name in enumerate(df.columns):
-            max_len = max(
-                sample_df[col_name].astype(str).map(len).max() if not sample_df.empty else 0,
-                len(str(col_name)),
-            )
-            # Ограничиваем ширину от 10 до 45 символов, чтобы узкие не слипались, а длинные не растягивали лист
-            col_width = min(max(max_len + 3, 10), 45)
-            # Применяем ширину и рамки сразу ко всему столбцу (это мгновенно даже для 1 млн строк!)
-            worksheet.set_column(col_num, col_num, col_width, cell_border_format)
+            # 3. Теперь is_date_col поймает и исходные datetime64, и бывшие строки!
+            is_date_col = [pd.api.types.is_datetime64_any_dtype(df[col]) for col in df.columns]
 
-        # Настройки печати под лист А4
-        worksheet.set_paper(9)                   # 9 = формат бумаги A4
-        worksheet.set_landscape()                # Альбомная ориентация (удобнее для широких таблиц)
-        worksheet.fit_to_pages(1, 0)             # Вписать ВСЕ столбцы на 1 страницу в ширину (0 = сколько угодно страниц в высоту)
-        worksheet.repeat_rows(0)                 # Повторять шапку таблицы на каждой печатной странице
-        worksheet.freeze_panes(1, 0)             # Закрепить шапку при прокрутке на экране
-        worksheet.hide_gridlines(0)              # Показать стандартную сетку на экране (0 = показывать везде)
-        worksheet.print_gridlines = True         # Печатать сетку линий при выводе на принтер
+            # 3. Считаем ширину и задаем формат дат для колонок ДО записи строк
+            sample_df = df.head(100)
+            for col_num, col_name in enumerate(df.columns):
+                if is_date_col[col_num]:
+                    # Для дат фиксируем удобную ширину (12 для даты, 18 если со временем)
+                    col_width = 12
+                    # Передаем date_format для всей колонки, чтобы Excel понимал, что это дата
+                    worksheet.set_column(col_num, col_num, col_width, date_format)
+                else:
+                    col_max = sample_df[col_name].astype(str).str.len().max() if not sample_df.empty else 0
+                    max_len = max(col_max, len(str(col_name)))
+                    col_width = min(max(max_len + 3, 10), 45)
+                    worksheet.set_column(col_num, col_num, col_width)
+
+            # 4. Подготавливаем данные и записываем построчно
+            # Если в колонках с датами есть часовые пояса (tz-aware), убираем их, иначе xlsxwriter выдаст ошибку
+            df_to_write = df.copy()
+            for col_num, col_name in enumerate(df_to_write.columns):
+                if is_date_col[col_num] and getattr(df_to_write[col_name].dt, "tz", None) is not None:
+                    df_to_write[col_name] = df_to_write[col_name].dt.tz_localize(None)
+
+            # Заменяем NaN/NaT на None
+            clean_df = df_to_write.where(pd.notnull(df_to_write), None)
+
+            for row_idx, row in enumerate(clean_df.itertuples(index=False, name=None), start=1):
+                # Если в строке есть даты, пишем ячейки с учетом формата колонки,
+                # но передача cell_border_format в write_row перезапишет формат даты!
+                # Поэтому для строк с датами используем write_row без общего формата или пишем по колонкам:
+                if any(is_date_col):
+                    for col_num, val in enumerate(row):
+                        fmt = date_format if is_date_col[col_num] else cell_border_format
+                        worksheet.write(row_idx, col_num, val, fmt)
+                else:
+                    worksheet.write_row(row_idx, 0, row, cell_border_format)
+
+            # 5. Настройки печати под А4
+            worksheet.set_paper(9)
+            worksheet.set_landscape()
+            worksheet.fit_to_pages(1, 0)
+            worksheet.repeat_rows(0)
+            worksheet.freeze_panes(1, 0)
+            worksheet.hide_gridlines(0)
+            worksheet.print_gridlines = True
+
+    finally:
+        workbook.close()
+
+
+##############################
+# Конвертируем строки в даты #
+##############################
+def convert_string_dates(df: pd.DataFrame) -> pd.DataFrame:
+    """Находит строковые колонки с датами и переводит их в datetime64."""
+    df_res = df.copy()
+
+    # Отбираем только строковые колонки
+    object_cols = df_res.select_dtypes(include=["object", "string"]).columns
+
+    for col in object_cols:
+        # Берем первые 50 непустых значений для быстрой проверки
+        sample = df_res[col].dropna().head(50)
+        if sample.empty:
+            continue
+
+        # Пропускаем колонки, где значения явно не похожи на дату (слишком короткие или длинные)
+        # Дата обычно занимает от 8 ("01.01.26") до 26 ("2026-11-26 22:24:00.123456") символов
+        sample_str = sample.astype(str).str.strip()
+        if not sample_str.str.len().between(8, 26).all():
+            continue
+
+        # Пробуем распарсить выборку (dayfirst=True важен для русского формата ДД.ММ.ГГГГ)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            parsed_sample = pd.to_datetime(sample_str, dayfirst=True, errors="coerce")
+
+        # Если хотя бы 90% значений в выборке успешно распознались как даты — конвертируем весь столбец
+        if parsed_sample.notna().mean() >= 0.9:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                df_res[col] = pd.to_datetime(df_res[col], dayfirst=True, errors="coerce")
+
+    return df_res
