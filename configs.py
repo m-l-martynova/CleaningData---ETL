@@ -1,4 +1,5 @@
 import json
+import sys
 from dataclasses import dataclass, field, asdict
 from typing import Any
 from pathlib import Path
@@ -80,6 +81,51 @@ class ParserConfig:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ParserConfig":
+        valid = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
+        return cls(**valid)
+
+
+def get_project_subpath(folder_name: str = "") -> str:
+    """Возвращает абсолютный путь к подпапке в корне проекта (или рядом с .exe)."""
+    if getattr(sys, "frozen", False):
+        project_root = Path(sys.executable).resolve().parent
+    else:
+        # Настройте количество .parent под вашу структуру папок
+        project_root = Path(__file__).resolve().parent
+
+    return str(project_root / folder_name) if folder_name else str(project_root)
+
+###############################
+# Настроеки сохранения файлов #
+###############################
+@dataclass
+class SaveConfig:
+    file_path = ''
+    xlsx_engine: str = "xlsxwriter"
+    xlsm_engine: str = "openpyxl"
+    ods_engine: str = "odf"
+    big_excel_size: int = 2
+    big_csv_size: int = 10
+    convert_string_dates: bool = False
+    # В JSON красиво сохранятся короткие имена без привязки к диску:
+    output_dir_name: str = "results"
+    temp_dir_name: str = "_temp_exports"
+    last_save_dir: str = ""
+
+    @property
+    def output_dir(self) -> str:
+        #Всегда возвращает надежный абсолютный путь (даже если в JSON вписали свой путь).
+        p = Path(self.output_dir_name)
+        return str(p) if p.is_absolute() else get_project_subpath(self.output_dir_name)
+
+    @property
+    def temp_dir(self) -> str:
+        p = Path(self.temp_dir_name)
+        return str(p) if p.is_absolute() else get_project_subpath(self.temp_dir_name)
+
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "SaveConfig":
         valid = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
         return cls(**valid)
 

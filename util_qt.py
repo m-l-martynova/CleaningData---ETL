@@ -71,6 +71,17 @@ def set_model_to_table(df: pd.DataFrame, width_table: int, undo_stack: QUndoStac
     cur_table.setStyleSheet("QHeaderView::section { font-weight: bold; }")
     return cur_table
 
+##############################
+# Получить таблицу с вкладки #
+##############################
+def get_current_table(tab_widget: QTabWidget, idx: int) -> QTableView | None:
+    tab = tab_widget.widget(idx)
+    if tab is None:
+        return None
+    if isinstance(tab, QTableView):
+        return tab
+    return tab.findChild(QTableView)
+
 ###############################
 # Очистка данных в QTableView #
 # (после больших файлов)      #

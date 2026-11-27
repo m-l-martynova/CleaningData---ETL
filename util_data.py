@@ -1,4 +1,4 @@
-from pathlib import Path
+import sys
 import xlrd
 import xlsxwriter
 import csv
@@ -10,6 +10,10 @@ import zipfile
 import xml.etree.ElementTree as ET
 import re
 import numpy as np
+import shutil
+import tempfile
+import pickle
+from pathlib import Path
 from typing import Any, cast
 from odf.table import Table, TableRow, TableCell
 from configs import DataConfig, ParserConfig
@@ -625,47 +629,78 @@ def get_concat_dict(concat_dict: dict[str, pd.DataFrame]) -> pd.DataFrame:
 #####################
 # Сохранение в файл #
 #####################
-def save_data(sheets_dict: dict, engine: str = '', file_path: str = 'results.xlsx') -> dict [str, Any]:
-    result = {}
-    result['file_path'] = file_path
+def save_data(sheets_dict: dict, engine: str = '', file_path: str = 'results.xlsx', temp_dir: str | None = None,) -> dict [str, Any]:
+    result: dict[str, Any] = {
+        "file_path": file_path,
+        "result_save": False,
+        "error": None,
+    }
+    # Гарантируем наличие временной папки
+    if temp_dir is None:
+        base_temp = get_project_temp_dir()
+        temp_dir_str = tempfile.mkdtemp(prefix="export_", dir=str(base_temp))
+    else:
+        temp_dir_str = str(temp_dir)
+
     try:
         ext = get_extension(file_path)
+        target_path = Path(file_path)
+
         if ext in (".xlsx", ".xlsm", ".ods"):
             if engine == "xlsxwriter":
-                save_to_excel_xlsxwriter(sheets_dict, file_path)
-            if engine in ("openpyxl", "odf"):
-                with pd.ExcelWriter(file_path, engine=engine) as writer:
+                # xlsxwriter сам пишет в temp_dir_str и собирает итог в file_path
+                save_to_excel_xlsxwriter(sheets_dict, file_path, temp_dir_str=temp_dir_str)
+
+            elif engine in ("openpyxl", "odf"):
+                # Пишем во временный файл внутри temp_dir_str
+                temp_file = Path(temp_dir_str) / target_path.name
+                with pd.ExcelWriter(str(temp_file), engine=engine) as writer:
                     for sheet_name, df in sheets_dict.items():
-                        df.to_excel(writer, sheet_name=sheet_name, index=False)
+                        df.to_excel(writer, sheet_name=str(sheet_name)[:31], index=False)
+                # Переносим только полностью готовый файл на место целевого
+                shutil.move(str(temp_file), str(target_path))
+
         elif ext == ".csv":
             _, df = next(iter(sheets_dict.items()))
             if df is not None:
-                df.to_csv(file_path, index=False, encoding="utf-8-sig", sep=";")
-        result['result_save'] = True
-        result['error'] = None
+                temp_file = Path(temp_dir_str) / target_path.name
+                df.to_csv(str(temp_file), index=False, encoding="utf-8-sig", sep=";")
+                shutil.move(str(temp_file), str(target_path))
+
+        result["result_save"] = True
         return result
+
     except Exception as e:
-        result['result_save'] = False
-        result['error'] = e
+        try:
+            pickle.dumps(e)
+            result["error"] = e
+        except Exception:
+            # Если попалось редкое кастомное исключение, которое нельзя передать между процессами,
+            # оборачиваем его в стандартный RuntimeError с сохранением исходного имени класса
+            result["error"] = RuntimeError(f"[{type(e).__name__}] {e}")
         return result
+    finally:
+        # Убираем временную папку после любого движка (и xlsxwriter, и openpyxl, и csv)
+        shutil.rmtree(temp_dir_str, ignore_errors=True)
 
 ###############################################################
 # Сохранение файла Excel с форматированием движком xlsxwriter #
 ###############################################################
-def save_to_excel_xlsxwriter(sheets_dict, file_path):
-    options = {
+def save_to_excel_xlsxwriter(sheets_dict, file_path, temp_dir_str: str):
+    options: dict[str, Any] = {
         "strings_to_formulas": False,
         "constant_memory": True,
+        "tmpdir": temp_dir_str,
     }
-    workbook = xlsxwriter.Workbook(file_path, options)
 
-    # 1. Создаем стили ОДИН раз для всей книги
+    workbook = xlsxwriter.Workbook(file_path, options)
+    # Создаем стили ОДИН раз для всей книги
     header_format = workbook.add_format({
         "bold": True,
         "text_wrap": True,
         "valign": "vcenter",
         "align": "center",
-        "fg_color": "#D9E1F2",
+        "fg_color": "#CEE9C4",
         "border": 1,
     })
     cell_border_format = workbook.add_format({
@@ -680,20 +715,16 @@ def save_to_excel_xlsxwriter(sheets_dict, file_path):
 
     try:
         for sheet_name, raw_df in sheets_dict.items():
-            # 1. Превращаем строковые даты в настоящие datetime64
+            # Превращаем строковые даты в настоящие datetime64
             df = convert_string_dates(raw_df)
-
             safe_name = str(sheet_name)[:31]
             worksheet = workbook.add_worksheet(safe_name)
-
-            # 2. Записываем шапку (строка 0)
+            # Записываем шапку (строка 0)
             worksheet.set_row(0, 28)
             worksheet.write_row(0, 0, [str(col) for col in df.columns], header_format)
-
-            # 3. Теперь is_date_col поймает и исходные datetime64, и бывшие строки!
+            # Теперь is_date_col поймает и исходные datetime64, и бывшие строки!
             is_date_col = [pd.api.types.is_datetime64_any_dtype(df[col]) for col in df.columns]
-
-            # 3. Считаем ширину и задаем формат дат для колонок ДО записи строк
+            # Считаем ширину и задаем формат дат для колонок ДО записи строк
             sample_df = df.head(100)
             for col_num, col_name in enumerate(df.columns):
                 if is_date_col[col_num]:
@@ -706,17 +737,14 @@ def save_to_excel_xlsxwriter(sheets_dict, file_path):
                     max_len = max(col_max, len(str(col_name)))
                     col_width = min(max(max_len + 3, 10), 45)
                     worksheet.set_column(col_num, col_num, col_width)
-
-            # 4. Подготавливаем данные и записываем построчно
+            # Подготавливаем данные и записываем построчно
             # Если в колонках с датами есть часовые пояса (tz-aware), убираем их, иначе xlsxwriter выдаст ошибку
             df_to_write = df.copy()
             for col_num, col_name in enumerate(df_to_write.columns):
                 if is_date_col[col_num] and getattr(df_to_write[col_name].dt, "tz", None) is not None:
                     df_to_write[col_name] = df_to_write[col_name].dt.tz_localize(None)
-
             # Заменяем NaN/NaT на None
             clean_df = df_to_write.where(pd.notnull(df_to_write), None)
-
             for row_idx, row in enumerate(clean_df.itertuples(index=False, name=None), start=1):
                 # Если в строке есть даты, пишем ячейки с учетом формата колонки,
                 # но передача cell_border_format в write_row перезапишет формат даты!
@@ -727,8 +755,7 @@ def save_to_excel_xlsxwriter(sheets_dict, file_path):
                         worksheet.write(row_idx, col_num, val, fmt)
                 else:
                     worksheet.write_row(row_idx, 0, row, cell_border_format)
-
-            # 5. Настройки печати под А4
+            # Настройки печати под А4
             worksheet.set_paper(9)
             worksheet.set_landscape()
             worksheet.fit_to_pages(1, 0)
@@ -741,37 +768,62 @@ def save_to_excel_xlsxwriter(sheets_dict, file_path):
         workbook.close()
 
 
-##############################
-# Конвертируем строки в даты #
-##############################
+#########################################
+# Конвертируем строки в даты datetime64 #
+#########################################
 def convert_string_dates(df: pd.DataFrame) -> pd.DataFrame:
-    """Находит строковые колонки с датами и переводит их в datetime64."""
     df_res = df.copy()
-
-    # Отбираем только строковые колонки
-    object_cols = df_res.select_dtypes(include=["object", "string"]).columns
-
-    for col in object_cols:
-        # Берем первые 50 непустых значений для быстрой проверки
-        sample = df_res[col].dropna().head(50)
+    # Идем по числовым индексам столбцов — это защищает от дубликатов имен колонок
+    for col_idx in range(df_res.shape[1]):
+        series = df_res.iloc[:, col_idx]
+        # Проверяем только строковые/объектные колонки
+        if not (pd.api.types.is_object_dtype(series) or pd.api.types.is_string_dtype(series)):
+            continue
+        # Берем первые 50 непустых значений
+        sample = series.dropna().head(50)
         if sample.empty:
             continue
+        # Проверяем через обычный Python, что элементы — это действительно строки,
+        # а не списки, словари или числа, и их длина похожа на дату (от 8 до 26 символов)
+        valid_strings = []
+        for val in sample:
+            if not isinstance(val, str):
+                valid_strings = []
+                break
+            s = val.strip()
+            # Ссылки (http://...) и длинные тексты сразу отсеются здесь
+            if not (8 <= len(s) <= 26) or "://" in s or "www." in s:
+                valid_strings = []
+                break
+            valid_strings.append(s)
 
-        # Пропускаем колонки, где значения явно не похожи на дату (слишком короткие или длинные)
-        # Дата обычно занимает от 8 ("01.01.26") до 26 ("2026-11-26 22:24:00.123456") символов
-        sample_str = sample.astype(str).str.strip()
-        if not sample_str.str.len().between(8, 26).all():
+        if not valid_strings:
             continue
 
-        # Пробуем распарсить выборку (dayfirst=True важен для русского формата ДД.ММ.ГГГГ)
+        # Пробуем распарсить очищенную выборку строк
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
-            parsed_sample = pd.to_datetime(sample_str, dayfirst=True, errors="coerce")
-
-        # Если хотя бы 90% значений в выборке успешно распознались как даты — конвертируем весь столбец
+            parsed_sample = pd.to_datetime(pd.Series(valid_strings), dayfirst=True, errors="coerce")
+        # Если >= 90% значений распознались как даты — конвертируем весь столбец
         if parsed_sample.notna().mean() >= 0.9:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", UserWarning)
-                df_res[col] = pd.to_datetime(df_res[col], dayfirst=True, errors="coerce")
-
+                df_res.iloc[:, col_idx] = pd.to_datetime(series, dayfirst=True, errors="coerce")
     return df_res
+
+
+###########################################################
+# Возвращает путь к папке _temp внутри директории проекта #
+# (или рядом с .exe)                                      #
+###########################################################
+def get_project_temp_dir() -> Path:
+    if getattr(sys, "frozen", False):
+        # Если программа собрана в .exe (PyInstaller) — берем папку, где лежит сам .exe
+        base_dir = Path(sys.executable).resolve().parent
+    else:
+        # Если запуск из исходников — берем корень проекта (настройте .parent под вашу структуру)
+        base_dir = Path(__file__).resolve().parent
+
+    temp_root = base_dir / "_temp"
+    temp_root.mkdir(parents=True, exist_ok=True)
+    return temp_root

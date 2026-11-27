@@ -59,7 +59,7 @@ QTabWidget::pane {
       <item>
        <widget class="QTabWidget" name="tabData">
         <property name="currentIndex">
-         <number>0</number>
+         <number>1</number>
         </property>
         <widget class="QWidget" name="sheetParsing">
          <attribute name="title">
@@ -438,6 +438,11 @@ QTabWidget::pane {
            </widget>
           </item>
          </layout>
+        </widget>
+        <widget class="QWidget" name="sheetSaveConfig">
+         <attribute name="title">
+          <string>Page</string>
+         </attribute>
         </widget>
         <widget class="QWidget" name="sheetCommon">
          <attribute name="title">

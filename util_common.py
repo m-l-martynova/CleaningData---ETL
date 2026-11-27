@@ -28,28 +28,39 @@ def get_str_nested_list(nested: list) -> list:
 #################################
 def format_read_error(err: Exception, file_path: str, engine: str) -> str:
     ext = get_extension(file_path) if file_path else ''
-    if isinstance(err, PermissionError):
-        reason = "Файл открыт в другой программе или нет прав доступа."
+
+    # Достаем вложенное исключение, если библиотека (например, xlsxwriter) обернула его в свое
+    inner_err = err.args[0] if getattr(err, "args", None) and isinstance(err.args[0], Exception) else err
+    err_str = str(err).lower()
+
+    if isinstance(inner_err, PermissionError):
+        reason = f"Возможно файл открыт в другой программе или нет прав доступа.\nПолный текст ошибки: {err}"
         hint = "Попробуйте закрыть файл."
-    elif isinstance(err, FileNotFoundError):
-        reason = "Файл не найден — возможно, он был перемещен или удален."
+    elif isinstance(inner_err, FileNotFoundError):
+        reason = f"Возможно файл не найден — он был перемещен или удален.\nПолный текст ошибки: {err}"
         hint = "Проверьте путь к файлу."
-    elif isinstance(err, ImportError):
-        reason = f"В программе не установлена библиотека для движка «{engine}»."
+    elif isinstance(inner_err, ImportError):
+        reason = f"Возможно программе не установлена библиотека для движка «{engine}».\nПолный текст ошибки: {err}"
         hint = f"Установите библиотеку для движка «{engine}»."
-    elif isinstance(err, (BadZipFile, ValueError)) or "corrupt" in str(err).lower():
-        reason = f"Файл поврежден или имеет нестандартную структуру для движка «{engine}»."
+    elif isinstance(inner_err, (BadZipFile, ValueError)) or "corrupt" in err_str:
+        reason = f"Возможно файл поврежден или имеет нестандартную структуру для движка «{engine}».\nПолный текст ошибки: {err}"
         hint = f"Попробуйте выбрать другой движок для «{ext}» в настройках программы."
+    elif isinstance(inner_err, AttributeError):
+        reason = f"Возможно не удалось преобразовать данные.\nПолный текст ошибки: {err}"
+        hint = ("Если Вы сохраняете файл, то попробуйте убрать галочку «Преобразовывать строки в даты» или сменить тип файла. "
+                "Если загружаете файл, то попробуйте сменить движок.")
+    elif isinstance(inner_err, MemoryError) or "memory" in err_str or getattr(inner_err, "errno", None) == 12:
+        reason = f"Недостаточно оперативной памяти для обработки файла.\nПолный текст ошибки: {err}"
+        hint = "Закройте лишние программы или попробуйте использовать движок «xlsxwriter» (при записи) / формат «.csv»."
     else:
-        reason = f"Движок «{engine}» не смог распознать структуру файла ({type(err).__name__})."
-        hint = f"Попробуйте выбрать другой движок для «{ext}» в настройках программы."
+        reason = f"Возникла ошибка: {err}"
+        hint = ''
 
     return (
-        f"Не удалось прочитать файл «{file_path}»:\n"
+        f"Работа с файлом «{file_path}» не удалась:\n"
         f"{reason}\n\n"
         f"{hint}"
     )
-
 
 
 ############################################
