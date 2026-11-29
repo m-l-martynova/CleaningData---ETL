@@ -2,7 +2,7 @@
 # (для последующей загрузки главным контроллером)
 from views import DialogChoiceSheets
 from PySide6.QtWidgets import (QMessageBox)
-from PySide6.QtCore import QStringListModel
+from PySide6.QtCore import QStringListModel, QObject
 
 #############################################
 #############################################
@@ -10,8 +10,9 @@ from PySide6.QtCore import QStringListModel
 #############################################
 #############################################
 
-class DialogChoiceSheetsController:
-    def __init__(self, file_path: str, dialog_view: DialogChoiceSheets, sheets_info: dict):
+class DialogChoiceSheetsController(QObject):
+    def __init__(self, file_path: str, dialog_view: DialogChoiceSheets, sheets_info: dict, parent=None):
+        super().__init__(parent)
         self.file_path = file_path
         self.view = dialog_view
         self._selected_sheets = {}

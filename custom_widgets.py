@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import (QLineEdit, QListView, QHBoxLayout, QLabel, QProgressBar,
-                               QPushButton, QFrame, QStatusBar)
+                               QFrame, QStatusBar)
 from  PySide6.QtCore import QMimeData, Qt
 from PySide6.QtGui import QDrag, QStandardItemModel, QPixmap, QPainter, QColor
 
@@ -71,9 +71,8 @@ class LineEditDropReplace(QLineEdit):
 # Кастомный контейнер для статусбара для потока #
 #################################################
 class TaskStatusWidget(QFrame):
-    def __init__(self, title: str, worker, status_bar, parent=None):
+    def __init__(self, title: str, status_bar, parent=None):
         super().__init__(parent)
-        self.worker = worker
         self.status_bar: QStatusBar = status_bar
 
         layout = QHBoxLayout(self)
@@ -81,45 +80,22 @@ class TaskStatusWidget(QFrame):
         layout.setSpacing(6)
         self.frLeft = QFrame()
 
-        # 1. Название задачи (например, "Сохранение..." или "Загрузка...")
+        # Название задачи (например, "Сохранение..." или "Загрузка...")
         self.lbTitle = QLabel(title)
         self.lbTitle.setMinimumWidth(20)
         self.lbTitle.setMaximumWidth(120)
-        # 2. Прогресс-бар
+        # Прогресс-бар
         self.progressBar = QProgressBar()
         self.progressBar.setRange(0, 100)
         self.progressBar.setFixedWidth(130)
         self.progressBar.setTextVisible(True)
-        # 3. Кнопка отмены
-        self.btnCancel = QPushButton("Отмена")
-        self.btnCancel.setFixedWidth(60)
-        self.btnCancel.setFixedHeight(20)
 
         layout.addStretch(1)
         layout.addWidget(self.lbTitle)
         layout.addWidget(self.progressBar)
-        layout.addWidget(self.btnCancel)
 
-        # Виджет сам добавляет себя в переданный statusBar
+        # Виджет сам добавляет себя в переданный statusBar справа
         status_bar.addPermanentWidget(self)
 
-        # Связываем сигналы потока с виджетом
-        self.worker.progress_changed.connect(self.progressBar.setValue)
-        self.btnCancel.clicked.connect(self._on_cancel)
-        self.worker.finished.connect(self.deleteLater)
-
-        # Когда поток завершится (успешно, с ошибкой или по отмене) — удаляем виджет
-        self.worker.finished.connect(self._cleanup)
-
-        self.show()
-
-    def _on_cancel(self):
-        self.status_bar.clearMessage()
-        self.btnCancel.setEnabled(False)
-        self.lbTitle.setText('Идет отмена...')
-        self.worker.stop_gracefully()
-
-    def _cleanup(self):
-        # deleteLater() сам удалит виджет из QStatusBar и очистит память Qt
-        self.deleteLater()
+        self.setVisible(False)
 

@@ -1,5 +1,5 @@
 from views import DialogEditRow
-from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt
+from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt, QObject
 from PySide6.QtWidgets import QLabel, QVBoxLayout
 from PySide6.QtGui import QStandardItemModel, QStandardItem, QUndoStack
 from custom_widgets import LineEditDropReplace
@@ -10,8 +10,9 @@ from undo_redo import UndoRedoEditRow
 # Контроллер редактирования строк                   #
 # Реализована возможность использования драг и дроп #
 #####################################################
-class DialogEditRowController:
-    def __init__(self, dialog_view: DialogEditRow, row_index: QModelIndex, undo_stack: QUndoStack):
+class DialogEditRowController(QObject):
+    def __init__(self, dialog_view: DialogEditRow, row_index: QModelIndex, undo_stack: QUndoStack, parent=None):
+        super().__init__(parent)
         self.view = dialog_view
         # Сохраняем постоянный индекс строки (не сломается, если таблица обновится)
         self.row_index = QPersistentModelIndex(row_index)

@@ -113,7 +113,7 @@ def clear_table(table: QTableView | None) -> None:
         if hasattr(model, "deleteLater") and model.parent() is None:
             model.deleteLater()
 
-def clear_tabwidget(tab_widget: QTabWidget):
+def _clear_tabwidget(tab_widget: QTabWidget):
     if tab_widget.count() == 0:
         return
     # Идем с конца к началу, чтобы индексы не плыли при удалении

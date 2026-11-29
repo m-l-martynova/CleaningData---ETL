@@ -1,15 +1,17 @@
 from views import DialogSettings
 from configs import AppConfig
-from PySide6.QtWidgets import QWidget, QCheckBox, QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QMessageBox
+from PySide6.QtCore import QObject
+from PySide6.QtWidgets import (QWidget, QCheckBox, QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox,
+                               QMessageBox, QFileDialog, QPushButton, QLabel)
 
 #####################################
 #####################################
 ## Контроллер настроек ##
 #####################################
 #####################################
-class DialogSettingsController:
+class DialogSettingsController(QObject):
     WIDGET_TYPES = (QCheckBox, QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox)
-    ENGINE_DICT = {
+    ENGINE_LOAD_DICT = {
                     'xlsx': ('openpyxl', 'calamine'),
                     'xls': ('xlrd', 'calamine'),
                     'xlsb': ('calamine', 'pyxlsb'),
@@ -17,7 +19,9 @@ class DialogSettingsController:
                     'csv': ('python', 'c', 'pyarrow'),
                     'ods': ('odf', 'calamine'),
                     }
-    def __init__(self, dialog_view: DialogSettings, app_config: AppConfig):
+    ENGINE_SAVE_DICT = { 'xlsx': ('xlsxwriter', 'openpyxl'), }
+    def __init__(self, dialog_view: DialogSettings, app_config: AppConfig, parent = None):
+        super().__init__(parent)
         self.view = dialog_view
         self.app_config = app_config
 
@@ -29,6 +33,9 @@ class DialogSettingsController:
         self.view.chb_count_rows_preview.toggled.connect(self.on_chb_count_rows_preview_toggled)
         self.view.chb_count_rows.toggled.connect(self.on_chb_count_rows_toggled)
 
+        # Обработчик выбора папки на закладке Общие
+        for btn in self.view.frFolders.findChildren(QPushButton):
+            btn.clicked.connect(self.on_choice_folder)
         # Обработчики кнопок
         self.view.btnOK.clicked.connect(self.on_ok_clicked)
         self.view.btnCancel.clicked.connect(self.on_cancel_clicked)
@@ -100,9 +107,9 @@ class DialogSettingsController:
     def init_engine_combos(self, container: QWidget) -> None:
         for combo in container.findChildren(QComboBox):
             ext = combo.objectName().replace("_engine", "")
-            if ext in self.ENGINE_DICT:
+            if ext in self.ENGINE_LOAD_DICT:
                 combo.clear()
-                combo.addItems(self.ENGINE_DICT[ext])
+                combo.addItems(self.ENGINE_LOAD_DICT[ext])
 
 
     ########################################################
@@ -124,6 +131,22 @@ class DialogSettingsController:
         self.view.count_rows.setEnabled(not checked)
         if checked:
             self.view.count_rows.setText('')
+
+    ###############
+    # Выбор папки #
+    ###############
+    def on_choice_folder(self):
+        btn = self.sender()
+        if not isinstance(btn, QPushButton):
+            return
+        tag_btn = btn.property('tag')
+        link_edit: QLineEdit | None = next((edit for edit in self.view.sheetCommon.findChildren(QLineEdit) if edit.property('tag')==tag_btn), None)
+        link_label: QLabel | None = next((label for label in self.view.sheetCommon.findChildren(QLabel) if label.property('tag')==tag_btn), None)
+        title: str = link_label.text() if link_label else 'Выбор папки'
+        folder = QFileDialog.getExistingDirectory(self.view, title, dir='')
+        if link_edit and folder:
+            link_edit.setText(folder)
+
 
     ########################
     # Обработчик кнопки OK #

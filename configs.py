@@ -107,22 +107,6 @@ class SaveConfig:
     big_excel_size: int = 2
     big_csv_size: int = 10
     convert_string_dates: bool = False
-    # В JSON красиво сохранятся короткие имена без привязки к диску:
-    output_dir_name: str = "results"
-    temp_dir_name: str = "_temp_exports"
-    last_save_dir: str = ""
-
-    @property
-    def output_dir(self) -> str:
-        #Всегда возвращает надежный абсолютный путь (даже если в JSON вписали свой путь).
-        p = Path(self.output_dir_name)
-        return str(p) if p.is_absolute() else get_project_subpath(self.output_dir_name)
-
-    @property
-    def temp_dir(self) -> str:
-        p = Path(self.temp_dir_name)
-        return str(p) if p.is_absolute() else get_project_subpath(self.temp_dir_name)
-
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "SaveConfig":
@@ -135,7 +119,25 @@ class SaveConfig:
 ########################
 @dataclass
 class CommonConfig:
-    auto_save: bool = False
+    auto_save: bool = False # пока не делала
+    open_last_dir : bool = False
+    config_dir_name: str = ""
+    default_load_dir_name: str = "source"
+    default_save_dir_name: str = "results"
+    last_save_dir: str = ""
+
+
+    @property
+    def default_load_dir(self) -> str:
+        #Всегда возвращает надежный абсолютный путь (даже если в JSON вписали свой путь).
+        p = Path(self.default_load_dir_name)
+        return str(p) if p.is_absolute() else get_project_subpath(self.default_load_dir_name)
+
+    @property
+    def default_save_dir(self) -> str:
+        #Всегда возвращает надежный абсолютный путь (даже если в JSON вписали свой путь).
+        p = Path(self.default_save_dir_name)
+        return str(p) if p.is_absolute() else get_project_subpath(self.default_save_dir_name)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "CommonConfig":
@@ -149,6 +151,7 @@ class CommonConfig:
 class AppConfig:
     common_config: CommonConfig = field(default_factory=CommonConfig)
     parser_config: ParserConfig = field(default_factory=ParserConfig)
+    save_config: SaveConfig = field(default_factory=SaveConfig)
 
     # Сохраняем текущие настройки в файл JSON
     def save_to_json(self, file_path: str = "config.json"):
@@ -171,4 +174,5 @@ class AppConfig:
         return AppConfig(
                         common_config=CommonConfig.from_dict(data.get("common_config", {})),
                         parser_config=ParserConfig.from_dict(data.get("parser_config", {})),
+                        save_config=SaveConfig.from_dict(data.get("save_config", {})),
                         )

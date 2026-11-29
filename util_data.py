@@ -1,4 +1,3 @@
-import sys
 import xlrd
 import xlsxwriter
 import csv
@@ -10,9 +9,6 @@ import zipfile
 import xml.etree.ElementTree as ET
 import re
 import numpy as np
-import shutil
-import tempfile
-import pickle
 from pathlib import Path
 from typing import Any, cast
 from odf.table import Table, TableRow, TableCell
@@ -629,70 +625,38 @@ def get_concat_dict(concat_dict: dict[str, pd.DataFrame]) -> pd.DataFrame:
 #####################
 # Сохранение в файл #
 #####################
-def save_data(sheets_dict: dict, engine: str = '', file_path: str = 'results.xlsx', temp_dir: str | None = None,) -> dict [str, Any]:
-    result: dict[str, Any] = {
-        "file_path": file_path,
-        "result_save": False,
-        "error": None,
-    }
-    # Гарантируем наличие временной папки
-    if temp_dir is None:
-        base_temp = get_project_temp_dir()
-        temp_dir_str = tempfile.mkdtemp(prefix="export_", dir=str(base_temp))
-    else:
-        temp_dir_str = str(temp_dir)
-
+def save_data(sheets_dict: dict, engine: str = '', file_path: str = 'results.xlsx') -> dict [str, Any]:
+    result = {}
+    result['file_path'] = file_path
     try:
         ext = get_extension(file_path)
-        target_path = Path(file_path)
-
         if ext in (".xlsx", ".xlsm", ".ods"):
             if engine == "xlsxwriter":
-                # xlsxwriter сам пишет в temp_dir_str и собирает итог в file_path
-                save_to_excel_xlsxwriter(sheets_dict, file_path, temp_dir_str=temp_dir_str)
-
-            elif engine in ("openpyxl", "odf"):
-                # Пишем во временный файл внутри temp_dir_str
-                temp_file = Path(temp_dir_str) / target_path.name
-                with pd.ExcelWriter(str(temp_file), engine=engine) as writer:
+                save_to_excel_xlsxwriter(sheets_dict, file_path)
+            if engine in ("openpyxl", "odf"):
+                with pd.ExcelWriter(file_path, engine=engine) as writer:
                     for sheet_name, df in sheets_dict.items():
-                        df.to_excel(writer, sheet_name=str(sheet_name)[:31], index=False)
-                # Переносим только полностью готовый файл на место целевого
-                shutil.move(str(temp_file), str(target_path))
-
+                        df.to_excel(writer, sheet_name=sheet_name, index=False)
         elif ext == ".csv":
             _, df = next(iter(sheets_dict.items()))
             if df is not None:
-                temp_file = Path(temp_dir_str) / target_path.name
-                df.to_csv(str(temp_file), index=False, encoding="utf-8-sig", sep=";")
-                shutil.move(str(temp_file), str(target_path))
-
-        result["result_save"] = True
+                df.to_csv(file_path, index=False, encoding="utf-8-sig", sep=";")
+        result['result_save'] = True
+        result['error'] = None
         return result
-
     except Exception as e:
-        try:
-            pickle.dumps(e)
-            result["error"] = e
-        except Exception:
-            # Если попалось редкое кастомное исключение, которое нельзя передать между процессами,
-            # оборачиваем его в стандартный RuntimeError с сохранением исходного имени класса
-            result["error"] = RuntimeError(f"[{type(e).__name__}] {e}")
+        result['result_save'] = False
+        result['error'] = e
         return result
-    finally:
-        # Убираем временную папку после любого движка (и xlsxwriter, и openpyxl, и csv)
-        shutil.rmtree(temp_dir_str, ignore_errors=True)
 
 ###############################################################
 # Сохранение файла Excel с форматированием движком xlsxwriter #
 ###############################################################
-def save_to_excel_xlsxwriter(sheets_dict, file_path, temp_dir_str: str):
-    options: dict[str, Any] = {
+def save_to_excel_xlsxwriter(sheets_dict, file_path):
+    options = {
         "strings_to_formulas": False,
         "constant_memory": True,
-        "tmpdir": temp_dir_str,
     }
-
     workbook = xlsxwriter.Workbook(file_path, options)
     # Создаем стили ОДИН раз для всей книги
     header_format = workbook.add_format({
@@ -810,20 +774,3 @@ def convert_string_dates(df: pd.DataFrame) -> pd.DataFrame:
                 warnings.simplefilter("ignore", UserWarning)
                 df_res.iloc[:, col_idx] = pd.to_datetime(series, dayfirst=True, errors="coerce")
     return df_res
-
-
-###########################################################
-# Возвращает путь к папке _temp внутри директории проекта #
-# (или рядом с .exe)                                      #
-###########################################################
-def get_project_temp_dir() -> Path:
-    if getattr(sys, "frozen", False):
-        # Если программа собрана в .exe (PyInstaller) — берем папку, где лежит сам .exe
-        base_dir = Path(sys.executable).resolve().parent
-    else:
-        # Если запуск из исходников — берем корень проекта (настройте .parent под вашу структуру)
-        base_dir = Path(__file__).resolve().parent
-
-    temp_root = base_dir / "_temp"
-    temp_root.mkdir(parents=True, exist_ok=True)
-    return temp_root
