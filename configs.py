@@ -19,9 +19,6 @@ class DataConfig:
     csv_encoding: str = "utf-8"
     csv_separator: str = ";"
     csv_has_header: bool = False
-    # Преобразовывать HTML-коды (&quot;, &amp; и &nbsp;) в обычные символы перед чтением CSV
-    # Помогает избежать ошибок разбиения строк при разделителе «;»
-    csv_unescape: bool = False
     vba_macros: bool = False
     # Одинаковая структура всех листов Excel
     same_structure: bool = False
@@ -75,9 +72,8 @@ class ParserConfig:
     # Количество строк для загрузки в главном окне
     count_rows: int | None = None
     search_dimension: bool = True
-    big_file_size: int = 15
+    big_excel_size: int = 15
     dtype: bool = False
-    csv_unescape: bool = False
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ParserConfig":
@@ -101,11 +97,11 @@ def get_project_subpath(folder_name: str = "") -> str:
 @dataclass
 class SaveConfig:
     file_path = ''
-    xlsx_engine: str = "xlsxwriter"
-    xlsm_engine: str = "openpyxl"
-    ods_engine: str = "odf"
-    big_excel_size: int = 2
-    big_csv_size: int = 10
+    engine = ''
+    xlsx_engine_save: str = "xlsxwriter"
+    xlsm_engine_save: str = "openpyxl"
+    ods_engine_save: str = "odf"
+    big_excel_size_save: int = 2
     convert_string_dates: bool = False
 
     @classmethod
@@ -121,23 +117,11 @@ class SaveConfig:
 class CommonConfig:
     auto_save: bool = False # пока не делала
     open_last_dir : bool = False
-    config_dir_name: str = ""
-    default_load_dir_name: str = "source"
-    default_save_dir_name: str = "results"
-    last_save_dir: str = ""
+    config_dir: str = ""
+    default_load_dir: str = ""
+    default_save_dir: str = ""
+    last_dir: str = ""
 
-
-    @property
-    def default_load_dir(self) -> str:
-        #Всегда возвращает надежный абсолютный путь (даже если в JSON вписали свой путь).
-        p = Path(self.default_load_dir_name)
-        return str(p) if p.is_absolute() else get_project_subpath(self.default_load_dir_name)
-
-    @property
-    def default_save_dir(self) -> str:
-        #Всегда возвращает надежный абсолютный путь (даже если в JSON вписали свой путь).
-        p = Path(self.default_save_dir_name)
-        return str(p) if p.is_absolute() else get_project_subpath(self.default_save_dir_name)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "CommonConfig":
@@ -149,9 +133,9 @@ class CommonConfig:
 #############################
 @dataclass
 class AppConfig:
-    common_config: CommonConfig = field(default_factory=CommonConfig)
-    parser_config: ParserConfig = field(default_factory=ParserConfig)
-    save_config: SaveConfig = field(default_factory=SaveConfig)
+    common: CommonConfig = field(default_factory=CommonConfig)
+    parser: ParserConfig = field(default_factory=ParserConfig)
+    save: SaveConfig = field(default_factory=SaveConfig)
 
     # Сохраняем текущие настройки в файл JSON
     def save_to_json(self, file_path: str = "config.json"):
@@ -172,7 +156,7 @@ class AppConfig:
             return cls()
 
         return AppConfig(
-                        common_config=CommonConfig.from_dict(data.get("common_config", {})),
-                        parser_config=ParserConfig.from_dict(data.get("parser_config", {})),
-                        save_config=SaveConfig.from_dict(data.get("save_config", {})),
+                        common=CommonConfig.from_dict(data.get("common", {})),
+                        parser=ParserConfig.from_dict(data.get("parser", {})),
+                        save=SaveConfig.from_dict(data.get("save", {})),
                         )

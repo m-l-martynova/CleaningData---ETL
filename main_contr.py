@@ -3,9 +3,10 @@ import math
 import os
 import threading
 import time
-from typing import cast
-from PySide6.QtCore import QEventLoop, QObject, Qt, QThread, QTimer, Signal, Slot
-from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QMessageBox, QPlainTextEdit, QProgressDialog,
+from pathlib import Path
+from typing import cast, Any
+from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal, Slot
+from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QMessageBox, QPlainTextEdit,
                                QTableView, QAbstractItemView)
 from PySide6.QtGui import QUndoStack, QKeySequence, QUndoGroup, QCloseEvent
 from choice_sheets_contr import DialogChoiceSheetsController
@@ -16,10 +17,10 @@ from edit_row_contr import DialogEditRowController
 from views import DialogChoiceSheets, DialogPreviewView, MainView, DialogSettings, DialogEditRow
 from util_data import (get_csv_info, get_data, get_excel_info,
                        get_info_data_config, get_info_sheet_text, save_data)
-from util_qt import (customize_window_size, set_model_to_table,
+from util_qt import (customize_window_size, set_model_to_table, clear_tabwidget, clear_table,
                      create_dialog_question, get_current_table)
-from util_common import get_str_nested_list, format_read_error, get_extension
-from configs import DataConfig, AppConfig
+from util_common import format_read_error, get_extension
+from configs import DataConfig, AppConfig, SaveConfig
 from custom_widgets import TaskStatusWidget
 
 
@@ -212,6 +213,7 @@ class MainController(QObject):
     # Закрываем главное окно #
     ##########################
     def on_app_closing(self, event: QCloseEvent):
+        self.app_config.save_to_json()
         try:
             if self.thread_load is not None and self.thread_load.isRunning():
                 # Глушим сигналы и останавливаем таймер прогресса
@@ -251,18 +253,18 @@ class MainController(QObject):
             self.undo_group.setActiveStack(stack)
 
 
-    #########################
-    # Смена вкладки tabData #
-    #########################
+    ############################
+    # Закрытие вкладки tabData #
+    ############################
     def close_tab(self, index: int):
+        # Пока не используется. В дальнейшем сделать вопрос о закрытии (и галочку в настройках: спрашивать)
         # Очистка памяти при закрытии вкладки.
-        # Берём имя и таблицу именно той вкладки, на крестик которой нажали (index).
         sheet_name = self.view.tabData.tabText(index)
-        #cur_table = cast(QTableView, self.view.tabData.widget(index))
+        cur_table = cast(QTableView, self.view.tabData.widget(index))
         # Удаляем стек из группы и словаря (он удалится сам вместе с cur_table, так как cur_table — его parent)
         if stack := self.undo_stacks_dict.pop(sheet_name, None):
             self.undo_group.removeStack(stack)
-        #clear_table(cur_table)
+        clear_table(cur_table)
         self.view.tabData.removeTab(index)
 
 
@@ -293,15 +295,6 @@ class MainController(QObject):
         else:
             self.view.chbLoadAllSheets.setEnabled(False)
 
-    ###########################################
-    # Блокировка контролов загрузки данных #
-    ###########################################
-    def set_enabled_controls_load(self, enabled: bool) -> None:
-        self.view.actLoadFile.setEnabled(enabled)
-        self.view.actLoadFiles.setEnabled(enabled)
-        self.view.btnLoadFile.setEnabled(enabled)
-        self.view.btnLoadFiles.setEnabled(enabled)
-
 
     ##########################################################
     # Обработка сигнала от потока WorkerThread для load_data #
@@ -319,7 +312,6 @@ class MainController(QObject):
     @Slot(str)
     def on_thread_error(self, error_msg: str):
         QMessageBox.critical(self.view, 'Ошибка', error_msg)
-        self.set_enabled_controls_load(True)
 
 
     ######################################################
@@ -345,18 +337,22 @@ class MainController(QObject):
     ############################
     def output_data_tab_widget(self, all_data: dict):
         try:
+            QApplication.restoreOverrideCursor()
+            # Делаем прогрессбар невидимым
             self.status_load.setVisible(False)
+            # Разблокируем элементы управления
             if not all_data or not all_data.get('data') or not all_data.get('data_config'):
                 QMessageBox.critical(self.view, 'Ошибка', f'Не удалось загрузить данные из файла:\n{self.file_path}')
                 return
             # Если данные в tabData уже есть предлагаем сохранить
             cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
             if cur_table is not None:
-                msb = create_dialog_question(self.view, 'При выгрузке данных в таблицу, все текущие данные будут потеряны.\nЗапустить процесс сохранения?')
+                msb = create_dialog_question(self.view, ('При выгрузке данных в таблицу, все текущие данные будут потеряны.\n'
+                                                         'Запустить процесс сохранения?'))
                 if msb.exec() == QMessageBox.StandardButton.Ok:
                     self.save_to_file()
 
-            bad_lines_list: list[list[str]] = []
+            bad_lines_list: list[Any] = []
             if all_data.get('bad_lines_list'):
                 bad_lines_list = all_data['bad_lines_list']
             # Получаем ОСНОВНЫЕ ДАННЫЕ ИЗ ФАЙЛА
@@ -369,8 +365,7 @@ class MainController(QObject):
             # Очищаем закладки
             self.view.tabData.blockSignals(True)
             self.view.tabInfo.blockSignals(True)
-            #clear_tabwidget(self.view.tabData)
-            self.view.tabData.clear()
+            clear_tabwidget(self.view.tabData)
             self.view.tabInfo.clear()
             # ВЫВОДИМ ДАННЫЕ НА ЗАКЛАДКИ tabData и tabInfo
             for sheet_name, df in data.items():
@@ -407,33 +402,29 @@ class MainController(QObject):
             if stack:
                 self.undo_group.setActiveStack(stack)
 
-            # Делаем прогрессбар невидимым
-            # Разблокируем элементы управления
-            self.set_enabled_controls_load(True)
             # Обновляем информацию о пути к файлу
             self.view.leChoiceFile.setText(self.file_path)
-            # Включаем доступность редактирования, сохранения
             self.view.statusBar().showMessage(f"Файл {self.data_config.file_name} успешно загружен.", 10000)
 
             # Если есть битые строки в файле CSV или ошибки
             if bad_lines_list:
-                #msg = get_str_nested_list(bad_lines_list)
-                msg_list = get_str_nested_list(bad_lines_list)
                 msg: str = ''
                 ex_str = 'Exception: '
                 skip_str = 'Skipping line'
                 bad_lines: list = []
-                for m in msg_list:
+                for m in bad_lines_list:
+                    m = str(m)
                     if m.startswith(ex_str):
                         msg = f'{msg}\n{m.removeprefix(ex_str).strip()}'
                     elif m.startswith(skip_str):
-                        msg = f'{msg}\nВозникла ошибка в строке {m.removeprefix(skip_str).strip()}. Рекомендуется импортировать файл CSV движком  «python».'
+                        msg = (f'{msg}\nВозникла ошибка в строке {m.removeprefix(skip_str).strip()}.'
+                              f'Рекомендуется загрузить файл CSV движком  «python» и '
+                              f'в настройках установить галочку «Очищать HTML-коды в тексте CSV файлов».')
                     else:
                         bad_lines.append(m)
-                if not bad_lines:
-                    QMessageBox.warning(self.view, 'Предупреждение',
-                                        f'При загрузке файла получены сообщения:{msg}')
-                if bad_lines and self.data_config.file_type == 'CSV':
+                if msg:
+                    QMessageBox.warning(self.view, 'Предупреждение', msg)
+                if bad_lines and self.data_config.file_type == 'CSV' and self.data_config.engine == 'python':
                     msb = create_dialog_question(self.view, 'При импорте данных обнаружены битые строки. Хотите просмотреть?')
                     reply = msb.exec()
                     if reply == QMessageBox.StandardButton.Ok:
@@ -459,24 +450,30 @@ class MainController(QObject):
 
         # Определяем тип файла
         extension: str = self.LOAD_FILE_DICT[self.view.cbFileType.currentText()]
-
-        self.file_path, _ = QFileDialog.getOpenFileName(self.view, f"Открыть {self.view.cbFileType.currentText()}", "", extension)
+        if self.app_config.common.open_last_dir:
+            default_dir = self.app_config.common.last_dir
+        else:
+            default_dir = self.app_config.common.default_load_dir
+        if not Path(default_dir).is_dir() and not Path(default_dir).is_symlink():
+            default_dir = ''
+        # Диалог выбора файла
+        self.file_path, _ = QFileDialog.getOpenFileName(self.view, f"Открыть {self.view.cbFileType.currentText()}", default_dir, extension)
         if not self.file_path:
             return
-        # Определяем размер файла в мегабайтах
-        file_size_mb = os.path.getsize(self.file_path) / (1024 * 1024)
-        if file_size_mb > self.app_config.parser_config.big_file_size:
-            self.big_size = True
-        else:
-            self.big_size = False
+        if self.file_path:
+            self.app_config.common.last_dir = str(Path(self.file_path).parent)
+            self.app_config.save_to_json
+
         # Определяем расширение файла
         file_ext = get_extension(self.file_path)
-        # Инициализируем окно ожидания
-        progress = None
         # Проверяем, что расширение файла соответствует разрешенным
         if file_ext not in (".xlsx", ".xls", ".xlsb", ".xlsm", ".csv", ".ods"):
             QMessageBox.warning(self.view, 'Предупреждение', 'Файл не соответствует разрешенным типам данных.')
             return
+
+        self.big_size = False
+        # Определяем размер файла в мегабайтах
+        file_size_mb = os.path.getsize(self.file_path) / (1024 * 1024)
         try:
             # СОХРАНЯЕМ СТАРЫЙ КОНФИГ, если он есть
             old_data_config = None
@@ -486,8 +483,10 @@ class MainController(QObject):
             engine: str = ''
             # Если расширение файла - это Excel или Ods
             if file_ext in (".xlsx", ".xls", ".xlsb", ".xlsm", ".ods"):
+                if file_size_mb > self.app_config.parser.big_excel_size:
+                    self.big_size = True
                 # Если в настройках установлена галочка Использовать движки по умолчанию
-                if self.app_config.parser_config.use_engines_default:
+                if self.app_config.parser.use_engines_default:
                     # Настройки по умолчанию с учетом размера файла
                     engine = "openpyxl"
                     engine = "xlrd" if file_ext == ".xls" and not self.big_size else "calamine"
@@ -497,40 +496,33 @@ class MainController(QObject):
                         engine = "calamine"
                     if file_ext == ".ods":
                         engine = "calamine" if self.big_size else "odf"
-                    self.app_config.parser_config.excel_engine = engine
+                    self.app_config.parser.excel_engine = engine
                     if self.big_size:
-                        self.app_config.parser_config.search_dimension = False
+                        self.app_config.parser.search_dimension = False
                 else:
                     key_engine = file_ext.strip('.')
                     key_engine = f'{key_engine}_engine'
-                    engine: str = getattr(self.app_config.parser_config, key_engine)
-                    self.app_config.parser_config.excel_engine = engine
-            if file_ext == '.csv' and self.app_config.parser_config.use_engines_default:
-                engine = 'pyarrow' if self.big_size else 'python'
-                self.app_config.parser_config.csv_engine = engine
+                    engine: str = getattr(self.app_config.parser, key_engine)
+                    self.app_config.parser.excel_engine = engine
+            else:
+                if file_size_mb > 1.5*self.app_config.parser.big_excel_size:
+                    self.big_size = True
+                if self.app_config.parser.use_engines_default:
+                    engine = 'pyarrow' if self.big_size else 'python'
+                    self.app_config.parser.csv_engine = engine
 
-            # Если файл большой ВЫВОДИМ ОКНО ОЖИДАНИЯ
-            if self.big_size:
-                progress = QProgressDialog("Предварительный анализ файла...", "", 0, 0, self.view)
-                progress.setWindowTitle("Ожидайте...")
-                progress.setWindowModality(Qt.WindowModality.WindowModal)
-                progress.setCancelButton(None)  # Убираем кнопку отмены
-                progress.setMinimumDuration(0)  # Показывать окно мгновенно, без задержки
-                progress.show()
-                # Делаем задержку, чтобы прокрутить главный цикл событий и отрисовать окно
-                loop = QEventLoop()
-                QTimer.singleShot(100, loop.quit)
-                loop.exec()
+            # Меняем курсор на ожидание
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
 
             # ПОЛУЧАЕМ self.DATA_CONFIG
             if file_ext in (".xlsx", ".xls", ".xlsb", ".xlsm", ".ods"):
                 self.data_config = get_excel_info(self.file_path,
-                                                  engine=self.app_config.parser_config.excel_engine,
-                                                  search_dimension=self.app_config.parser_config.search_dimension)
-                self.data_config.dtype = object if self.app_config.parser_config.dtype else None # type: ignore
+                                                  engine=self.app_config.parser.excel_engine,
+                                                  search_dimension=self.app_config.parser.search_dimension)
+                self.data_config.dtype = object if self.app_config.parser.dtype else None
             if file_ext == '.csv':
                 # из обзора файла CSV
-                self.data_config = get_csv_info(self.file_path, parser_config=self.app_config.parser_config)
+                self.data_config = get_csv_info(self.file_path, parser_config=self.app_config.parser)
 
             # Если файл пустой или не найден или self.data_config не инициализировался
             if self.data_config is not None:
@@ -550,9 +542,11 @@ class MainController(QObject):
                 if not self.view.chbLoadAllSheets.isChecked():
                     dialog_choice_sheets = DialogChoiceSheets(parent=self.view)
                     dialog_choice_sheets_contr = DialogChoiceSheetsController(self.file_path, dialog_choice_sheets, self.data_config.sheets_dict)
+                    QApplication.restoreOverrideCursor()
                     result_dialog = dialog_choice_sheets.exec()
                     # Если РЕЗУЛЬТАТ РАБОТЫ ДИАЛОГА ВЫБОРА ЛИСТОВ = OK
                     if result_dialog == QDialog.DialogCode.Accepted:
+                        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
                         # Обновляем список листов в self.excel_config.sheets_dict
                         # (теперь в нем только выбранные листы, все листы в self.excel_config.all_sheets_dict)
                         self.data_config.sheets_dict = dialog_choice_sheets_contr.get_selected_sheets()
@@ -565,25 +559,22 @@ class MainController(QObject):
             dialog_preview_veiw.setWindowTitle(f'Предварительный просмотр {self.file_path}')
             dialog_preview_contr = DialogPreviewController(dialog_preview_veiw, parent_width=self.view.width(),
                                                           data_config=self.data_config,
-                                                          count_rows=self.app_config.parser_config.count_rows_preview,
+                                                          count_rows=self.app_config.parser.count_rows_preview,
                                                           parent=dialog_preview_veiw)
 
             dialog_preview_contr.load_data_preview()
-
             # Подгонка ширины диалогового окна предпросмотра по ширине главного окна
             customize_window_size(self.view, dialog_preview_veiw)
-            if progress is not None:
-                progress.close()
+            QApplication.restoreOverrideCursor()
             result_dialog = dialog_preview_veiw.exec()
             # Если РЕЗУЛЬТАТ РАБОТЫ ДИАЛОГА ПРЕДПРОСМОТРА = OK
             if result_dialog == QDialog.DialogCode.Accepted:
-                QApplication.processEvents()
                 # ПОЛУЧАЕМ ДАННЫЕ ИЗ ФАЙЛА ДЛЯ ГЛАВНОГО ОКНА
                 self.data_config = dialog_preview_contr.get_data_config()
                 if not self.big_size:
-                    # БЛОКИРУЕМ ЭЛЕМЕНТЫ УПРАВЛЕНИЯ (приходится делать повторно)
+                    QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
                     all_data: dict = get_data(self.data_config,
-                                              self.app_config.parser_config.count_rows,
+                                              self.app_config.parser.count_rows,
                                               set_header=True)
                     self.output_data_tab_widget(all_data)
                 else:
@@ -594,7 +585,7 @@ class MainController(QObject):
                     # ПОКАЗЫВАЕМ ПРОГРЕССБАР И ЗАПУСКАЕМ ПОТОК
                     self.status_load.setVisible(True)
                     self.thread_load = WorkerThread(get_data, self.data_config,
-                                                           self.app_config.parser_config.count_rows,
+                                                           self.app_config.parser.count_rows,
                                                            set_header=True,
                                                            size_mb = file_size_mb, speed_mb_s = speed,
                                                            )
@@ -602,10 +593,14 @@ class MainController(QObject):
                     self.thread_load.finished_signal.connect(self.on_loading_complete)
                     self.thread_load.error_signal.connect(self.on_thread_error)
                     self.thread_load.progress_changed.connect(self.status_load.progressBar.setValue)
+                    # Подключаемся к встроенному сигналу завершения потока
+                    self.thread_load.finished.connect(self.thread_load.deleteLater)
+                    self.thread_load.finished.connect(lambda t=self.thread_load: setattr(self, "thread_load", None)
+                                                             if self.thread_load is t
+                                                             else None )
 
                     self.thread_load.start()
             else:
-                # Если диалог предпросмотра закрыт Cancel
                 # Возвращаем конфиг в изначальное состояние
                 # (должен соответствовать данным в главном окне)
                 if old_data_config is not None:
@@ -616,8 +611,7 @@ class MainController(QObject):
             if old_data_config is not None:
                 self.data_config = old_data_config
         finally:
-            if progress is not None:
-                progress.close()
+            QApplication.restoreOverrideCursor()
 
 
     ##################################################
@@ -658,12 +652,22 @@ class MainController(QObject):
             return
 
         file_filter = ";;".join(f"{name} {ext}" for name, ext in self.SAVE_FILE_DICT.items())
+
+        if self.app_config.common.open_last_dir:
+            default_dir = self.app_config.common.last_dir
+        else:
+            default_dir = self.app_config.common.default_save_dir
+        if not Path(default_dir) and not Path(default_dir).is_symlink():
+            default_dir = ''
         # Вызываем диалог сохранения
-        file_path, selected_filter = QFileDialog.getSaveFileName(self.view,"Сохранить файл", "",
-                                                                 # Сюда можно подставить путь/имя по умолчанию, например "result.xlsx"
+        file_path, selected_filter = QFileDialog.getSaveFileName(self.view,"Сохранить файл", default_dir,
                                                                 file_filter,)
         if not file_path:
             return
+        if self.file_path:
+            self.app_config.common.last_dir = str(Path(self.file_path).parent)
+            self.app_config.save_to_json
+
         sheets_dict: dict[str, pd.DataFrame] = {}
         CHUNK_SIZE = 1048576
         for i in range(self.view.tabData.count()):
@@ -683,22 +687,24 @@ class MainController(QObject):
         if not sheets_dict:
             return
 
+        # Готовим save_config
+        file_ext = os.path.splitext(file_path)[1].lower()
+        key_engine = file_ext.strip('.')
+        key_engine = f'{key_engine}_engine_save'
+        engine: str = getattr(self.app_config.save, key_engine)
+        save_config: SaveConfig = self.app_config.save
+        save_config.file_path = file_path
+        save_config.engine = engine
+
         # Определяем примерный размер файла
         total_bytes = sum(df.memory_usage(deep=True).sum() for df in sheets_dict.values())
         file_size_mb = total_bytes / (1024 * 1024)
-
-        ext = os.path.splitext(file_path)[1].lower()
-        if ext == ".xlsx":
-            engine = "xlsxwriter"
-        elif ext == ".xlsm":
-            engine = "openpyxl"
-        elif ext == ".ods":
-            engine = "odf"
-        else:
-            engine = ""
+        big_size_save = self.app_config.save.big_excel_size_save
+        if file_ext == '.csv':
+            big_size_save = 5*big_size_save
         try:
-            if file_size_mb<2:
-                result_save = save_data(sheets_dict, engine=engine, file_path=file_path,)
+            if file_size_mb<big_size_save:
+                result_save = save_data(sheets_dict, save_config,)
                 self.on_save_finished(result_save)
             else:
                 # Если файл большой
@@ -707,14 +713,17 @@ class MainController(QObject):
                 self.view.statusbar.showMessage(f'Примерное время загрузки {estimated_seconds} сек')
                 # ПОКАЗЫВАЕМ ПРОГРЕССБАР И ЗАПУСКАЕМ ПОТОК
                 self.status_save.setVisible(True)
-                self.thread_save = WorkerThread(save_data, sheets_dict,
-                                                        engine, file_path,
+                self.thread_save = WorkerThread(save_data, sheets_dict, save_config,
                                                         size_mb=file_size_mb, speed_mb_s = speed,
                                                         )
                 # Подключаем сигналы из потока к методам главного окна (слотам)
                 self.thread_save.finished_signal.connect(self.on_save_finished)
                 self.thread_save.error_signal.connect(self.on_thread_error)
                 self.thread_save.progress_changed.connect(self.status_save.progressBar.setValue)
+                self.thread_save.finished.connect(self.thread_save.deleteLater)
+                self.thread_save.finished.connect(lambda t=self.thread_save: setattr(self, "thread_save", None)
+                                                            if self.thread_save is t
+                                                            else None )
 
                 self.thread_save.start()
         except Exception as e:

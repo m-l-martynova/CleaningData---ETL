@@ -25,8 +25,11 @@ class DialogSettingsController(QObject):
         self.view = dialog_view
         self.app_config = app_config
 
-        self.init_engine_combos(self.view.sheetParsing)
-        self.load_config_to_widgets(self.view.sheetParsing, self.app_config.parser_config)
+        self.init_engine_parser_combos(self.view.frEngine)
+        self.view.xlsx_engine_save.addItems(self.ENGINE_SAVE_DICT['xlsx'])
+        self.load_config_to_widgets(self.view.sheetParsing, self.app_config.parser)
+        self.load_config_to_widgets(self.view.sheetSave, self.app_config.save)
+        self.load_config_to_widgets(self.view.sheetCommon, self.app_config.common)
 
         # Обработчики чекбоксов
         self.view.use_engines_default.toggled.connect(self.on_use_engines_default_toggled)
@@ -57,18 +60,21 @@ class DialogSettingsController(QObject):
             if isinstance(widget, QCheckBox):
                 widget.setChecked(bool(value))
             elif isinstance(widget, QLineEdit):
-                text = str(value) if str(value).isdigit() else ''
+                tag_edit = widget.property('tag')
+                text = value if tag_edit is not None else str(value) if str(value).isdigit() else ''
                 widget.setText(text)
             elif isinstance(widget, (QSpinBox, QDoubleSpinBox)):
                 widget.setValue(value)
             elif isinstance(widget, QComboBox):
                 widget.setCurrentText(str(value))
 
+        # Для ParserConfig
         self.on_use_engines_default_toggled(self.view.use_engines_default.isChecked())
-        self.view.chb_count_rows_preview.setChecked(not self.app_config.parser_config.count_rows_preview)
+        self.view.chb_count_rows_preview.setChecked(not self.app_config.parser.count_rows_preview)
         self.on_chb_count_rows_preview_toggled(self.view.chb_count_rows_preview.isChecked())
-        self.view.chb_count_rows.setChecked(not self.app_config.parser_config.count_rows)
+        self.view.chb_count_rows.setChecked(not self.app_config.parser.count_rows)
         self.on_chb_count_rows_toggled(self.view.chb_count_rows.isChecked())
+
 
     ###################################
     # Сохраняем настройки из виджетов #
@@ -85,7 +91,8 @@ class DialogSettingsController(QObject):
                 value = widget.isChecked()
             elif isinstance(widget, QLineEdit):
                 text = widget.text().strip()
-                value = int(widget.text()) if text.isdigit() else None
+                tag_edit = widget.property('tag')
+                value = widget.text() if tag_edit is not None else int(widget.text()) if text.isdigit() else None
             elif isinstance(widget, (QSpinBox, QDoubleSpinBox)):
                 value = widget.value()
             elif isinstance(widget, QComboBox):
@@ -104,7 +111,7 @@ class DialogSettingsController(QObject):
     ##########################################
     # Заполняем QComboBox вариантами движков #
     ##########################################
-    def init_engine_combos(self, container: QWidget) -> None:
+    def init_engine_parser_combos(self, container: QWidget) -> None:
         for combo in container.findChildren(QComboBox):
             ext = combo.objectName().replace("_engine", "")
             if ext in self.ENGINE_LOAD_DICT:
@@ -153,7 +160,9 @@ class DialogSettingsController(QObject):
     ########################
     def on_ok_clicked(self):
         try:
-            self.save_widgets_to_config(self.view.sheetParsing, self.app_config.parser_config)
+            self.save_widgets_to_config(self.view.sheetParsing, self.app_config.parser)
+            self.save_widgets_to_config(self.view.sheetSave, self.app_config.save)
+            self.save_widgets_to_config(self.view.sheetCommon, self.app_config.common)
             self.app_config.save_to_json()
             self.view.accept()
         except Exception as e:

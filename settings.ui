@@ -59,7 +59,7 @@ QTabWidget::pane {
       <item>
        <widget class="QTabWidget" name="tabData">
         <property name="currentIndex">
-         <number>2</number>
+         <number>0</number>
         </property>
         <widget class="QWidget" name="sheetParsing">
          <attribute name="title">
@@ -367,13 +367,6 @@ QTabWidget::pane {
               </widget>
              </item>
              <item>
-              <widget class="QCheckBox" name="csv_unescape">
-               <property name="text">
-                <string>Очищать HTML-коды в тексте CSV файлов</string>
-               </property>
-              </widget>
-             </item>
-             <item>
               <widget class="QCheckBox" name="dtype">
                <property name="text">
                 <string>Читать как текст Excel файлы (сохранять ведущие нули)</string>
@@ -412,15 +405,15 @@ QTabWidget::pane {
                <item>
                 <widget class="QLabel" name="label_9">
                  <property name="text">
-                  <string>При каком размере считать файл большим (МБ)</string>
+                  <string>При каком размере считать файл Excel большим (МБ)</string>
                  </property>
                 </widget>
                </item>
                <item>
-                <widget class="QSpinBox" name="big_file_size">
+                <widget class="QSpinBox" name="big_excel_size_2">
                  <property name="minimumSize">
                   <size>
-                   <width>120</width>
+                   <width>20</width>
                    <height>0</height>
                   </size>
                  </property>
@@ -429,6 +422,9 @@ QTabWidget::pane {
                    <width>120</width>
                    <height>16777215</height>
                   </size>
+                 </property>
+                 <property name="value">
+                  <number>15</number>
                  </property>
                 </widget>
                </item>
@@ -439,7 +435,7 @@ QTabWidget::pane {
           </item>
          </layout>
         </widget>
-        <widget class="QWidget" name="sheetSaveConfig">
+        <widget class="QWidget" name="sheetSave">
          <attribute name="title">
           <string>Сохранение файлов</string>
          </attribute>
@@ -466,16 +462,16 @@ QTabWidget::pane {
             </property>
             <layout class="QHBoxLayout" name="horizontalLayout_7">
              <property name="leftMargin">
-              <number>0</number>
+              <number>9</number>
              </property>
              <property name="topMargin">
-              <number>0</number>
+              <number>9</number>
              </property>
              <property name="rightMargin">
-              <number>0</number>
+              <number>9</number>
              </property>
              <property name="bottomMargin">
-              <number>0</number>
+              <number>9</number>
              </property>
              <item>
               <layout class="QFormLayout" name="formLayout_2">
@@ -487,7 +483,7 @@ QTabWidget::pane {
                 </widget>
                </item>
                <item row="0" column="1">
-                <widget class="QComboBox" name="xlsx_engine_2"/>
+                <widget class="QComboBox" name="xlsx_engine_save"/>
                </item>
                <item row="1" column="0">
                 <widget class="QLabel" name="label_11">
@@ -500,20 +496,6 @@ QTabWidget::pane {
                 <widget class="QSpinBox" name="big_excel_size">
                  <property name="value">
                   <number>2</number>
-                 </property>
-                </widget>
-               </item>
-               <item row="2" column="0">
-                <widget class="QLabel" name="label_12">
-                 <property name="text">
-                  <string>При каком размере считать файл .csv большим (МБ)</string>
-                 </property>
-                </widget>
-               </item>
-               <item row="2" column="1">
-                <widget class="QSpinBox" name="big_csv_size">
-                 <property name="value">
-                  <number>10</number>
                  </property>
                 </widget>
                </item>
@@ -532,16 +514,16 @@ QTabWidget::pane {
             </property>
             <layout class="QHBoxLayout" name="horizontalLayout_9">
              <property name="leftMargin">
-              <number>0</number>
+              <number>9</number>
              </property>
              <property name="topMargin">
-              <number>0</number>
+              <number>9</number>
              </property>
              <property name="rightMargin">
-              <number>0</number>
+              <number>9</number>
              </property>
              <property name="bottomMargin">
-              <number>0</number>
+              <number>9</number>
              </property>
              <item>
               <widget class="QCheckBox" name="convert_string_dates">
@@ -630,16 +612,16 @@ QTabWidget::pane {
             </property>
             <layout class="QHBoxLayout" name="horizontalLayout_11">
              <property name="leftMargin">
-              <number>0</number>
+              <number>9</number>
              </property>
              <property name="topMargin">
-              <number>0</number>
+              <number>9</number>
              </property>
              <property name="rightMargin">
-              <number>0</number>
+              <number>9</number>
              </property>
              <property name="bottomMargin">
-              <number>0</number>
+              <number>9</number>
              </property>
              <item>
               <layout class="QGridLayout" name="gridLayout">
@@ -666,9 +648,9 @@ QTabWidget::pane {
                 </widget>
                </item>
                <item row="2" column="1">
-                <widget class="QLineEdit" name="default_save_dir_name">
+                <widget class="QLineEdit" name="default_save_dir">
                  <property name="text">
-                  <string>result</string>
+                  <string/>
                  </property>
                  <property name="tag" stdset="0">
                   <string>save</string>
@@ -740,16 +722,16 @@ QTabWidget::pane {
                 </widget>
                </item>
                <item row="0" column="1">
-                <widget class="QLineEdit" name="config_dir_name">
+                <widget class="QLineEdit" name="config_dir">
                  <property name="tag" stdset="0">
                   <string>config</string>
                  </property>
                 </widget>
                </item>
                <item row="1" column="1">
-                <widget class="QLineEdit" name="default_load_dir_name">
+                <widget class="QLineEdit" name="default_load_dir">
                  <property name="text">
-                  <string>source</string>
+                  <string/>
                  </property>
                  <property name="tag" stdset="0">
                   <string>load</string>
@@ -781,16 +763,16 @@ QTabWidget::pane {
             </property>
             <layout class="QVBoxLayout" name="verticalLayout_7">
              <property name="leftMargin">
-              <number>0</number>
+              <number>9</number>
              </property>
              <property name="topMargin">
-              <number>0</number>
+              <number>9</number>
              </property>
              <property name="rightMargin">
-              <number>0</number>
+              <number>9</number>
              </property>
              <property name="bottomMargin">
-              <number>0</number>
+              <number>9</number>
              </property>
              <item>
               <widget class="QCheckBox" name="open_last_dir">

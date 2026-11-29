@@ -12,7 +12,7 @@ import numpy as np
 from pathlib import Path
 from typing import Any, cast
 from odf.table import Table, TableRow, TableCell
-from configs import DataConfig, ParserConfig
+from configs import DataConfig, ParserConfig, SaveConfig
 try:
     from pyarrow.lib import ArrowInvalid
     PYARROW_ERRORS = (ArrowInvalid,)
@@ -174,11 +174,11 @@ def get_csv_info(path: str, parser_config: ParserConfig) -> DataConfig:
         return DataConfig(review_status=False, message="Файл пуст.")
 
     # Перехватываем битые строки в CSV
-    bad_lines_list: list[list[str]] = []
-    def handle_bad_lines(bad_line):
-        # bad_line — это список элементов строки, которую не удалось распарсить
-        bad_lines_list.append(bad_line)
-        # Возвращаем None, чтобы Pandas пропустил эту строку в финальном DataFrame
+    bad_lines_list: list = []
+    def handle_bad_lines(bad_line: list[str]) -> None:
+        # Добавляем префикс и собираем строку с исходным разделителем
+        raw_line = ' '.join(bad_line)
+        bad_lines_list.append(raw_line)
         return None
 
     # Определяем кодировку
@@ -244,7 +244,6 @@ def get_csv_info(path: str, parser_config: ParserConfig) -> DataConfig:
             csv_encoding = encoding,
             csv_separator = separator,
             csv_has_header = has_header,
-            csv_unescape = parser_config.csv_unescape,
             sheets_dict=sheets_dict
              )
 
@@ -358,7 +357,8 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
             excel_sheets = pd.read_excel(file_path, sheet_name=sheets_list, nrows=count_rows,
                                          engine=engine, header=None, usecols=usecols, dtype=dtype) # type: ignore
         except Exception as e:
-            bad_lines_list.append(e)
+            msg = f'Exception: При чтении файла Excel движком {engine} произошла ошибка: {e}.'
+            bad_lines_list.append(msg)
 
         # ФОРМИРУЕМ ИТОГОВЫЙ СЛОВАРЬ
         for sheet_name, df in excel_sheets.items():
@@ -416,7 +416,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
         def handle_bad_lines(bad_line: list[str]) -> None:
             # Добавляем префикс и собираем строку с исходным разделителем
             raw_line = sep.join(bad_line)
-            bad_lines_list.append(f"CSV_BAD_LINE: {raw_line}")
+            bad_lines_list.append(raw_line)
             return None
 
         if engine == 'pyarrow' and count_rows is None:
@@ -426,7 +426,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
             except (ValueError, ImportError, pd.errors.ParserError, *PYARROW_ERRORS) as e:
                 msg = (f'Exception: При чтении файла CSV движком pyarrow произошла ошибка:\n{e}.\n'
                       f'Выполнена попытка чтения движком python.')
-                bad_lines_list.append([msg])
+                bad_lines_list.append(msg)
                 engine = 'python'
                 data_config.engine = engine
         if df is None:
@@ -444,22 +444,23 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
                         skipinitialspace=True, # Убираем пробелы сразу после разделителя
                         na_values=custom_na, # Унифицируем пустые значения
                         keep_default_na=True,
-                        usecols=usecols)
+                        usecols=usecols,
+                        )
             except Exception as e:
                 msg = f'Exception: При чтении файла CSV движком {engine} произошла ошибка: {e}.'
-                bad_lines_list.append([msg])
+                bad_lines_list.append(msg)
             # Если движок 'c' поймал битые строки
             if engine == 'c':
                 for w in caught_warnings:
                     msg = f'{str(w.message)}'
                     if 'Skipping line' in msg:
                         # Сохраняем структуру list[list[str]], как в движке python
-                        bad_lines_list.append([msg])
+                        bad_lines_list.append(msg)
 
         if df is not None:
             df = clear_df(df)
         if df is None or df.empty:
-            return {'bad_lines_list': bad_lines_list, 'data': {}}
+            return {'bad_lines_list': bad_lines_list, 'data': {}, 'data_config': data_config}
         # Определяем точную размерность df (при загрузке всех данных)
         if count_rows is None:
             data_config.sheets_dict[file_name] = (df.shape[0], df.shape[1])
@@ -625,14 +626,17 @@ def get_concat_dict(concat_dict: dict[str, pd.DataFrame]) -> pd.DataFrame:
 #####################
 # Сохранение в файл #
 #####################
-def save_data(sheets_dict: dict, engine: str = '', file_path: str = 'results.xlsx') -> dict [str, Any]:
+def save_data(sheets_dict: dict, save_config: SaveConfig) -> dict [str, Any]:
+    file_path = save_config.file_path
+    engine = save_config.engine
+
     result = {}
     result['file_path'] = file_path
     try:
         ext = get_extension(file_path)
         if ext in (".xlsx", ".xlsm", ".ods"):
             if engine == "xlsxwriter":
-                save_to_excel_xlsxwriter(sheets_dict, file_path)
+                save_to_excel_xlsxwriter(sheets_dict, save_config)
             if engine in ("openpyxl", "odf"):
                 with pd.ExcelWriter(file_path, engine=engine) as writer:
                     for sheet_name, df in sheets_dict.items():
@@ -652,7 +656,10 @@ def save_data(sheets_dict: dict, engine: str = '', file_path: str = 'results.xls
 ###############################################################
 # Сохранение файла Excel с форматированием движком xlsxwriter #
 ###############################################################
-def save_to_excel_xlsxwriter(sheets_dict, file_path):
+def save_to_excel_xlsxwriter(sheets_dict: dict [str, pd.DataFrame], save_config: SaveConfig):
+    file_path = save_config.file_path
+    convert_string_dates: bool = save_config.convert_string_dates
+
     options = {
         "strings_to_formulas": False,
         "constant_memory": True,
@@ -680,7 +687,7 @@ def save_to_excel_xlsxwriter(sheets_dict, file_path):
     try:
         for sheet_name, raw_df in sheets_dict.items():
             # Превращаем строковые даты в настоящие datetime64
-            df = convert_string_dates(raw_df)
+            df = convert_string_to_dates(raw_df) if convert_string_dates else raw_df
             safe_name = str(sheet_name)[:31]
             worksheet = workbook.add_worksheet(safe_name)
             # Записываем шапку (строка 0)
@@ -735,7 +742,7 @@ def save_to_excel_xlsxwriter(sheets_dict, file_path):
 #########################################
 # Конвертируем строки в даты datetime64 #
 #########################################
-def convert_string_dates(df: pd.DataFrame) -> pd.DataFrame:
+def convert_string_to_dates(df: pd.DataFrame) -> pd.DataFrame:
     df_res = df.copy()
     # Идем по числовым индексам столбцов — это защищает от дубликатов имен колонок
     for col_idx in range(df_res.shape[1]):

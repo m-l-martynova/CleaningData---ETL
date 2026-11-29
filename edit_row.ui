@@ -13,21 +13,89 @@
   <property name="windowTitle">
    <string>Редактирование строки</string>
   </property>
-  <layout class="QVBoxLayout" name="verticalLayout" stretch="1,0">
-   <property name="leftMargin">
-    <number>0</number>
-   </property>
-   <property name="topMargin">
-    <number>0</number>
-   </property>
-   <property name="rightMargin">
-    <number>0</number>
-   </property>
-   <property name="bottomMargin">
-    <number>0</number>
-   </property>
+  <layout class="QVBoxLayout" name="verticalLayout" stretch="0,1,0">
    <item>
-    <widget class="QFrame" name="frTop">
+    <widget class="QFrame" name="frBadLine">
+     <property name="frameShape">
+      <enum>QFrame::Shape::StyledPanel</enum>
+     </property>
+     <property name="frameShadow">
+      <enum>QFrame::Shadow::Raised</enum>
+     </property>
+     <layout class="QHBoxLayout" name="horizontalLayout_5">
+      <property name="leftMargin">
+       <number>0</number>
+      </property>
+      <property name="topMargin">
+       <number>0</number>
+      </property>
+      <property name="rightMargin">
+       <number>0</number>
+      </property>
+      <property name="bottomMargin">
+       <number>0</number>
+      </property>
+      <item>
+       <layout class="QHBoxLayout" name="horizontalLayout_9">
+        <item>
+         <widget class="QLabel" name="label">
+          <property name="text">
+           <string>Битая строка</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLineEdit" name="leBadLine">
+          <property name="readOnly">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="btnPrevious">
+          <property name="minimumSize">
+           <size>
+            <width>30</width>
+            <height>0</height>
+           </size>
+          </property>
+          <property name="maximumSize">
+           <size>
+            <width>30</width>
+            <height>16777215</height>
+           </size>
+          </property>
+          <property name="text">
+           <string>&lt;&lt;</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="btnNext">
+          <property name="minimumSize">
+           <size>
+            <width>30</width>
+            <height>0</height>
+           </size>
+          </property>
+          <property name="maximumSize">
+           <size>
+            <width>30</width>
+            <height>16777215</height>
+           </size>
+          </property>
+          <property name="text">
+           <string>&gt;&gt;</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QFrame" name="frCenter">
      <property name="styleSheet">
       <string notr="true">/* Задаем эффект углубления для самой панели виджета */
 QTabWidget::pane {
@@ -80,7 +148,7 @@ QTabWidget::pane {
             <property name="maximumSize">
              <size>
               <width>16777215</width>
-              <height>75</height>
+              <height>80</height>
              </size>
             </property>
             <property name="frameShape">
@@ -113,7 +181,7 @@ QTabWidget::pane {
                <property name="maximumSize">
                 <size>
                  <width>16777215</width>
-                 <height>70</height>
+                 <height>80</height>
                 </size>
                </property>
                <property name="styleSheet">
@@ -205,7 +273,7 @@ QTabWidget::pane {
             <property name="maximumSize">
              <size>
               <width>16777215</width>
-              <height>75</height>
+              <height>80</height>
              </size>
             </property>
             <property name="frameShape">
@@ -256,8 +324,8 @@ QTabWidget::pane {
               <rect>
                <x>0</x>
                <y>0</y>
-               <width>291</width>
-               <height>369</height>
+               <width>282</width>
+               <height>312</height>
               </rect>
              </property>
              <layout class="QVBoxLayout" name="verticalLayout_5">
@@ -310,7 +378,7 @@ QTabWidget::pane {
         <property name="frameShadow">
          <enum>QFrame::Shadow::Raised</enum>
         </property>
-        <layout class="QHBoxLayout" name="horizontalLayout_7">
+        <layout class="QHBoxLayout" name="horizontalLayout_7" stretch="0,1">
          <property name="leftMargin">
           <number>0</number>
          </property>
@@ -348,13 +416,13 @@ QTabWidget::pane {
              <widget class="QPushButton" name="btnLoadSource">
               <property name="minimumSize">
                <size>
-                <width>290</width>
+                <width>280</width>
                 <height>0</height>
                </size>
               </property>
               <property name="maximumSize">
                <size>
-                <width>210</width>
+                <width>280</width>
                 <height>16777215</height>
                </size>
               </property>

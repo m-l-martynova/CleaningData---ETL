@@ -1,8 +1,7 @@
 import pandas as pd
-import gc
 from PySide6.QtGui import QPalette, QUndoStack
 from PySide6.QtCore import QAbstractProxyModel
-from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QApplication, QLayout,
+from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QLayout,
                                QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit, QMessageBox,
                                QAbstractItemView)
 from data_to_pandas import DataToPandas
@@ -105,7 +104,6 @@ def clear_table(table: QTableView | None) -> None:
         proxy.setSourceModel(None) # type: ignore[arg-type]
         if proxy.parent() is None:
             proxy.deleteLater()
-
     # Очищаем саму исходную модель DataToPandas
     if model is not None:
         if isinstance(model, DataToPandas):
@@ -113,7 +111,7 @@ def clear_table(table: QTableView | None) -> None:
         if hasattr(model, "deleteLater") and model.parent() is None:
             model.deleteLater()
 
-def _clear_tabwidget(tab_widget: QTabWidget):
+def clear_tabwidget(tab_widget: QTabWidget):
     if tab_widget.count() == 0:
         return
     # Идем с конца к началу, чтобы индексы не плыли при удалении
@@ -127,9 +125,9 @@ def _clear_tabwidget(tab_widget: QTabWidget):
         tab_widget.removeTab(i)
         tab.deleteLater()
     # Просим Qt обработать все deleteLater() прямо сейчас
-    QApplication.processEvents()
+    #QApplication.processEvents()
     # Вызываем сборщик мусора
-    gc.collect()
+    #gc.collect()
 
 
 ####################################

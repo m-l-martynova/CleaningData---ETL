@@ -205,11 +205,6 @@ class Ui_DialogSettings(object):
 
         self.verticalLayout_4.addWidget(self.search_dimension)
 
-        self.csv_unescape = QCheckBox(self.frCheckBoxLoad)
-        self.csv_unescape.setObjectName(u"csv_unescape")
-
-        self.verticalLayout_4.addWidget(self.csv_unescape)
-
         self.dtype = QCheckBox(self.frCheckBoxLoad)
         self.dtype.setObjectName(u"dtype")
 
@@ -233,12 +228,13 @@ class Ui_DialogSettings(object):
 
         self.horizontalLayout_5.addWidget(self.label_9)
 
-        self.big_file_size = QSpinBox(self.frBigFileLoad)
-        self.big_file_size.setObjectName(u"big_file_size")
-        self.big_file_size.setMinimumSize(QSize(120, 0))
-        self.big_file_size.setMaximumSize(QSize(120, 16777215))
+        self.big_excel_size_2 = QSpinBox(self.frBigFileLoad)
+        self.big_excel_size_2.setObjectName(u"big_excel_size_2")
+        self.big_excel_size_2.setMinimumSize(QSize(20, 0))
+        self.big_excel_size_2.setMaximumSize(QSize(120, 16777215))
+        self.big_excel_size_2.setValue(15)
 
-        self.horizontalLayout_5.addWidget(self.big_file_size)
+        self.horizontalLayout_5.addWidget(self.big_excel_size_2)
 
 
         self.horizontalLayout_4.addLayout(self.horizontalLayout_5)
@@ -247,18 +243,18 @@ class Ui_DialogSettings(object):
         self.verticalLayout_3.addWidget(self.frBigFileLoad)
 
         self.tabData.addTab(self.sheetParsing, "")
-        self.sheetSaveConfig = QWidget()
-        self.sheetSaveConfig.setObjectName(u"sheetSaveConfig")
-        self.verticalLayout_5 = QVBoxLayout(self.sheetSaveConfig)
+        self.sheetSave = QWidget()
+        self.sheetSave.setObjectName(u"sheetSave")
+        self.verticalLayout_5 = QVBoxLayout(self.sheetSave)
         self.verticalLayout_5.setObjectName(u"verticalLayout_5")
         self.verticalLayout_5.setContentsMargins(0, 0, 0, 0)
-        self.frSaveParam = QFrame(self.sheetSaveConfig)
+        self.frSaveParam = QFrame(self.sheetSave)
         self.frSaveParam.setObjectName(u"frSaveParam")
         self.frSaveParam.setFrameShape(QFrame.Shape.StyledPanel)
         self.frSaveParam.setFrameShadow(QFrame.Shadow.Raised)
         self.horizontalLayout_7 = QHBoxLayout(self.frSaveParam)
         self.horizontalLayout_7.setObjectName(u"horizontalLayout_7")
-        self.horizontalLayout_7.setContentsMargins(0, 0, 0, 0)
+        self.horizontalLayout_7.setContentsMargins(9, 9, 9, 9)
         self.formLayout_2 = QFormLayout()
         self.formLayout_2.setObjectName(u"formLayout_2")
         self.label_10 = QLabel(self.frSaveParam)
@@ -266,10 +262,10 @@ class Ui_DialogSettings(object):
 
         self.formLayout_2.setWidget(0, QFormLayout.ItemRole.LabelRole, self.label_10)
 
-        self.xlsx_engine_2 = QComboBox(self.frSaveParam)
-        self.xlsx_engine_2.setObjectName(u"xlsx_engine_2")
+        self.xlsx_engine_save = QComboBox(self.frSaveParam)
+        self.xlsx_engine_save.setObjectName(u"xlsx_engine_save")
 
-        self.formLayout_2.setWidget(0, QFormLayout.ItemRole.FieldRole, self.xlsx_engine_2)
+        self.formLayout_2.setWidget(0, QFormLayout.ItemRole.FieldRole, self.xlsx_engine_save)
 
         self.label_11 = QLabel(self.frSaveParam)
         self.label_11.setObjectName(u"label_11")
@@ -282,30 +278,19 @@ class Ui_DialogSettings(object):
 
         self.formLayout_2.setWidget(1, QFormLayout.ItemRole.FieldRole, self.big_excel_size)
 
-        self.label_12 = QLabel(self.frSaveParam)
-        self.label_12.setObjectName(u"label_12")
-
-        self.formLayout_2.setWidget(2, QFormLayout.ItemRole.LabelRole, self.label_12)
-
-        self.big_csv_size = QSpinBox(self.frSaveParam)
-        self.big_csv_size.setObjectName(u"big_csv_size")
-        self.big_csv_size.setValue(10)
-
-        self.formLayout_2.setWidget(2, QFormLayout.ItemRole.FieldRole, self.big_csv_size)
-
 
         self.horizontalLayout_7.addLayout(self.formLayout_2)
 
 
         self.verticalLayout_5.addWidget(self.frSaveParam)
 
-        self.frCheckBox = QFrame(self.sheetSaveConfig)
+        self.frCheckBox = QFrame(self.sheetSave)
         self.frCheckBox.setObjectName(u"frCheckBox")
         self.frCheckBox.setFrameShape(QFrame.Shape.StyledPanel)
         self.frCheckBox.setFrameShadow(QFrame.Shadow.Raised)
         self.horizontalLayout_9 = QHBoxLayout(self.frCheckBox)
         self.horizontalLayout_9.setObjectName(u"horizontalLayout_9")
-        self.horizontalLayout_9.setContentsMargins(0, 0, 0, 0)
+        self.horizontalLayout_9.setContentsMargins(9, 9, 9, 9)
         self.convert_string_dates = QCheckBox(self.frCheckBox)
         self.convert_string_dates.setObjectName(u"convert_string_dates")
 
@@ -314,7 +299,7 @@ class Ui_DialogSettings(object):
 
         self.verticalLayout_5.addWidget(self.frCheckBox)
 
-        self.frEmpty_1 = QFrame(self.sheetSaveConfig)
+        self.frEmpty_1 = QFrame(self.sheetSave)
         self.frEmpty_1.setObjectName(u"frEmpty_1")
         self.frEmpty_1.setFrameShape(QFrame.Shape.StyledPanel)
         self.frEmpty_1.setFrameShadow(QFrame.Shadow.Raised)
@@ -324,7 +309,7 @@ class Ui_DialogSettings(object):
 
         self.verticalLayout_5.addWidget(self.frEmpty_1)
 
-        self.frEmpty_2 = QFrame(self.sheetSaveConfig)
+        self.frEmpty_2 = QFrame(self.sheetSave)
         self.frEmpty_2.setObjectName(u"frEmpty_2")
         self.frEmpty_2.setFrameShape(QFrame.Shape.StyledPanel)
         self.frEmpty_2.setFrameShadow(QFrame.Shadow.Raised)
@@ -335,7 +320,7 @@ class Ui_DialogSettings(object):
         self.verticalLayout_5.addWidget(self.frEmpty_2)
 
         self.verticalLayout_5.setStretch(3, 1)
-        self.tabData.addTab(self.sheetSaveConfig, "")
+        self.tabData.addTab(self.sheetSave, "")
         self.sheetCommon = QWidget()
         self.sheetCommon.setObjectName(u"sheetCommon")
         self.verticalLayout_6 = QVBoxLayout(self.sheetCommon)
@@ -347,7 +332,7 @@ class Ui_DialogSettings(object):
         self.frFolders.setFrameShadow(QFrame.Shadow.Raised)
         self.horizontalLayout_11 = QHBoxLayout(self.frFolders)
         self.horizontalLayout_11.setObjectName(u"horizontalLayout_11")
-        self.horizontalLayout_11.setContentsMargins(0, 0, 0, 0)
+        self.horizontalLayout_11.setContentsMargins(9, 9, 9, 9)
         self.gridLayout = QGridLayout()
         self.gridLayout.setObjectName(u"gridLayout")
         self.btnChoiceLoadFolder = QPushButton(self.frFolders)
@@ -357,10 +342,10 @@ class Ui_DialogSettings(object):
 
         self.gridLayout.addWidget(self.btnChoiceLoadFolder, 1, 2, 1, 1)
 
-        self.default_save_dir_name = QLineEdit(self.frFolders)
-        self.default_save_dir_name.setObjectName(u"default_save_dir_name")
+        self.default_save_dir = QLineEdit(self.frFolders)
+        self.default_save_dir.setObjectName(u"default_save_dir")
 
-        self.gridLayout.addWidget(self.default_save_dir_name, 2, 1, 1, 1)
+        self.gridLayout.addWidget(self.default_save_dir, 2, 1, 1, 1)
 
         self.btnChoiceSaveFolder = QPushButton(self.frFolders)
         self.btnChoiceSaveFolder.setObjectName(u"btnChoiceSaveFolder")
@@ -386,15 +371,15 @@ class Ui_DialogSettings(object):
 
         self.gridLayout.addWidget(self.label_13, 2, 0, 1, 1)
 
-        self.config_dir_name = QLineEdit(self.frFolders)
-        self.config_dir_name.setObjectName(u"config_dir_name")
+        self.config_dir = QLineEdit(self.frFolders)
+        self.config_dir.setObjectName(u"config_dir")
 
-        self.gridLayout.addWidget(self.config_dir_name, 0, 1, 1, 1)
+        self.gridLayout.addWidget(self.config_dir, 0, 1, 1, 1)
 
-        self.default_load_dir_name = QLineEdit(self.frFolders)
-        self.default_load_dir_name.setObjectName(u"default_load_dir_name")
+        self.default_load_dir = QLineEdit(self.frFolders)
+        self.default_load_dir.setObjectName(u"default_load_dir")
 
-        self.gridLayout.addWidget(self.default_load_dir_name, 1, 1, 1, 1)
+        self.gridLayout.addWidget(self.default_load_dir, 1, 1, 1, 1)
 
         self.label_15 = QLabel(self.frFolders)
         self.label_15.setObjectName(u"label_15")
@@ -413,7 +398,7 @@ class Ui_DialogSettings(object):
         self.frCheckBoxCommon.setFrameShadow(QFrame.Shadow.Raised)
         self.verticalLayout_7 = QVBoxLayout(self.frCheckBoxCommon)
         self.verticalLayout_7.setObjectName(u"verticalLayout_7")
-        self.verticalLayout_7.setContentsMargins(0, 0, 0, 0)
+        self.verticalLayout_7.setContentsMargins(9, 9, 9, 9)
         self.open_last_dir = QCheckBox(self.frCheckBoxCommon)
         self.open_last_dir.setObjectName(u"open_last_dir")
 
@@ -498,7 +483,7 @@ class Ui_DialogSettings(object):
 
         self.retranslateUi(DialogSettings)
 
-        self.tabData.setCurrentIndex(2)
+        self.tabData.setCurrentIndex(0)
 
 
         QMetaObject.connectSlotsByName(DialogSettings)
@@ -518,19 +503,17 @@ class Ui_DialogSettings(object):
         self.chb_count_rows_preview.setText(QCoreApplication.translate("DialogSettings", u"\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0442\u044c \u0432\u0441\u0435 \u0441\u0442\u0440\u043e\u043a\u0438 \u0432 \u0440\u0435\u0436\u0438\u043c\u0435 \u043f\u0440\u0435\u0434\u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440\u0430", None))
         self.chb_count_rows.setText(QCoreApplication.translate("DialogSettings", u"\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0442\u044c \u0432\u0441\u0435 \u0441\u0442\u0440\u043e\u043a\u0438 \u0432 \u0433\u043b\u0430\u0432\u043d\u043e\u043c \u043e\u043a\u043d\u0435", None))
         self.search_dimension.setText(QCoreApplication.translate("DialogSettings", u"\u041e\u043f\u0440\u0435\u0434\u0435\u043b\u044f\u0442\u044c \u0440\u0430\u0437\u043c\u0435\u0440\u043d\u043e\u0441\u0442\u044c \u0432 \u043f\u0440\u0435\u0434\u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440\u0435", None))
-        self.csv_unescape.setText(QCoreApplication.translate("DialogSettings", u"\u041e\u0447\u0438\u0449\u0430\u0442\u044c HTML-\u043a\u043e\u0434\u044b \u0432 \u0442\u0435\u043a\u0441\u0442\u0435 CSV \u0444\u0430\u0439\u043b\u043e\u0432", None))
         self.dtype.setText(QCoreApplication.translate("DialogSettings", u"\u0427\u0438\u0442\u0430\u0442\u044c \u043a\u0430\u043a \u0442\u0435\u043a\u0441\u0442 Excel \u0444\u0430\u0439\u043b\u044b (\u0441\u043e\u0445\u0440\u0430\u043d\u044f\u0442\u044c \u0432\u0435\u0434\u0443\u0449\u0438\u0435 \u043d\u0443\u043b\u0438)", None))
-        self.label_9.setText(QCoreApplication.translate("DialogSettings", u"\u041f\u0440\u0438 \u043a\u0430\u043a\u043e\u043c \u0440\u0430\u0437\u043c\u0435\u0440\u0435 \u0441\u0447\u0438\u0442\u0430\u0442\u044c \u0444\u0430\u0439\u043b \u0431\u043e\u043b\u044c\u0448\u0438\u043c (\u041c\u0411)", None))
+        self.label_9.setText(QCoreApplication.translate("DialogSettings", u"\u041f\u0440\u0438 \u043a\u0430\u043a\u043e\u043c \u0440\u0430\u0437\u043c\u0435\u0440\u0435 \u0441\u0447\u0438\u0442\u0430\u0442\u044c \u0444\u0430\u0439\u043b Excel \u0431\u043e\u043b\u044c\u0448\u0438\u043c (\u041c\u0411)", None))
         self.tabData.setTabText(self.tabData.indexOf(self.sheetParsing), QCoreApplication.translate("DialogSettings", u"\u0427\u0442\u0435\u043d\u0438\u0435 \u0444\u0430\u0439\u043b\u043e\u0432", None))
         self.label_10.setText(QCoreApplication.translate("DialogSettings", u" \u0414\u0432\u0438\u0436\u043e\u043a \u0434\u043b\u044f \u0444\u0430\u0439\u043b\u043e\u0432 Excel \u0441 \u0440\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u0438\u0435\u043c .xlsx", None))
         self.label_11.setText(QCoreApplication.translate("DialogSettings", u"\u041f\u0440\u0438 \u043a\u0430\u043a\u043e\u043c \u0440\u0430\u0437\u043c\u0435\u0440\u0435 \u0441\u0447\u0438\u0442\u0430\u0442\u044c \u0444\u0430\u0439\u043b .xlsx \u0431\u043e\u043b\u044c\u0448\u0438\u043c (\u041c\u0411)", None))
-        self.label_12.setText(QCoreApplication.translate("DialogSettings", u"\u041f\u0440\u0438 \u043a\u0430\u043a\u043e\u043c \u0440\u0430\u0437\u043c\u0435\u0440\u0435 \u0441\u0447\u0438\u0442\u0430\u0442\u044c \u0444\u0430\u0439\u043b .csv \u0431\u043e\u043b\u044c\u0448\u0438\u043c (\u041c\u0411)", None))
         self.convert_string_dates.setText(QCoreApplication.translate("DialogSettings", u"\u041a\u043e\u043d\u0432\u0435\u0440\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u0441\u0442\u0440\u043e\u043a\u0438 \u0432 \u0434\u0430\u0442\u044b", None))
-        self.tabData.setTabText(self.tabData.indexOf(self.sheetSaveConfig), QCoreApplication.translate("DialogSettings", u"\u0421\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u0438\u0435 \u0444\u0430\u0439\u043b\u043e\u0432", None))
+        self.tabData.setTabText(self.tabData.indexOf(self.sheetSave), QCoreApplication.translate("DialogSettings", u"\u0421\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u0438\u0435 \u0444\u0430\u0439\u043b\u043e\u0432", None))
         self.btnChoiceLoadFolder.setText(QCoreApplication.translate("DialogSettings", u"...", None))
         self.btnChoiceLoadFolder.setProperty(u"tag", QCoreApplication.translate("DialogSettings", u"load", None))
-        self.default_save_dir_name.setText(QCoreApplication.translate("DialogSettings", u"result", None))
-        self.default_save_dir_name.setProperty(u"tag", QCoreApplication.translate("DialogSettings", u"save", None))
+        self.default_save_dir.setText("")
+        self.default_save_dir.setProperty(u"tag", QCoreApplication.translate("DialogSettings", u"save", None))
         self.btnChoiceSaveFolder.setText(QCoreApplication.translate("DialogSettings", u"...", None))
         self.btnChoiceSaveFolder.setProperty(u"tag", QCoreApplication.translate("DialogSettings", u"save", None))
         self.label_16.setText(QCoreApplication.translate("DialogSettings", u"\u041f\u0430\u043f\u043a\u0430 \u0434\u043b\u044f \u0444\u0430\u0439\u043b\u0430 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438", None))
@@ -539,9 +522,9 @@ class Ui_DialogSettings(object):
         self.btnChoiceConfigFolder.setProperty(u"tag", QCoreApplication.translate("DialogSettings", u"config", None))
         self.label_13.setText(QCoreApplication.translate("DialogSettings", u"\u041f\u0430\u043f\u043a\u0430 \u043f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e \u0434\u043b\u044f \u0441\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u0438\u044f \u0444\u0430\u0439\u043b\u043e\u0432", None))
         self.label_13.setProperty(u"tag", QCoreApplication.translate("DialogSettings", u"save", None))
-        self.config_dir_name.setProperty(u"tag", QCoreApplication.translate("DialogSettings", u"config", None))
-        self.default_load_dir_name.setText(QCoreApplication.translate("DialogSettings", u"source", None))
-        self.default_load_dir_name.setProperty(u"tag", QCoreApplication.translate("DialogSettings", u"load", None))
+        self.config_dir.setProperty(u"tag", QCoreApplication.translate("DialogSettings", u"config", None))
+        self.default_load_dir.setText("")
+        self.default_load_dir.setProperty(u"tag", QCoreApplication.translate("DialogSettings", u"load", None))
         self.label_15.setText(QCoreApplication.translate("DialogSettings", u"\u041f\u0430\u043f\u043a\u0430 \u043f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e \u0434\u043b\u044f \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438 \u0444\u0430\u0439\u043b\u043e\u0432", None))
         self.label_15.setProperty(u"tag", QCoreApplication.translate("DialogSettings", u"load", None))
         self.open_last_dir.setText(QCoreApplication.translate("DialogSettings", u"\u041e\u0442\u043a\u0440\u044b\u0432\u0430\u0442\u044c \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u044e\u044e \u0443\u043a\u0430\u0437\u0430\u043d\u043d\u0443\u044e \u043f\u0430\u043f\u043a\u0443", None))
