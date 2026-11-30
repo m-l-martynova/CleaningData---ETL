@@ -31,12 +31,14 @@ def customize_window_size(parent: QWidget, dialog_view: QDialog, percent_width: 
     # если проценты None, то диалоговое окно почти поразмерам родительского
     main_size = parent.geometry()
     if percent_width is not None:
-        pass
+        w = int(main_size.width()*percent_width/100)
+        x = main_size.x() + (main_size.width() - w) // 2
     else:
         w = main_size.width() - 20
         x = main_size.x() + 10
     if percent_height is not None:
-        pass
+        h = int(main_size.height()*percent_height/100)
+        y = main_size.y() + (main_size.height() - h) // 2
     else:
         h = main_size.height() - 50
         y = main_size.y() + 10

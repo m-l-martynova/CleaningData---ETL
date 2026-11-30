@@ -11,22 +11,20 @@ from undo_redo import UndoRedoEditRow
 # Реализована возможность использования драг и дроп #
 #####################################################
 class DialogEditRowController(QObject):
-    def __init__(self, dialog_view: DialogEditRow, row_index: QModelIndex | None, undo_stack: QUndoStack, parent=None,
-                 mode: str = 'edit_row', sep: str | None = None, bad_lines: list [str] | None = None):
+    def __init__(self, dialog_view: DialogEditRow, row_index: QModelIndex, undo_stack: QUndoStack, parent=None,
+                 sep: str | None = None, bad_lines: list [str] | None = None, mode: str = 'edit_row'):
         super().__init__(parent)
         self.view = dialog_view
         # edit_row - для редактирования строки в таблице, bad_lines - для редактирования битых строк
         self.mode: str = mode
         # Сохраняем постоянный индекс строки (не сломается, если таблица обновится)
-        if mode == 'edit_row' and row_index is not None:
-            self.row_index: QPersistentModelIndex | None = QPersistentModelIndex(row_index)
-        else:
-            self.row_index = None
+        self.row_index: QPersistentModelIndex = QPersistentModelIndex(row_index)
         # Стек отмены
         self.undo_stack = undo_stack
         # Разделитель для CSV строк из bad_lines_list
         self.sep: str | None = sep
         self.bad_lines_list: list [str] | None = bad_lines
+
         # Модель для данных листвью
         self.lstv_model = QStandardItemModel()
         # Присваиваем в кастомный ListViewTextDrag данные из строки
@@ -34,54 +32,75 @@ class DialogEditRowController(QObject):
         # Словарь номер колонки: кастомный эдит
         self.columns_edits_dict: dict[int, LineEditDropReplace] = {}
         # Список с исходными значениями ячеек строки
-        self.source_data_list: list[QStandardItem] = []
+        self.source_data_list: list = []
+        # Текущий индекс битой строки
+        self.idx_bad_line: int = 0
+        # Отредактированные строки
+        self.corrected_lines_dict: dict [int, dict[int, str]] = {}
+#        self.replace_text_edit: bool = mode == 'bad_lines'
+        self.replace_text_edit: bool = True
 
+        if self.mode == 'edit_row':
+            self.view.frBadLine.setVisible(False)
+            self.view.btnSaveAndNext.setVisible(False)
+        else:
+            if self.bad_lines_list:
+                self.view.lbBadLineCaption.setText(f'Строка 1 из {len(self.bad_lines_list)}:')
+
+        # Обработчики кнопок
         self.view.btnLoadSource.clicked.connect(self.on_load_source_clicked)
         self.view.btnOK.clicked.connect(self.on_ok_clicked)
         self.view.btnCancel.clicked.connect(self.on_cancel_clicked)
+        self.view.btnClearEdits.clicked.connect(self.on_clear_edits_clicked)
+        self.view.btnSaveAndNext.clicked.connect(self.on_save_and_next_clicked)
+        self.view.btnNext.clicked.connect(self.on_next_clicked)
+        self.view.btnPrevious.clicked.connect(self.on_previous_clicked)
 
-    ####################
-    # Заполняем данные #
-    ####################
+    ##############################################
+    # Заполняем данные для режима редактирования #
+    ##############################################
     def fill_data_row(self):
-        if self.mode == 'edit_row' and self.row_index is not None:
-            if not self.row_index.isValid():
-                return
-            self.columns_edits_dict.clear()
-            self.source_data_list.clear()
-            clear_layout(self.view.LayoutRight)
+        if not self.row_index.isValid():
+            return
+        self.columns_edits_dict.clear()
+        self.source_data_list.clear()
+        clear_layout(self.view.LayoutRight)
 
-            # Номер строки
-            row = self.row_index.row()
-            # Модель (данные) строки
-            model_row = self.row_index.model()
-            layout: QVBoxLayout = self.view.LayoutRight
+        # Номер строки
+        row = self.row_index.row()
+        # Модель (данные) строки
+        model_row = self.row_index.model()
+        layout: QVBoxLayout = self.view.LayoutRight
 
-            for col in range(model_row.columnCount()):
-                cell_index = model_row.index(row, col)
+        for col in range(model_row.columnCount()):
+            cell_index = model_row.index(row, col)
+            if self.mode == 'edit_row':
                 value = str(model_row.data(cell_index, Qt.ItemDataRole.DisplayRole) or "")
-                header = model_row.headerData(col, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole)
-                # Если над колонкой есть нормальный заголовок, то записываем значение в эдит,
-                # если нет, то в листвью (пока убрала)
-                #has_header: bool = header is not None and str(header).strip() != "" and str(header) != str(col)
-                label = QLabel(str(header))
-                layout.addWidget(label)
-                line_edit = LineEditDropReplace()
-                layout.addWidget(line_edit)
+            header = model_row.headerData(col, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole)
+            # Если над колонкой есть нормальный заголовок, то записываем значение в эдит,
+            # если нет, то в листвью (пока убрала)
+            #has_header: bool = header is not None and str(header).strip() != "" and str(header) != str(col)
+            label = QLabel(str(header))
+            layout.addWidget(label)
+            line_edit = LineEditDropReplace(replace_text=True)
+            layout.addWidget(line_edit)
+            if self.mode == 'edit_row':
                 line_edit.setText(value)
-                self.columns_edits_dict[col] = line_edit
-                if value:
-                    item = QStandardItem(value)
-                    item.setEditable(False)
-                    self.source_data_list.append(item)
-            # Загружаем клоны в модель через метод Загрузить в список первоначальный вариант
-            self.on_load_source_clicked()
+            self.columns_edits_dict[col] = line_edit
+            if self.mode == 'edit_row' and value:
+                item = QStandardItem(value)
+                item.setEditable(False)
+                self.source_data_list.append(item)
+        if self.mode == 'bad_lines':
+            self.fill_bad_line(0)
+        # Загружаем клоны в модель через метод Загрузить в список первоначальный вариант
+        self.on_load_source_clicked()
 
 
     #############################################################
     # Сохраняем значения из полей обратно в ту же строку модели #
     #############################################################
-    def save_changes(self):
+    def save_row_changes(self):
         if self.mode == 'edit_row' and self.row_index is not None:
             if not self.row_index.isValid():
                 return
@@ -102,6 +121,22 @@ class DialogEditRowController(QObject):
                 self.undo_stack.push(cmd)
 
 
+    #################################
+    # Заполнить данные битой строки #
+    #################################
+    def fill_bad_line(self, i: int):
+        if self.bad_lines_list and self.bad_lines_list[i]:
+            self.view.leBadLine.setText(self.bad_lines_list[i])
+            # Заполняем список для листвью
+            self.source_data_list.clear()
+            row_list = [s.strip() for s in self.bad_lines_list[i].split(self.sep)]
+            for value in row_list:
+                item = QStandardItem(value)
+                item.setEditable(False)
+                self.source_data_list.append(item)
+
+
+
     ###############################################################
     # Обработчик кнопки Загрузить в список первоначальный вариант #
     ###############################################################
@@ -111,11 +146,37 @@ class DialogEditRowController(QObject):
             self.lstv_model.appendColumn([item.clone() for item in self.source_data_list])
 
 
+    #############################################
+    # Обработчик кнопки Очистить все поля ввода #
+    #############################################
+    def on_clear_edits_clicked(self):
+        for edit in self.columns_edits_dict.values():
+            edit.setText('')
+
+
+    def on_save_and_next_clicked(self):
+        str_dict: dict[int, str] = {}
+        for col, edit in self.columns_edits_dict.items():
+            str_dict[col] = edit.text()
+        self.corrected_lines_dict[self.idx_bad_line] = str_dict
+        if self.bad_lines_list and self.idx_bad_line < len(self.bad_lines_list):
+            self.on_clear_edits_clicked()
+            self.on_next_clicked()
+
+
+    def on_next_clicked(self):
+        pass
+
+    def on_previous_clicked(self):
+        pass
+
+
     ########################
     # Обработчик кнопки OK #
     ########################
     def on_ok_clicked(self):
-        self.save_changes()
+        if self.mode == 'edit_row':
+            self.save_row_changes()
         self.view.accept()
 
 

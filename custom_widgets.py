@@ -46,8 +46,9 @@ class ListViewTextDrag(QListView):
 # Кастомный QLineEdit: при броске полностью заменяет старый текст новым #
 #########################################################################
 class LineEditDropReplace(QLineEdit):
-    def __init__(self, text="", parent=None):
+    def __init__(self, text="", parent=None, replace_text: bool = False):
         super().__init__(text, parent)
+        self.replace_text: bool = replace_text
         self.setAcceptDrops(True)
 
     def dragEnterEvent(self, event):
@@ -59,8 +60,12 @@ class LineEditDropReplace(QLineEdit):
 
     def dropEvent(self, event):
         if event.mimeData().hasText():
-            # Полностью заменяем текст в поле
-            self.setText(event.mimeData().text())
+            if self.replace_text:
+                # Добавляем текст в конец
+                self.setText(f'{self.text()} {event.mimeData().text()}')
+            else:
+                # Полностью заменяем текст в поле
+                self.setText(event.mimeData().text())
             event.setDropAction(Qt.DropAction.MoveAction)
             event.accept()
         else:

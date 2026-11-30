@@ -418,17 +418,18 @@ class MainController(QObject):
                         msg = f'{msg}\n{m.removeprefix(ex_str).strip()}'
                     elif m.startswith(skip_str):
                         msg = (f'{msg}\nВозникла ошибка в строке {m.removeprefix(skip_str).strip()}.'
-                              f'Рекомендуется загрузить файл CSV движком  «python» и '
-                              f'в настройках установить галочку «Очищать HTML-коды в тексте CSV файлов».')
+                              f'Рекомендуется загрузить файл CSV движком «python».')
                     else:
                         bad_lines.append(m)
                 if msg:
                     QMessageBox.warning(self.view, 'Предупреждение', msg)
                 if bad_lines and self.data_config.file_type == 'CSV' and self.data_config.engine == 'python':
-                    msb = create_dialog_question(self.view, 'При импорте данных обнаружены битые строки. Хотите просмотреть?')
+                    msb = create_dialog_question(self.view, 'При импорте данных обнаружены битые строки. Попробовать исправить?')
                     reply = msb.exec()
                     if reply == QMessageBox.StandardButton.Ok:
-                        pass
+                        self.show_edit_row(sep=self.data_config.csv_separator,
+                                           bad_lines=bad_lines,
+                                           mode='bad_lines')
                         # Передаем bad_lines, колонки основного датафрейма и разделитель, которым читали файл
                         #dialog = BadLinesDialog(bad_lines, list(df.columns), sep=self.data_config.csv_separator, parent=self.view)
                         #if dialog.exec() == QDialog.DialogCode.Accepted and dialog.fixed_df is not None:
@@ -627,19 +628,39 @@ class MainController(QObject):
     ########################################
     # Показать диалог Редактировать строку #
     ########################################
-    def show_edit_row(self):
+    def show_edit_row(self, sep: str | None = None, bad_lines: list [str] | None = None, mode: str = 'edit_row') -> list[str] | None:
         cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
         if cur_table is None:
             return
+        model = cur_table.model()
+        if model is None:
+            return
         active_stack = self.undo_group.activeStack()
+        if mode == 'bad_lines' and not cur_table.hasFocus():
+            cur_table.setFocus()
+            index = model.index(0,0)
+            cur_table.setCurrentIndex(index)
+
         current_index = cur_table.currentIndex()
         # Передаём стандартный QModelIndex в контроллер
-        if current_index.isValid():
+        if current_index is not None and current_index.isValid():
             dialog_edit_row = DialogEditRow(parent=self.view)
-            dialog_edit_row_contr = DialogEditRowController(dialog_edit_row, current_index, active_stack, dialog_edit_row)
+            if mode == 'bad_lines':
+                dialog_edit_row.setWindowTitle('Редактирование битых строк')
+            dialog_edit_row_contr = DialogEditRowController(dialog_edit_row,
+                                                            row_index=current_index, undo_stack=active_stack,
+                                                            parent = dialog_edit_row,
+                                                            sep = sep, bad_lines = bad_lines, mode = mode,
+                                                            )
             dialog_edit_row_contr.fill_data_row()
+            if mode == 'bad_lines':
+                customize_window_size(self.view, dialog_edit_row, percent_width=95, percent_height=60)
             if dialog_edit_row.exec() == QDialog.DialogCode.Accepted:
-                pass
+                if mode == 'bad_lines':
+                    pass
+                return
+        else:
+            return
 
 
     #####################

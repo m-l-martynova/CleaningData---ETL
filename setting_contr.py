@@ -60,6 +60,7 @@ class DialogSettingsController(QObject):
             if isinstance(widget, QCheckBox):
                 widget.setChecked(bool(value))
             elif isinstance(widget, QLineEdit):
+                # ДВА ВАРИАНТА: для цифр и строк (через tag)
                 tag_edit = widget.property('tag')
                 text = value if tag_edit is not None else str(value) if str(value).isdigit() else ''
                 widget.setText(text)
@@ -90,6 +91,7 @@ class DialogSettingsController(QObject):
             if isinstance(widget, QCheckBox):
                 value = widget.isChecked()
             elif isinstance(widget, QLineEdit):
+                # ДВА ВАРИАНТА: для цифр и строк (через tag)
                 text = widget.text().strip()
                 tag_edit = widget.property('tag')
                 value = widget.text() if tag_edit is not None else int(widget.text()) if text.isdigit() else None
