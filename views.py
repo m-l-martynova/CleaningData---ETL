@@ -1,5 +1,5 @@
 from typing import cast
-from PySide6.QtWidgets import QMainWindow, QDialog, QListView, QVBoxLayout, QAbstractItemView
+from PySide6.QtWidgets import QMainWindow, QDialog, QListView, QVBoxLayout, QAbstractItemView, QTableView
 from PySide6.QtCore import Signal, QRegularExpression
 from PySide6.QtGui import QRegularExpressionValidator, QCloseEvent
 from ui_main import Ui_MainWindow
@@ -39,11 +39,12 @@ class DialogChoiceSheets(QDialog, Ui_DialogSimpleTemplate):
         self.setupUi(self)
 
         self.setWindowTitle('Выбор листов')
+        self.frInfo.setVisible(False)
         self.lstvChoice = QListView()
         self.lstvChoice.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
-        layout = cast(QVBoxLayout, self.frTop.layout())
+        layout = cast(QVBoxLayout, self.frMainControl.layout())
         layout.addWidget(self.lstvChoice)
-        self.lbText.setText('Укажите один или несколько листов:')
+        self.lbCaptionMainControl.setText('Укажите один или несколько листов:')
 
 # Настройки
 class DialogSettings(QDialog, Ui_DialogSettings):
@@ -60,3 +61,17 @@ class DialogEditRow(QDialog, Ui_DialogEditRow):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setupUi(self)
+
+# Просмотр таблицы битых строк CSV после попытки исправления
+class DialogCorrectedBadLinesView(QDialog, Ui_DialogSimpleTemplate):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setupUi(self)
+
+        self.setWindowTitle('Результат исправления битых строк')
+        self.tFixedData = QTableView()
+        layout = cast(QVBoxLayout, self.frMainControl.layout())
+        layout.addWidget(self.tFixedData)
+        self.lbCaptionMainControl.setVisible(False)
+        self.ptxtInfo.clear()
+

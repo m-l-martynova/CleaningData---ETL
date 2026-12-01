@@ -35,9 +35,9 @@ class DialogEditRowController(QObject):
         self.source_data_list: list = []
         # Текущий индекс битой строки
         self.idx_bad_line: int = 0
-        # Отредактированные строки
+        # Отредактированные строки в виде словаря
+        # номер строки: {номер колонки: значение}
         self.corrected_lines_dict: dict [int, dict[int, str]] = {}
-#        self.replace_text_edit: bool = mode == 'bad_lines'
         self.replace_text_edit: bool = True
 
         if self.mode == 'edit_row':
@@ -46,6 +46,9 @@ class DialogEditRowController(QObject):
         else:
             if self.bad_lines_list:
                 self.view.lbBadLineCaption.setText(f'Строка 1 из {len(self.bad_lines_list)}:')
+                if self.bad_lines_list is not None and len(self.bad_lines_list) > 1:
+                    self.view.btnNext.setEnabled(True)
+                self.corrected_lines_dict = {i: {} for i in range(len(self.bad_lines_list))}
 
         # Обработчики кнопок
         self.view.btnLoadSource.clicked.connect(self.on_load_source_clicked)
@@ -55,6 +58,8 @@ class DialogEditRowController(QObject):
         self.view.btnSaveAndNext.clicked.connect(self.on_save_and_next_clicked)
         self.view.btnNext.clicked.connect(self.on_next_clicked)
         self.view.btnPrevious.clicked.connect(self.on_previous_clicked)
+
+
 
     ##############################################
     # Заполняем данные для режима редактирования #
@@ -94,7 +99,8 @@ class DialogEditRowController(QObject):
         if self.mode == 'bad_lines':
             self.fill_bad_line(0)
         # Загружаем клоны в модель через метод Загрузить в список первоначальный вариант
-        self.on_load_source_clicked()
+        if self.mode == 'edit_row':
+            self.on_load_source_clicked()
 
 
     #############################################################
@@ -121,12 +127,26 @@ class DialogEditRowController(QObject):
                 self.undo_stack.push(cmd)
 
 
+    ###########################################################################
+    # Выводим данные из словаря с откорректированными строками, если они есть #
+    ###########################################################################
+    def fill_corrected_line(self, i):
+        row_dict = self.corrected_lines_dict.get(i)
+        if row_dict:
+            for col, edit_value in row_dict.items():
+                edit = self.columns_edits_dict[col]
+                edit.setText(edit_value)
+        else:
+            self.on_clear_edits_clicked
+
+
     #################################
     # Заполнить данные битой строки #
     #################################
     def fill_bad_line(self, i: int):
-        if self.bad_lines_list and self.bad_lines_list[i]:
+        if self.bad_lines_list and 0 <= i < len(self.bad_lines_list):
             self.view.leBadLine.setText(self.bad_lines_list[i])
+            self.view.lbBadLineCaption.setText(f'Строка {i+1} из {len(self.bad_lines_list)}')
             # Заполняем список для листвью
             self.source_data_list.clear()
             row_list = [s.strip() for s in self.bad_lines_list[i].split(self.sep)]
@@ -134,7 +154,9 @@ class DialogEditRowController(QObject):
                 item = QStandardItem(value)
                 item.setEditable(False)
                 self.source_data_list.append(item)
-
+            self.on_load_source_clicked()
+            # Выводим данные из словаря с откорректированными строками, если они есть
+            self.fill_corrected_line(i)
 
 
     ###############################################################
@@ -154,6 +176,9 @@ class DialogEditRowController(QObject):
             edit.setText('')
 
 
+    #####################################################
+    # Обработчик кнопки Сохранить и перейти к следующей #
+    #####################################################
     def on_save_and_next_clicked(self):
         str_dict: dict[int, str] = {}
         for col, edit in self.columns_edits_dict.items():
@@ -161,14 +186,34 @@ class DialogEditRowController(QObject):
         self.corrected_lines_dict[self.idx_bad_line] = str_dict
         if self.bad_lines_list and self.idx_bad_line < len(self.bad_lines_list):
             self.on_clear_edits_clicked()
-            self.on_next_clicked()
+            if self.view.btnNext.isEnabled():
+                self.on_next_clicked()
 
 
+    ########################
+    # Обработчик кнопки >> #
+    ########################
     def on_next_clicked(self):
-        pass
+        if self.bad_lines_list:
+            self.idx_bad_line = self.idx_bad_line + 1
+            self.fill_bad_line(self.idx_bad_line)
+            if  0 < self.idx_bad_line <= len(self.bad_lines_list)-1:
+                self.view.btnPrevious.setEnabled(True)
+            if self.idx_bad_line == len(self.bad_lines_list)-1:
+                self.view.btnNext.setEnabled(False)
 
+
+    ########################
+    # Обработчик кнопки << #
+    ########################
     def on_previous_clicked(self):
-        pass
+        if self.bad_lines_list:
+            self.idx_bad_line = self.idx_bad_line -1
+            self.fill_bad_line(self.idx_bad_line)
+            if self.idx_bad_line == 0:
+                self.view.btnPrevious.setEnabled(False)
+            if 0 <= self.idx_bad_line < len(self.bad_lines_list):
+                self.view.btnNext.setEnabled(True)
 
 
     ########################
@@ -178,7 +223,6 @@ class DialogEditRowController(QObject):
         if self.mode == 'edit_row':
             self.save_row_changes()
         self.view.accept()
-
 
 
     ############################

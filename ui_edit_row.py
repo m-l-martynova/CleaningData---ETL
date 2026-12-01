@@ -51,6 +51,7 @@ class Ui_DialogEditRow(object):
 
         self.btnPrevious = QPushButton(self.frBadLine)
         self.btnPrevious.setObjectName(u"btnPrevious")
+        self.btnPrevious.setEnabled(False)
         self.btnPrevious.setMinimumSize(QSize(30, 0))
         self.btnPrevious.setMaximumSize(QSize(30, 16777215))
 
@@ -58,6 +59,7 @@ class Ui_DialogEditRow(object):
 
         self.btnNext = QPushButton(self.frBadLine)
         self.btnNext.setObjectName(u"btnNext")
+        self.btnNext.setEnabled(False)
         self.btnNext.setMinimumSize(QSize(30, 0))
         self.btnNext.setMaximumSize(QSize(30, 16777215))
 

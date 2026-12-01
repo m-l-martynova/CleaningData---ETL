@@ -8,6 +8,8 @@ import posixpath
 import zipfile
 import xml.etree.ElementTree as ET
 import re
+import html
+import io
 import numpy as np
 from pathlib import Path
 from typing import Any, cast
@@ -18,6 +20,10 @@ try:
     PYARROW_ERRORS = (ArrowInvalid,)
 except ImportError:
     PYARROW_ERRORS = ()
+
+# Список значений CSV, которые нужно считать пустыми (NaN)
+CUSTOM_NA = ["", " ", "null", "NULL", "None", "nan", "NaN", "-", "N/A", "n/a"]
+
 
 
 ###############################
@@ -172,14 +178,6 @@ def get_csv_info(path: str, parser_config: ParserConfig) -> DataConfig:
 
     if file_size_bytes == 0:
         return DataConfig(review_status=False, message="Файл пуст.")
-
-    # Перехватываем битые строки в CSV
-    bad_lines_list: list = []
-    def handle_bad_lines(bad_line: list[str]) -> None:
-        # Добавляем префикс и собираем строку с исходным разделителем
-        raw_line = ' '.join(bad_line)
-        bad_lines_list.append(raw_line)
-        return None
 
     # Определяем кодировку
     encoding = "utf-8"
@@ -410,9 +408,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
     else:
     # ЧИТАЕМ CSV
         df = None
-        # Список значений, которые нужно считать пустыми (NaN)
-        custom_na = ["", " ", "null", "NULL", "None", "nan", "NaN", "-", "N/A", "n/a"]
-
+        # Обработчик битых строк
         def handle_bad_lines(bad_line: list[str]) -> None:
             # Добавляем префикс и собираем строку с исходным разделителем
             raw_line = sep.join(bad_line)
@@ -422,7 +418,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
         if engine == 'pyarrow' and count_rows is None:
             try:
                 df = pd.read_csv(file_path, sep=sep, encoding=encoding, header=None, nrows=None, engine=engine,
-                                na_values=custom_na, keep_default_na=True, usecols=usecols)
+                                na_values=CUSTOM_NA, keep_default_na=True, usecols=usecols)
             except (ValueError, ImportError, pd.errors.ParserError, *PYARROW_ERRORS) as e:
                 msg = (f'Exception: При чтении файла CSV движком pyarrow произошла ошибка:\n{e}.\n'
                       f'Выполнена попытка чтения движком python.')
@@ -442,7 +438,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
                         on_bad_lines=handle_bad_lines if engine == 'python' else 'warn',
                         skip_blank_lines=True, # Игнорируем пустые строки (\n)
                         skipinitialspace=True, # Убираем пробелы сразу после разделителя
-                        na_values=custom_na, # Унифицируем пустые значения
+                        na_values=CUSTOM_NA, # Унифицируем пустые значения
                         keep_default_na=True,
                         usecols=usecols,
                         )
@@ -781,3 +777,54 @@ def convert_string_to_dates(df: pd.DataFrame) -> pd.DataFrame:
                 warnings.simplefilter("ignore", UserWarning)
                 df_res.iloc[:, col_idx] = pd.to_datetime(series, dayfirst=True, errors="coerce")
     return df_res
+
+
+######################################
+# Очищаем csv текст, содержащий html #
+######################################
+def cleaning_html_text(text: str, data_config: DataConfig) -> dict | None:
+    if not isinstance(text, str) or not text.strip():
+        return None
+
+    sep = data_config.csv_separator
+    file_name = data_config.file_name
+    _, usecols = next(iter(data_config.columns_load.items()))
+
+    # Убираем HTML-сущности
+    previous_text = None
+    while text != previous_text:
+        previous_text = text
+        text = html.unescape(text)
+    #Заменяем неразрывные пробелы (появляются после &nbsp;) на обычные
+    text = text.replace('\xa0', ' ')
+    # Удаляем HTML-теги
+    text = re.sub(r'<[^>]+>', ' ', text)
+    # Убираем лишние пробелы и табы, но сохраняем переносы строк (\n)
+    text = re.sub(r'[ \t]+', ' ', text)
+    # Убираем пустые строки, если они появились после удаления тегов
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    clean_text = '\n'.join(lines)
+
+    # Перехватываем битые строки
+    bad_lines_list: list[str] = []
+    def handle_bad_lines(bad_line: list[str]) -> None:
+        # Склеиваем обратно через исходный разделитель (запятую)
+        raw_line = sep.join(bad_line)
+        bad_lines_list.append(raw_line)
+        return None
+
+    # Читаем очищенный текст
+    df = pd.read_csv(
+        io.StringIO(clean_text),
+        sep=sep, header=None,
+        engine='python',
+        on_bad_lines=handle_bad_lines,
+        na_values=CUSTOM_NA, # Унифицируем пустые значения
+        keep_default_na=True,
+        usecols=usecols,
+        quoting=3,
+    )
+    if df is not None:
+        df = clear_df(df)
+        df = set_new_header(df, data_config, file_name)
+    return {'data': df, 'bad_lines_list': bad_lines_list}

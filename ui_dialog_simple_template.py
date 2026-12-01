@@ -16,14 +16,14 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
     QImage, QKeySequence, QLinearGradient, QPainter,
     QPalette, QPixmap, QRadialGradient, QTransform)
 from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout,
-    QLabel, QPushButton, QSizePolicy, QVBoxLayout,
-    QWidget)
+    QLabel, QPlainTextEdit, QPushButton, QSizePolicy,
+    QVBoxLayout, QWidget)
 
 class Ui_DialogSimpleTemplate(object):
     def setupUi(self, DialogSimpleTemplate):
         if not DialogSimpleTemplate.objectName():
             DialogSimpleTemplate.setObjectName(u"DialogSimpleTemplate")
-        DialogSimpleTemplate.resize(400, 300)
+        DialogSimpleTemplate.resize(511, 342)
         self.verticalLayout = QVBoxLayout(DialogSimpleTemplate)
         self.verticalLayout.setObjectName(u"verticalLayout")
         self.verticalLayout.setContentsMargins(0, 0, 0, 0)
@@ -39,18 +39,54 @@ class Ui_DialogSimpleTemplate(object):
 "}")
         self.frTop.setFrameShape(QFrame.Shape.StyledPanel)
         self.frTop.setFrameShadow(QFrame.Shadow.Raised)
-        self.verticalLayout_2 = QVBoxLayout(self.frTop)
-        self.verticalLayout_2.setObjectName(u"verticalLayout_2")
-        self.verticalLayout_3 = QVBoxLayout()
+        self.horizontalLayout = QHBoxLayout(self.frTop)
+        self.horizontalLayout.setObjectName(u"horizontalLayout")
+        self.horizontalLayout.setContentsMargins(0, 0, 0, 0)
+        self.frMainControl = QFrame(self.frTop)
+        self.frMainControl.setObjectName(u"frMainControl")
+        self.frMainControl.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frMainControl.setFrameShadow(QFrame.Shadow.Raised)
+        self.verticalLayout_3 = QVBoxLayout(self.frMainControl)
         self.verticalLayout_3.setObjectName(u"verticalLayout_3")
-        self.lbText = QLabel(self.frTop)
-        self.lbText.setObjectName(u"lbText")
+        self.verticalLayout_3.setContentsMargins(5, 5, 5, 5)
+        self.verticalLayoutMainControl = QVBoxLayout()
+        self.verticalLayoutMainControl.setObjectName(u"verticalLayoutMainControl")
+        self.lbCaptionMainControl = QLabel(self.frMainControl)
+        self.lbCaptionMainControl.setObjectName(u"lbCaptionMainControl")
 
-        self.verticalLayout_3.addWidget(self.lbText)
+        self.verticalLayoutMainControl.addWidget(self.lbCaptionMainControl)
 
 
-        self.verticalLayout_2.addLayout(self.verticalLayout_3)
+        self.verticalLayout_3.addLayout(self.verticalLayoutMainControl)
 
+
+        self.horizontalLayout.addWidget(self.frMainControl)
+
+        self.frInfo = QFrame(self.frTop)
+        self.frInfo.setObjectName(u"frInfo")
+        self.frInfo.setMinimumSize(QSize(100, 0))
+        self.frInfo.setMaximumSize(QSize(300, 16777215))
+        self.frInfo.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frInfo.setFrameShadow(QFrame.Shadow.Raised)
+        self.verticalLayout_4 = QVBoxLayout(self.frInfo)
+        self.verticalLayout_4.setObjectName(u"verticalLayout_4")
+        self.verticalLayout_4.setContentsMargins(5, 5, 5, 5)
+        self.ptxtInfo = QPlainTextEdit(self.frInfo)
+        self.ptxtInfo.setObjectName(u"ptxtInfo")
+        self.ptxtInfo.setStyleSheet(u"background-color: transparent; border: none;")
+
+        self.verticalLayout_4.addWidget(self.ptxtInfo)
+
+        self.btnAdditional = QPushButton(self.frInfo)
+        self.btnAdditional.setObjectName(u"btnAdditional")
+        self.btnAdditional.setEnabled(False)
+
+        self.verticalLayout_4.addWidget(self.btnAdditional)
+
+
+        self.horizontalLayout.addWidget(self.frInfo)
+
+        self.horizontalLayout.setStretch(0, 1)
 
         self.verticalLayout.addWidget(self.frTop)
 
@@ -69,24 +105,24 @@ class Ui_DialogSimpleTemplate(object):
 
         self.horizontalLayout_2.addWidget(self.frame)
 
-        self.frame_2 = QFrame(self.frBottom)
-        self.frame_2.setObjectName(u"frame_2")
-        self.frame_2.setFrameShape(QFrame.Shape.StyledPanel)
-        self.frame_2.setFrameShadow(QFrame.Shadow.Raised)
-        self.horizontalLayout_3 = QHBoxLayout(self.frame_2)
+        self.frButtons = QFrame(self.frBottom)
+        self.frButtons.setObjectName(u"frButtons")
+        self.frButtons.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frButtons.setFrameShadow(QFrame.Shadow.Raised)
+        self.horizontalLayout_3 = QHBoxLayout(self.frButtons)
         self.horizontalLayout_3.setObjectName(u"horizontalLayout_3")
-        self.btnOK = QPushButton(self.frame_2)
+        self.btnOK = QPushButton(self.frButtons)
         self.btnOK.setObjectName(u"btnOK")
 
         self.horizontalLayout_3.addWidget(self.btnOK)
 
-        self.btnCancel = QPushButton(self.frame_2)
+        self.btnCancel = QPushButton(self.frButtons)
         self.btnCancel.setObjectName(u"btnCancel")
 
         self.horizontalLayout_3.addWidget(self.btnCancel)
 
 
-        self.horizontalLayout_2.addWidget(self.frame_2)
+        self.horizontalLayout_2.addWidget(self.frButtons)
 
         self.horizontalLayout_2.setStretch(0, 1)
 
@@ -101,7 +137,9 @@ class Ui_DialogSimpleTemplate(object):
 
     def retranslateUi(self, DialogSimpleTemplate):
         DialogSimpleTemplate.setWindowTitle(QCoreApplication.translate("DialogSimpleTemplate", u"DialogSimpleTemplate", None))
-        self.lbText.setText(QCoreApplication.translate("DialogSimpleTemplate", u"TextLabel", None))
+        self.lbCaptionMainControl.setText(QCoreApplication.translate("DialogSimpleTemplate", u"lbCaptionMainControl", None))
+        self.ptxtInfo.setPlainText(QCoreApplication.translate("DialogSimpleTemplate", u"ptxtInfo", None))
+        self.btnAdditional.setText(QCoreApplication.translate("DialogSimpleTemplate", u"btnAdditional", None))
         self.btnOK.setText(QCoreApplication.translate("DialogSimpleTemplate", u"OK", None))
         self.btnCancel.setText(QCoreApplication.translate("DialogSimpleTemplate", u"\u041e\u0442\u043c\u0435\u043d\u0430", None))
     # retranslateUi

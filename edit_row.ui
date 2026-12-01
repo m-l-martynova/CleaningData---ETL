@@ -53,6 +53,9 @@
         </item>
         <item>
          <widget class="QPushButton" name="btnPrevious">
+          <property name="enabled">
+           <bool>false</bool>
+          </property>
           <property name="minimumSize">
            <size>
             <width>30</width>
@@ -72,6 +75,9 @@
         </item>
         <item>
          <widget class="QPushButton" name="btnNext">
+          <property name="enabled">
+           <bool>false</bool>
+          </property>
           <property name="minimumSize">
            <size>
             <width>30</width>
