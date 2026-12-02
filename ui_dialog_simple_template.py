@@ -64,8 +64,8 @@ class Ui_DialogSimpleTemplate(object):
 
         self.frInfo = QFrame(self.frTop)
         self.frInfo.setObjectName(u"frInfo")
-        self.frInfo.setMinimumSize(QSize(100, 0))
-        self.frInfo.setMaximumSize(QSize(300, 16777215))
+        self.frInfo.setMinimumSize(QSize(0, 0))
+        self.frInfo.setMaximumSize(QSize(16777215, 16777215))
         self.frInfo.setFrameShape(QFrame.Shape.StyledPanel)
         self.frInfo.setFrameShadow(QFrame.Shadow.Raised)
         self.verticalLayout_4 = QVBoxLayout(self.frInfo)
@@ -74,6 +74,7 @@ class Ui_DialogSimpleTemplate(object):
         self.ptxtInfo = QPlainTextEdit(self.frInfo)
         self.ptxtInfo.setObjectName(u"ptxtInfo")
         self.ptxtInfo.setStyleSheet(u"background-color: transparent; border: none;")
+        self.ptxtInfo.setReadOnly(True)
 
         self.verticalLayout_4.addWidget(self.ptxtInfo)
 

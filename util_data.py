@@ -335,6 +335,8 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
     if data_config.file_type == 'CSV':
         sep=data_config.csv_separator
         encoding=data_config.csv_encoding
+        columns_list = data_config.columns.get(data_config.file_name)
+        names=columns_list if columns_list else None
 
     result_sheets_dict: dict[str, pd.DataFrame] = {}
     usecols: list[int] | None = None
@@ -440,8 +442,11 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
                         skipinitialspace=True, # Убираем пробелы сразу после разделителя
                         na_values=CUSTOM_NA, # Унифицируем пустые значения
                         keep_default_na=True,
-                        usecols=usecols,
+                        names=names,          # Список названий всех столбцов
                         )
+                    # Отфильтровываем колонки (если они удалялись в предпросмотре)
+                    if usecols is not None:
+                        df = df[list(usecols)]
             except Exception as e:
                 msg = f'Exception: При чтении файла CSV движком {engine} произошла ошибка: {e}.'
                 bad_lines_list.append(msg)
@@ -477,9 +482,9 @@ def get_info_sheet_text(data_config: DataConfig, sheet_name: str) -> str:
     if data_config is not None and data_config.sheets_dict is not None:
         r, c = data_config.sheets_dict[sheet_name]
         if data_config.file_type == 'Excel':
-            result = f'На листе строк = {r}, колонок = {c}.'
+            result = f'После очистки на листе строк = {r}, колонок = {c}.'
         if data_config.file_type == 'CSV':
-            result = f'В файле количество строк  = {r}, колонок = {c}.'
+            result = f'После очистки количество строк  = {r}, колонок = {c}.'
     return result
 
 #########################################################
@@ -788,7 +793,14 @@ def cleaning_html_text(text: str, data_config: DataConfig) -> dict | None:
 
     sep = data_config.csv_separator
     file_name = data_config.file_name
-    _, usecols = next(iter(data_config.columns_load.items()))
+    # Получаем список колонок в изначальном виде
+    columns_list = data_config.columns.get(data_config.file_name)
+    names=columns_list if columns_list else None
+    # Получаем список колонок при загрузке
+    usecols = None
+    if data_config.columns_load:
+        # Если пользователь в окне предпросмотра удалял колонки
+        _, usecols = next(iter(data_config.columns_load.items()))
 
     # Убираем HTML-сущности
     previous_text = None
@@ -821,9 +833,12 @@ def cleaning_html_text(text: str, data_config: DataConfig) -> dict | None:
         on_bad_lines=handle_bad_lines,
         na_values=CUSTOM_NA, # Унифицируем пустые значения
         keep_default_na=True,
-        usecols=usecols,
+        names=names,
         quoting=3,
     )
+    # Отфильтровываем колонки (если они удалялись в предпросмотре)
+    if usecols is not None:
+        df = df[list(usecols)]
     if df is not None:
         df = clear_df(df)
         df = set_new_header(df, data_config, file_name)

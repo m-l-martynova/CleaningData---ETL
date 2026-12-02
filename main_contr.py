@@ -14,11 +14,11 @@ from data_to_pandas import DataToPandas
 from preview_contr import DialogPreviewController
 from setting_contr import DialogSettingsController
 from edit_row_contr import DialogEditRowController
-from corrected_bad_lines_contr import DialogCorrectedBadLinesController
+from corrected_bad_lines_contr import DialogFixedBadLinesController
 from views import (DialogChoiceSheets, DialogPreviewView, MainView, DialogSettings, DialogEditRow,
-                   DialogCorrectedBadLinesView)
+                   DialogFixedBadLinesView)
 from util_data import (get_csv_info, get_data, get_excel_info, get_info_data_config,
-                       get_info_sheet_text, save_data, cleaning_html_text)
+                       save_data, cleaning_html_text)
 from util_qt import (customize_window_size, set_model_to_table, clear_tabwidget, clear_table,
                      create_dialog_question, get_current_table)
 from util_common import format_read_error, get_extension
@@ -338,6 +338,10 @@ class MainController(QObject):
     # Вывод данных на закладки #
     ############################
     def output_data_tab_widget(self, all_data: dict):
+        # Получаем данные о ра
+        def get_info_sheet(df: pd.DataFrame) -> tuple[int, int]:
+            return (df.shape[0], df.shape[1])
+
         try:
             QApplication.restoreOverrideCursor()
             # Делаем прогрессбар невидимым
@@ -384,7 +388,8 @@ class MainController(QObject):
                     cur_ptxt_info = QPlainTextEdit()
                     cur_ptxt_info.setReadOnly(True)
                     cur_ptxt_info.setStyleSheet("background-color: transparent; border: none;")
-                    cur_ptxt_info.setPlainText(str(get_info_sheet_text(self.data_config, sheet_name)))
+                    r, c = get_info_sheet(df)
+                    cur_ptxt_info.setPlainText(f'Первоначальное количество строк: {r}, колонок: {c}.')
                     self.view.tabInfo.addTab(cur_ptxt_info, str(sheet_name))
             # Выводим общую информацию о файле
             info_dict = get_info_data_config(self.data_config)
@@ -414,6 +419,7 @@ class MainController(QObject):
                 ex_str = 'Exception: '
                 skip_str = 'Skipping line'
                 bad_lines: list = []
+                # Сортируем сообщения и битые строки CSV
                 for m in bad_lines_list:
                     m = str(m)
                     if m.startswith(ex_str):
@@ -423,37 +429,54 @@ class MainController(QObject):
                               f'Рекомендуется загрузить файл CSV движком «python».')
                     else:
                         bad_lines.append(m)
+                # Если при загрузке были пойманы ошибки
                 if msg:
                     QMessageBox.warning(self.view, 'Предупреждение', msg)
+                # Если есть битые строки CSV, пойманные движком python
                 if bad_lines and self.data_config.file_type == 'CSV' and self.data_config.engine == 'python':
+                    cur_ptxt_info.appendPlainText(f'Обнаружено битых строк: {len(bad_lines)}.')
                     msb = create_dialog_question(self.view, 'При импорте данных обнаружены битые строки. Попробовать исправить?')
                     if msb.exec() == QMessageBox.StandardButton.Ok:
                         text = '\n'.join(bad_lines)
+                        # Пробуем исправить (удаляем html-сущности)
                         bad_lines_fixed: dict | None = cleaning_html_text(text, self.data_config)
                         if bad_lines_fixed is None or bad_lines_fixed.get('data') is None:
+                            # Если не удалось исправить ни одной битой строки
                             msb_raw_edit = create_dialog_question(self.view, ('Битые строки не удалось исправить.\n'
                                                                               'Перейти в режим просмотра и ручного редактирования?'))
                             if msb_raw_edit.exec() == QMessageBox.StandardButton.Ok:
-                                self.show_edit_row(sep=self.data_config.csv_separator,
+                                fixed_list: list | None = self.show_edit_row(sep=self.data_config.csv_separator,
                                                 bad_lines=bad_lines,
                                                 mode='bad_lines')
-                        else:
+                                # Если в ручном режиме ничего не исправлено, то выходим
+                                if not fixed_list:
+                                    return
+                        else: # Убрать это условие, взять из режима редактирования повторно bad_lines_fixed, при этом new_bad_lines_list будет пустым
+                            # Если удалось исправить хотя бы одну битую строку (программно или вручную)
+                            # Показываем ДИАЛОГ Результат исправления битых строк
                             data_fixed: pd.DataFrame = bad_lines_fixed['data']
                             new_bad_lines_list: list | None = bad_lines_fixed['bad_lines_list']
-                            dialog_corrected_bad_lines_view = DialogCorrectedBadLinesView(parent=self.view)
-                            dialog_corrected_bad_lines_contr = DialogCorrectedBadLinesController(dialog_corrected_bad_lines_view,
-                                                                                                 self.data_config,
-                                                                                                 data_fixed,
-                                                                                                 new_bad_lines_list,
-                                                                                                 parent=dialog_corrected_bad_lines_view)
+                            dialog_corrected_bad_lines_view = DialogFixedBadLinesView(parent=self.view)
+                            dialog_corrected_bad_lines_contr = DialogFixedBadLinesController(dialog_corrected_bad_lines_view,
+                                                                                                 parent_width=self.view.width(),
+                                                                                                 data_config=self.data_config,
+                                                                                                 df=data_fixed,
+                                                                                                 new_bad_lines_list=new_bad_lines_list,
+                                                                                                 parent=dialog_corrected_bad_lines_view,
+                                                                                                 )
                             customize_window_size(self.view, dialog_corrected_bad_lines_view, percent_height=60)
+                            dialog_corrected_bad_lines_contr.set_display_parameters(len(bad_lines))
                             result_dialog = dialog_corrected_bad_lines_view.exec()
                             if result_dialog == QDialog.DialogCode.Accepted:
                                 df_fixed: pd.DataFrame = dialog_corrected_bad_lines_contr.get_fixed_data()
                                 if df_fixed is not None:
-                                    df_result: pd.DataFrame = pd.concat([df, df_fixed], ignore_index=True)
+                                    # Объединяем основной датафрейм с исправленными строками
+                                    df: pd.DataFrame = pd.concat([df, df_fixed], ignore_index=True)
                                     clear_table(cur_table)
-                                    cur_table = set_model_to_table(df_result, self.width_table, stack)
+                                    cur_table = set_model_to_table(df, self.width_table, stack)
+                                    new_r, new_c = get_info_sheet(df)
+                                    cur_ptxt_info.appendPlainText(f'\nПосле исправления добавлено строк: {df_fixed.shape[0]}.\n'
+                                                                  f'Количество строк: {new_r}, колонок: {new_c}.')
 
         except Exception as e:
             QMessageBox.critical(self.view, 'Ошибка', f'При выводе данных в таблицу произошла ошибка:\n{e}')

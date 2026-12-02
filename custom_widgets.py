@@ -83,7 +83,6 @@ class TaskStatusWidget(QFrame):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(6, 0, 6, 0)
         layout.setSpacing(6)
-        self.frLeft = QFrame()
 
         # Название задачи (например, "Сохранение..." или "Загрузка...")
         self.lbTitle = QLabel(title)

@@ -1,5 +1,5 @@
 from typing import cast
-from PySide6.QtWidgets import QMainWindow, QDialog, QListView, QVBoxLayout, QAbstractItemView, QTableView
+from PySide6.QtWidgets import QMainWindow, QDialog, QListView, QVBoxLayout, QAbstractItemView
 from PySide6.QtCore import Signal, QRegularExpression
 from PySide6.QtGui import QRegularExpressionValidator, QCloseEvent
 from ui_main import Ui_MainWindow
@@ -63,15 +63,15 @@ class DialogEditRow(QDialog, Ui_DialogEditRow):
         self.setupUi(self)
 
 # Просмотр таблицы битых строк CSV после попытки исправления
-class DialogCorrectedBadLinesView(QDialog, Ui_DialogSimpleTemplate):
+class DialogFixedBadLinesView(QDialog, Ui_DialogSimpleTemplate):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setupUi(self)
 
         self.setWindowTitle('Результат исправления битых строк')
-        self.tFixedData = QTableView()
-        layout = cast(QVBoxLayout, self.frMainControl.layout())
-        layout.addWidget(self.tFixedData)
+        self.frInfo.setFixedWidth(350)
+        self.btnAdditional.setText('Редактирование не исправленных строк')
+        #self.tFixedData = QTableView()
         self.lbCaptionMainControl.setVisible(False)
         self.ptxtInfo.clear()
 

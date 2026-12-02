@@ -129,6 +129,9 @@ class DialogPreviewController(QObject):
             for sheet_name, df in data.items():
                 if df.empty:
                     continue
+                # Сохраняем в data_config список колонок (до возможного удаления пользователем)
+                self.data_config.columns[sheet_name] = df.columns.tolist()
+                # Создаем таблицу
                 cur_table = set_model_to_table(df, width_table)
                 if cur_table is not None:
                     self.view.tabData.addTab(cur_table, str(sheet_name))
