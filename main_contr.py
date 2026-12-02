@@ -3,6 +3,7 @@ import math
 import os
 import threading
 import time
+import multiprocessing as mp
 from pathlib import Path
 from typing import cast, Any
 from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal, Slot
@@ -24,6 +25,7 @@ from util_qt import (customize_window_size, set_model_to_table, clear_tabwidget,
 from util_common import format_read_error, get_extension
 from configs import DataConfig, AppConfig, SaveConfig
 from custom_widgets import TaskStatusWidget
+from io_workers import _process_target
 
 
 ############################################################
@@ -35,83 +37,116 @@ class WorkerThread(QThread):
     error_signal = Signal(str)
     progress_changed = Signal(int) # Передает процент выполнения (0-95)
 
-    def __init__(self, fn, *args, size_mb: float = 0.0, speed_mb_s: float = 20.0, **kwargs):
+    def __init__(self, fn, *args, file_size_mb: float = 0.0, speed_mb_s: float = 20.0, **kwargs):
         super().__init__()
+        self.setObjectName(f"Worker_{fn.__name__}")
         self.fn = fn
         self.args = args
         self.kwargs = kwargs
-        self.size_mb = size_mb
+        self.file_size_mb = file_size_mb
         self.speed_mb_s = speed_mb_s
-        self.sim_thread  = None
-        self._stop_event = threading.Event()
-        self.setObjectName(f"Worker_{fn.__name__}")
 
+        self._stop_event = threading.Event()
+        self._proc_lock = threading.Lock()
+        self._process: mp.Process | None = None
 
     ##########################################
     # Для корректного закрытия главного окна #
     ##########################################
-    def stop_gracefully(self):
+    def stop_gracefully(self, is_closing: bool = False):
         self._stop_event.set()
-        # Блокируем отправку сигналов в уже закрывающееся окно
         #self.blockSignals(True)
-        if self.sim_thread is not None and self.sim_thread.is_alive():
-            self.sim_thread.join(timeout=0.2)
+        with self._proc_lock:
+            if self._process is not None and self._process.is_alive():
+                self._process.terminate()
+                self._process.join(timeout=0.5)
 
-    ################
-    # Старт потока #
-    ################
+
+  #########################################
+  # Старт процесса + симуляция прогресса  #
+  #########################################
     def run(self) -> None:
-        self._stop_event.clear()
         self.progress_changed.emit(0)
-        # Запускаем симуляцию прогресса в легком дочернем потоке, если передан размер
-        self.sim_thread = None
-        if self.size_mb > 0:
-            self.sim_thread = threading.Thread(
-                target=self._simulate_progress, daemon=True
+
+        # Pipe быстрее и надежнее Queue для передачи одного крупного объекта
+        parent_conn, child_conn = mp.Pipe(duplex=False)
+
+        with self._proc_lock:
+            if self._stop_event.is_set():
+                parent_conn.close()
+                child_conn.close()
+                return
+            self._process = mp.Process(
+                target=_process_target,
+                args=(child_conn, self.fn, self.args, self.kwargs),
             )
-            self.sim_thread.start()
+            self._process.start()
+
+        # Закрываем дочерний конец канала в родительском потоке (обязательно)
+        child_conn.close()
+
+        estimated_seconds = max(0.4, self.file_size_mb / self.speed_mb_s)
+        start_time = time.time()
+        got_result = False
+        status, payload = None, None
+        exit_code = None
 
         try:
-            result = self.fn(*self.args, **self.kwargs)
-            was_stopped = self._stop_event.is_set()
+            while not self._stop_event.is_set():
+                # poll(0.1) неблокирующе ждет появления данных 0.1 сек
+                if parent_conn.poll(0.1):
+                    status, payload = parent_conn.recv()
+                    got_result = True
+                    break
 
-            self._stop_event.set()
-            if self.sim_thread is not None:
-                self.sim_thread.join(timeout=0.2)
+                with self._proc_lock:
+                    alive = self._process is not None and self._process.is_alive()
 
-            if not was_stopped:
+                if not alive:
+                    # Страховка: процесс мог успеть положить данные в трубу и закрыться
+                    # ровно в микросекунду между poll(0.1) и is_alive()
+                    if parent_conn.poll(0):
+                        status, payload = parent_conn.recv()
+                        got_result = True
+                    break
+
+                if self.file_size_mb > 0 and not self._stop_event.is_set():
+                    elapsed = time.time() - start_time
+                    progress_ratio = 1.0 - math.exp(-1.6 * (elapsed / estimated_seconds))
+                    current_percent = int(progress_ratio * 95)
+                    self.progress_changed.emit(min(current_percent, 95))
+        except (EOFError, BrokenPipeError):
+            pass
+        finally:
+            parent_conn.close()
+            with self._proc_lock:
+                if self._process is not None:
+                    self._process.join(timeout=0.5)
+                    exit_code = self._process.exitcode
+
+        if self._stop_event.is_set():
+            return
+
+        if got_result:
+            if status == "ok":
                 self.progress_changed.emit(95)
-                self.finished_signal.emit(result)
-        except Exception as e:
-            was_stopped = self._stop_event.is_set()
-            self._stop_event.set()
-            if self.sim_thread is not None:
-                self.sim_thread.join(timeout=0.2)
-            if not was_stopped:
-                self.error_signal.emit(str(e))
+                self.finished_signal.emit(payload if payload is not None else {})
+            else:
+                self.error_signal.emit(payload)
+        else:
+            if exit_code == -9:
+                msg = "Процесс был принудительно завершен системой из-за нехватки оперативной памяти (OOM)."
+            elif exit_code in (-11, 3221225477, -1073741819):
+                msg = f"Критическая ошибка памяти при чтении/записи файла (код {exit_code}). Попробуйте другой движок."
+            elif exit_code is not None and exit_code != 0:
+                msg = (
+                    f"Рабочий процесс неожиданно завершился (код ошибки: {exit_code}). "
+                    f"Возможно, не хватило оперативной памяти или файл поврежден."
+                )
+            else:
+                msg = "Рабочий процесс неожиданно завершился без ответа."
 
-
-    #####################################
-    # Примерное обновление прогрессбара #
-    #####################################
-    def _simulate_progress(self) -> None:
-        # Определяем примерное время
-        estimated_seconds = max(0.4, self.size_mb / self.speed_mb_s)
-        start_time = time.time()
-
-        # Цикл крутится, пока не вызван _stop_event.set()
-        while not self._stop_event.is_set():
-            elapsed = time.time() - start_time
-            progress_ratio = 1.0 - math.exp(-1.6 * (elapsed / estimated_seconds))
-            current_percent = int(progress_ratio * 95)
-
-            # Отправляем сигнал только если за это время нас не остановили
-            if not self._stop_event.is_set():
-                self.progress_changed.emit(min(current_percent, 95))
-
-            # Спим 0.1 сек, но при вызове _stop_event.set() выходим мгновенно!
-            if self._stop_event.wait(timeout=0.1):
-                break
+            self.error_signal.emit(msg)
 
 
 ##############################
@@ -338,7 +373,7 @@ class MainController(QObject):
     # Вывод данных на закладки #
     ############################
     def output_data_tab_widget(self, all_data: dict):
-        # Получаем данные о ра
+        # Получаем данные о размерности датафрейма
         def get_info_sheet(df: pd.DataFrame) -> tuple[int, int]:
             return (df.shape[0], df.shape[1])
 
@@ -346,10 +381,11 @@ class MainController(QObject):
             QApplication.restoreOverrideCursor()
             # Делаем прогрессбар невидимым
             self.status_load.setVisible(False)
-            # Разблокируем элементы управления
+
             if not all_data or not all_data.get('data') or not all_data.get('data_config'):
                 QMessageBox.critical(self.view, 'Ошибка', f'Не удалось загрузить данные из файла:\n{self.file_path}')
                 return
+
             # Если данные в tabData уже есть предлагаем сохранить
             cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
             if cur_table is not None:
@@ -468,12 +504,14 @@ class MainController(QObject):
                             dialog_corrected_bad_lines_contr.set_display_parameters(len(bad_lines))
                             result_dialog = dialog_corrected_bad_lines_view.exec()
                             if result_dialog == QDialog.DialogCode.Accepted:
-                                df_fixed: pd.DataFrame = dialog_corrected_bad_lines_contr.get_fixed_data()
+                                df_fixed = dialog_corrected_bad_lines_contr.get_fixed_data()
                                 if df_fixed is not None:
                                     # Объединяем основной датафрейм с исправленными строками
                                     df: pd.DataFrame = pd.concat([df, df_fixed], ignore_index=True)
-                                    clear_table(cur_table)
+                                    clear_tabwidget(self.view.tabData)
                                     cur_table = set_model_to_table(df, self.width_table, stack)
+                                    if cur_table is not None:
+                                        self.view.tabData.addTab(cur_table, str(sheet_name))
                                     new_r, new_c = get_info_sheet(df)
                                     cur_ptxt_info.appendPlainText(f'\nПосле исправления добавлено строк: {df_fixed.shape[0]}.\n'
                                                                   f'Количество строк: {new_r}, колонок: {new_c}.')
@@ -631,7 +669,7 @@ class MainController(QObject):
                     self.thread_load = WorkerThread(get_data, self.data_config,
                                                            self.app_config.parser.count_rows,
                                                            set_header=True,
-                                                           size_mb = file_size_mb, speed_mb_s = speed,
+                                                           file_size_mb = file_size_mb, speed_mb_s = speed,
                                                            )
                     # Подключаем сигналы из потока к методам главного окна (слотам)
                     self.thread_load.finished_signal.connect(self.on_loading_complete)
@@ -778,7 +816,7 @@ class MainController(QObject):
                 # ПОКАЗЫВАЕМ ПРОГРЕССБАР И ЗАПУСКАЕМ ПОТОК
                 self.status_save.setVisible(True)
                 self.thread_save = WorkerThread(save_data, sheets_dict, save_config,
-                                                        size_mb=file_size_mb, speed_mb_s = speed,
+                                                        file_size_mb=file_size_mb, speed_mb_s = speed,
                                                         )
                 # Подключаем сигналы из потока к методам главного окна (слотам)
                 self.thread_save.finished_signal.connect(self.on_save_finished)
