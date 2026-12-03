@@ -6,7 +6,7 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>692</width>
+    <width>883</width>
     <height>526</height>
    </rect>
   </property>
@@ -206,7 +206,7 @@ QTabWidget::pane {
                 <string notr="true">background-color: transparent; border: none</string>
                </property>
                <property name="plainText">
-                <string>В списке приведены значения из ячеек строки. Выделите строку и перетащите на поле справа, соответствующее нужной колонке.</string>
+                <string>В списке приведены значения из строки. Выделите и перетащите на поле справа, соответствующее нужной колонке.</string>
                </property>
               </widget>
              </item>
@@ -383,7 +383,7 @@ QTabWidget::pane {
               <rect>
                <x>0</x>
                <y>0</y>
-               <width>373</width>
+               <width>521</width>
                <height>284</height>
               </rect>
              </property>
@@ -422,7 +422,14 @@ QTabWidget::pane {
                <item>
                 <widget class="QPushButton" name="btnSaveAndNext">
                  <property name="text">
-                  <string>Сохранить и перейти к следующей</string>
+                  <string>Сохранить и к следующему</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btnApplyLast">
+                 <property name="text">
+                  <string>Повторять последовательность</string>
                  </property>
                 </widget>
                </item>

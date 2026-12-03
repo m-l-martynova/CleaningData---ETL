@@ -1,18 +1,20 @@
+import pandas as pd
 from views import DialogEditRow
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt, QObject
-from PySide6.QtWidgets import QLabel, QVBoxLayout
+from PySide6.QtWidgets import QLabel, QVBoxLayout, QMessageBox
 from PySide6.QtGui import QStandardItemModel, QStandardItem, QUndoStack
 from custom_widgets import LineEditDropReplace
 from util_qt import clear_layout
 from undo_redo import UndoRedoEditRow
 
-#####################################################
-# Контроллер редактирования строк                   #
-# Реализована возможность использования драг и дроп #
-#####################################################
+####################################
+# Контроллер редактирования строк  #
+# (из таблицы или битых строк CSV) #
+####################################
 class DialogEditRowController(QObject):
-    def __init__(self, dialog_view: DialogEditRow, row_index: QModelIndex, undo_stack: QUndoStack, parent=None,
-                 sep: str | None = None, bad_lines: list [str] | None = None, mode: str = 'edit_row'):
+    def __init__(self, dialog_view: DialogEditRow, row_index: QModelIndex, parent=None,
+                 sep: str | None = None, bad_lines: list [str] | None = None, mode: str = 'edit_row',
+                 undo_stack: QUndoStack | None = None,):
         super().__init__(parent)
         self.view = dialog_view
         # edit_row - для редактирования строки в таблице, bad_lines - для редактирования битых строк
@@ -37,7 +39,7 @@ class DialogEditRowController(QObject):
         self.idx_bad_line: int = 0
         # Отредактированные строки в виде словаря
         # номер строки: {номер колонки: значение}
-        self.corrected_lines_dict: dict [int, dict[int, str]] = {}
+        self.fixed_lines_dict: dict [int, dict[int, str]] = {}
         self.replace_text_edit: bool = True
 
         if self.mode == 'edit_row':
@@ -48,7 +50,7 @@ class DialogEditRowController(QObject):
                 self.view.lbBadLineCaption.setText(f'Строка 1 из {len(self.bad_lines_list)}:')
                 if self.bad_lines_list is not None and len(self.bad_lines_list) > 1:
                     self.view.btnNext.setEnabled(True)
-                self.corrected_lines_dict = {i: {} for i in range(len(self.bad_lines_list))}
+                self.fixed_lines_dict = {i: {} for i in range(len(self.bad_lines_list))}
 
         # Обработчики кнопок
         self.view.btnLoadSource.clicked.connect(self.on_load_source_clicked)
@@ -123,15 +125,21 @@ class DialogEditRowController(QObject):
                 new_values[col] = line_edit.text()
             # Если ничего не поменялось — не засоряем историю отмены
             if old_values != new_values:
-                cmd = UndoRedoEditRow(model_row, row, old_values, new_values)
-                self.undo_stack.push(cmd)
+                if self.undo_stack is not None:
+                    cmd = UndoRedoEditRow(model_row, row, old_values, new_values)
+                    self.undo_stack.push(cmd)
+                else:
+                    for col, line_edit in self.columns_edits_dict.items():
+                        idx = model_row.index(row, col)
+                        model_row.setData(idx, line_edit.text(), Qt.ItemDataRole.EditRole)
+
 
 
     ###########################################################################
     # Выводим данные из словаря с откорректированными строками, если они есть #
     ###########################################################################
     def fill_corrected_line(self, i):
-        row_dict = self.corrected_lines_dict.get(i)
+        row_dict = self.fixed_lines_dict.get(i)
         if row_dict:
             for col, edit_value in row_dict.items():
                 edit = self.columns_edits_dict[col]
@@ -141,7 +149,7 @@ class DialogEditRowController(QObject):
 
 
     #################################
-    # Заполнить данные битой строки #
+    # Заполняем данные битой строки #
     #################################
     def fill_bad_line(self, i: int):
         if self.bad_lines_list and 0 <= i < len(self.bad_lines_list):
@@ -157,6 +165,16 @@ class DialogEditRowController(QObject):
             self.on_load_source_clicked()
             # Выводим данные из словаря с откорректированными строками, если они есть
             self.fill_corrected_line(i)
+
+
+    ######################################
+    # Получаем исправленные битые строки #
+    ######################################
+    def get_fixed_data(self) -> dict | None:
+        # Формируем словарь по типу функции util_data.cleaning_html_text
+        df = pd.DataFrame.from_dict(self.fixed_lines_dict, orient='index')
+        # Если какие то строки не исправлены, значит они не нужны
+        return {'data': df, 'bad_lines_list': []}
 
 
     ###############################################################
@@ -183,7 +201,7 @@ class DialogEditRowController(QObject):
         str_dict: dict[int, str] = {}
         for col, edit in self.columns_edits_dict.items():
             str_dict[col] = edit.text()
-        self.corrected_lines_dict[self.idx_bad_line] = str_dict
+        self.fixed_lines_dict[self.idx_bad_line] = str_dict
         if self.bad_lines_list and self.idx_bad_line < len(self.bad_lines_list):
             self.on_clear_edits_clicked()
             if self.view.btnNext.isEnabled():
@@ -222,6 +240,11 @@ class DialogEditRowController(QObject):
     def on_ok_clicked(self):
         if self.mode == 'edit_row':
             self.save_row_changes()
+        if self.mode == 'bad_lines':
+            has_fixed = any(self.fixed_lines_dict.values())
+            if not has_fixed:
+                QMessageBox.critical(self.view, 'Ошибка', 'Не исправлено ни одной строки.\nДля выхода без сохранения нажмите Отмена.')
+                return
         self.view.accept()
 
 

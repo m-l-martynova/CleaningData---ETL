@@ -70,8 +70,11 @@ class DialogFixedBadLinesView(QDialog, Ui_DialogSimpleTemplate):
 
         self.setWindowTitle('Результат исправления битых строк')
         self.frInfo.setFixedWidth(350)
-        self.btnAdditional.setText('Редактирование не исправленных строк')
-        #self.tFixedData = QTableView()
+        self.btnAdditional.setText('Редактирование')
+        self.chbAdditional.setVisible(False)
+        self.rbAdditional_1.setText('Редактировать только не исправленные строки')
+        self.rbAdditional_2.setText('Редактировать все загруженные битые строки')
+        self.rbAdditional_3.setText('Редактировать текущую строку')
         self.lbCaptionMainControl.setVisible(False)
         self.ptxtInfo.clear()
 

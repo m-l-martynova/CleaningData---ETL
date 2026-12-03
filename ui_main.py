@@ -381,8 +381,8 @@ class Ui_MainWindow(object):
         MainWindow.setStatusBar(self.statusbar)
 
         self.menubar.addAction(self.menuFile.menuAction())
-        self.menubar.addAction(self.menuSettings.menuAction())
         self.menubar.addAction(self.menuEdit.menuAction())
+        self.menubar.addAction(self.menuSettings.menuAction())
         self.menuFile.addAction(self.actLoadFile)
         self.menuFile.addAction(self.actLoadFiles)
         self.menuFile.addSeparator()

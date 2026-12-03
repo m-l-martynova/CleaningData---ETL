@@ -15,9 +15,9 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
     QFont, QFontDatabase, QGradient, QIcon,
     QImage, QKeySequence, QLinearGradient, QPainter,
     QPalette, QPixmap, QRadialGradient, QTransform)
-from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout,
-    QLabel, QPlainTextEdit, QPushButton, QSizePolicy,
-    QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QFrame,
+    QHBoxLayout, QLabel, QPlainTextEdit, QPushButton,
+    QRadioButton, QSizePolicy, QVBoxLayout, QWidget)
 
 class Ui_DialogSimpleTemplate(object):
     def setupUi(self, DialogSimpleTemplate):
@@ -78,9 +78,47 @@ class Ui_DialogSimpleTemplate(object):
 
         self.verticalLayout_4.addWidget(self.ptxtInfo)
 
+        self.frRadioButton = QFrame(self.frInfo)
+        self.frRadioButton.setObjectName(u"frRadioButton")
+        self.frRadioButton.setMinimumSize(QSize(0, 20))
+        self.frRadioButton.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frRadioButton.setFrameShadow(QFrame.Shadow.Raised)
+        self.horizontalLayout_4 = QHBoxLayout(self.frRadioButton)
+        self.horizontalLayout_4.setObjectName(u"horizontalLayout_4")
+        self.horizontalLayout_4.setContentsMargins(0, 0, 0, 0)
+        self.verticalLayout_2 = QVBoxLayout()
+        self.verticalLayout_2.setObjectName(u"verticalLayout_2")
+        self.rbAdditional_1 = QRadioButton(self.frRadioButton)
+        self.rbAdditional_1.setObjectName(u"rbAdditional_1")
+        self.rbAdditional_1.setChecked(True)
+
+        self.verticalLayout_2.addWidget(self.rbAdditional_1)
+
+        self.rbAdditional_2 = QRadioButton(self.frRadioButton)
+        self.rbAdditional_2.setObjectName(u"rbAdditional_2")
+
+        self.verticalLayout_2.addWidget(self.rbAdditional_2)
+
+        self.rbAdditional_3 = QRadioButton(self.frRadioButton)
+        self.rbAdditional_3.setObjectName(u"rbAdditional_3")
+
+        self.verticalLayout_2.addWidget(self.rbAdditional_3)
+
+
+        self.horizontalLayout_4.addLayout(self.verticalLayout_2)
+
+
+        self.verticalLayout_4.addWidget(self.frRadioButton)
+
+        self.chbAdditional = QCheckBox(self.frInfo)
+        self.chbAdditional.setObjectName(u"chbAdditional")
+        self.chbAdditional.setChecked(False)
+
+        self.verticalLayout_4.addWidget(self.chbAdditional)
+
         self.btnAdditional = QPushButton(self.frInfo)
         self.btnAdditional.setObjectName(u"btnAdditional")
-        self.btnAdditional.setEnabled(False)
+        self.btnAdditional.setEnabled(True)
 
         self.verticalLayout_4.addWidget(self.btnAdditional)
 
@@ -140,6 +178,10 @@ class Ui_DialogSimpleTemplate(object):
         DialogSimpleTemplate.setWindowTitle(QCoreApplication.translate("DialogSimpleTemplate", u"DialogSimpleTemplate", None))
         self.lbCaptionMainControl.setText(QCoreApplication.translate("DialogSimpleTemplate", u"lbCaptionMainControl", None))
         self.ptxtInfo.setPlainText(QCoreApplication.translate("DialogSimpleTemplate", u"ptxtInfo", None))
+        self.rbAdditional_1.setText(QCoreApplication.translate("DialogSimpleTemplate", u"rbAdditional_1", None))
+        self.rbAdditional_2.setText(QCoreApplication.translate("DialogSimpleTemplate", u"rbAdditional_2", None))
+        self.rbAdditional_3.setText(QCoreApplication.translate("DialogSimpleTemplate", u"rbAdditional_3", None))
+        self.chbAdditional.setText(QCoreApplication.translate("DialogSimpleTemplate", u"chbAdditional", None))
         self.btnAdditional.setText(QCoreApplication.translate("DialogSimpleTemplate", u"btnAdditional", None))
         self.btnOK.setText(QCoreApplication.translate("DialogSimpleTemplate", u"OK", None))
         self.btnCancel.setText(QCoreApplication.translate("DialogSimpleTemplate", u"\u041e\u0442\u043c\u0435\u043d\u0430", None))

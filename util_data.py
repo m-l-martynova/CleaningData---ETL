@@ -315,6 +315,7 @@ def set_new_header(df: pd.DataFrame, data_config: DataConfig, sheet_name: str, o
         # предполагая дальнейшую корректировку
         cols_count = df.shape[1]
         new_header_list = [str(i) for i in range(cols_count)]
+        data_config.new_headers[sheet_name] = new_header_list
     # Устанавливаем заголовок
     if new_header_list and len(new_header_list) == len(df.columns):
         df.columns = new_header_list
@@ -841,5 +842,8 @@ def cleaning_html_text(text: str, data_config: DataConfig) -> dict | None:
         df = df[list(usecols)]
     if df is not None:
         df = clear_df(df)
-        df = set_new_header(df, data_config, file_name)
+        new_header_list = data_config.new_headers.get(file_name)
+        if new_header_list:
+            df.columns = new_header_list
+
     return {'data': df, 'bad_lines_list': bad_lines_list}
