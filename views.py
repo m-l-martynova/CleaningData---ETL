@@ -7,6 +7,7 @@ from ui_preview import Ui_DialogPreview
 from ui_dialog_simple_template import Ui_DialogSimpleTemplate
 from ui_settings import Ui_DialogSettings
 from ui_edit_row import Ui_DialogEditRow
+from ui_fixed_bad_lines import Ui_FixedBadLines
 
 # Главное окно
 class MainView(QMainWindow, Ui_MainWindow):
@@ -39,7 +40,6 @@ class DialogChoiceSheets(QDialog, Ui_DialogSimpleTemplate):
         self.setupUi(self)
 
         self.setWindowTitle('Выбор листов')
-        self.frInfo.setVisible(False)
         self.lstvChoice = QListView()
         self.lstvChoice.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
         layout = cast(QVBoxLayout, self.frMainControl.layout())
@@ -63,18 +63,11 @@ class DialogEditRow(QDialog, Ui_DialogEditRow):
         self.setupUi(self)
 
 # Просмотр таблицы битых строк CSV после попытки исправления
-class DialogFixedBadLinesView(QDialog, Ui_DialogSimpleTemplate):
+class DialogFixedBadLinesView(QDialog, Ui_FixedBadLines):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setupUi(self)
 
-        self.setWindowTitle('Результат исправления битых строк')
         self.frInfo.setFixedWidth(350)
-        self.btnAdditional.setText('Редактирование')
-        self.chbAdditional.setVisible(False)
-        self.rbAdditional_1.setText('Редактировать только не исправленные строки')
-        self.rbAdditional_2.setText('Редактировать все загруженные битые строки')
-        self.rbAdditional_3.setText('Редактировать текущую строку')
-        self.lbCaptionMainControl.setVisible(False)
         self.ptxtInfo.clear()
 

@@ -45,6 +45,7 @@ class DialogEditRowController(QObject):
         if self.mode == 'edit_row':
             self.view.frBadLine.setVisible(False)
             self.view.btnSaveAndNext.setVisible(False)
+            self.view.btnApplyLast
         else:
             if self.bad_lines_list:
                 self.view.lbBadLineCaption.setText(f'Строка 1 из {len(self.bad_lines_list)}:')
@@ -171,10 +172,17 @@ class DialogEditRowController(QObject):
     # Получаем исправленные битые строки #
     ######################################
     def get_fixed_data(self) -> dict | None:
+        if not self.bad_lines_list:
+            return
+        not_fixed_list: list = []
+        for idx, nested in self.fixed_lines_dict.items():
+            if not nested:
+                not_fixed_list.append(self.bad_lines_list[idx])
+
         # Формируем словарь по типу функции util_data.cleaning_html_text
         df = pd.DataFrame.from_dict(self.fixed_lines_dict, orient='index')
         # Если какие то строки не исправлены, значит они не нужны
-        return {'data': df, 'bad_lines_list': []}
+        return {'data': df, 'bad_lines_list': not_fixed_list}
 
 
     ###############################################################

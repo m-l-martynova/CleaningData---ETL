@@ -469,8 +469,9 @@ class MainController(QObject):
                 # Если есть БИТЫЕ СТРОКИ CSV, пойманные движком python
                 if bad_lines and self.data_config.file_type == 'CSV' and self.data_config.engine == 'python':
                     cur_ptxt_info.appendPlainText(f'Обнаружено битых строк: {len(bad_lines)}.')
-                    msb = create_dialog_question(self.view, 'При импорте данных обнаружены битые строки. Попробовать исправить?')
-                    if msb.exec() == QMessageBox.StandardButton.Ok:
+                    msd = create_dialog_question(self.view, 'При импорте данных обнаружены битые строки. Попробовать исправить?')
+                    result_msd = msd.exec()
+                    if result_msd == QMessageBox.StandardButton.Ok:
                         text = '\n'.join(bad_lines)
                         # Пробуем ИСПРАВИТЬ БИТЫЕ СТРОКИ (удаляем html-сущности)
                         bad_lines_fixed: dict | None = cleaning_html_text(text, self.data_config)
@@ -521,6 +522,10 @@ class MainController(QObject):
                                 else:
                                     cmd.redo()
                                 df = cur_model._data
+                    if result_msd == QMessageBox.StandardButton.Cancel or result_dialog == QDialog.DialogCode.Rejected:
+                        cur_ptxt_info.appendPlainText('Битые строки проигнорированы.')
+                        QMessageBox.warning(self.view, 'Предупреждение', 'Битые строки проигнорированы.\n'
+                                                                          'Чтобы вернуться к ним нужно загрузить файл заново.')
         except Exception as e:
             QMessageBox.critical(self.view, 'Ошибка', f'При выводе данных в таблицу произошла ошибка:\n{e}')
         finally:

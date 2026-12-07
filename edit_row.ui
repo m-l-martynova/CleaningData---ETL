@@ -383,7 +383,7 @@ QTabWidget::pane {
               <rect>
                <x>0</x>
                <y>0</y>
-               <width>521</width>
+               <width>549</width>
                <height>284</height>
               </rect>
              </property>
@@ -429,7 +429,7 @@ QTabWidget::pane {
                <item>
                 <widget class="QPushButton" name="btnApplyLast">
                  <property name="text">
-                  <string>Повторять последовательность</string>
+                  <string>Применить для всех последнее</string>
                  </property>
                 </widget>
                </item>
