@@ -141,12 +141,12 @@ class DialogEditRowController(QObject):
     ###########################################################################
     def fill_corrected_line(self, i):
         row_dict = self.fixed_lines_dict.get(i)
-        if row_dict:
+        if row_dict and len(row_dict.values()):
             for col, edit_value in row_dict.items():
                 edit = self.columns_edits_dict[col]
                 edit.setText(edit_value)
         else:
-            self.on_clear_edits_clicked
+            self.on_clear_edits_clicked()
 
 
     #################################
@@ -179,7 +179,7 @@ class DialogEditRowController(QObject):
             if not nested:
                 not_fixed_list.append(self.bad_lines_list[idx])
 
-        # Формируем словарь по типу функции util_data.cleaning_html_text
+        # Формируем словарь по типу результата функции util_data.cleaning_html_text
         df = pd.DataFrame.from_dict(self.fixed_lines_dict, orient='index')
         # Если какие то строки не исправлены, значит они не нужны
         return {'data': df, 'bad_lines_list': not_fixed_list}

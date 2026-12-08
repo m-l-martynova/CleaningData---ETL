@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, cast
 from odf.table import Table, TableRow, TableCell
 from configs import DataConfig, ParserConfig, SaveConfig
+from data_to_pandas import DataToPandas
 try:
     from pyarrow.lib import ArrowInvalid
     PYARROW_ERRORS = (ArrowInvalid,)
@@ -32,6 +33,22 @@ CUSTOM_NA = ["", " ", "null", "NULL", "None", "nan", "NaN", "-", "N/A", "n/a"]
 def get_extension(file_path: str) -> str:
     return Path(file_path).suffix.lower()
 
+
+#####################################
+# Создание матрицы выделенных ячеек #
+#####################################
+def create_rows_list(model: DataToPandas, rows: list[int])-> list[list]:
+    columns_count = model.columnCount()
+    result_list = []
+    for r in rows:
+        row_data = []
+        for c in range(columns_count):
+            idx = model.index(r,c)
+            val = model.data(idx)
+            val = ' '.join(str(val).split())
+            row_data.append(val)
+        result_list.append(row_data)
+    return result_list
 
 ########################################
 # Обзор файла данных Excel и Ods       #

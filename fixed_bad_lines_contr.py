@@ -2,10 +2,11 @@ import pandas as pd
 from typing import cast
 from views import DialogFixedBadLinesView
 from PySide6.QtCore import QObject
-from PySide6.QtWidgets import QTableView, QDialog, QMessageBox
+from PySide6.QtWidgets import QTableView, QDialog, QMessageBox, QRadioButton
 from data_to_pandas import DataToPandas
 from views import DialogEditRow
 from edit_row_contr import DialogEditRowController
+from util_data import create_rows_list
 from util_qt import customize_window_size, set_equal_interactive_columns, create_dialog_question
 from configs import DataConfig
 
@@ -66,32 +67,40 @@ class DialogFixedBadLinesController(QObject):
     # Обработчик кнопки Редактирование #
     ####################################
     def on_additional_clicked(self):
+        rbtn = cast(QRadioButton, self.view.buttonGroup.checkedButton())
         if not self.new_bad_lines_list and self.view.rbEditNotFixed.isChecked():
             QMessageBox.information(self.view, 'Сообщение', 'Все битые строки исправлены.\n'
                                                             'При необходимости выберите другой режим.')
             return
-        if self.view.rbEditFixed.isChecked():
-            msd = create_dialog_question(self.view, 'При переходе в режим «Редактировать все загруженные битые строки»\n'
-                                                    'все исправленные строки будут потеряны.\n'
-                                                    'Продолжить?')
+        if self.view.rbEditSource.isChecked() or self.view.rbEditFixed.isChecked():
+            text = 'исправленные строки будут потеряны' if self.view.rbEditSource.isChecked() else 'исправленные строки могут быть потеряны'
+            msd = create_dialog_question(self.view, f'При переходе в режим редактирования «{rbtn.text()}»\n'
+                                                        f'{text}.\n'
+                                                        f'Продолжить?')
+            msd.setDefaultButton(QMessageBox.StandardButton.Cancel)
             if msd.exec() == QMessageBox.StandardButton.Cancel:
                 return
 
         if self.view.tFixedData is not None:
             cur_model = cast(DataToPandas, self.view.tFixedData.model())
         if self.view.tFixedData is not None and cur_model is not None:
-            # Берем индекс по первой строке для режимов
-            # Редактировать только не исправленные строки или Редактировать все загруженные битые строки
+            # Берем индекс по первой строке для режимов bad_lines
             if not self.view.rbEditRow.isChecked():
                 self.view.tFixedData.setFocus()
                 index = cur_model.index(0,0)
                 self.view.tFixedData.setCurrentIndex(index)
                 mode = 'bad_lines'
             # Определяем какой список битых строк передавать
+            bad_lines = []
             if self.view.rbEditNotFixed.isChecked():
-                bad_lines = self.new_bad_lines_list
-            elif self.view.rbEditFixed.isChecked():
+                bad_lines: list [str] | None = self.new_bad_lines_list
+            elif self.view.rbEditSource.isChecked():
                 bad_lines = self.bad_lines_list
+            elif self.view.rbEditFixed.isChecked():
+                all_rows: list[int] = list(range(cur_model.rowCount()))
+                for nested in create_rows_list(cur_model, all_rows):
+                    row_str = self.data_config.csv_separator.join(nested)
+                    bad_lines.append(row_str)
             else:
                 bad_lines = None
                 mode = 'edit_row'
@@ -118,7 +127,7 @@ class DialogFixedBadLinesController(QObject):
                 if dialog_edit_row.exec() == QDialog.DialogCode.Accepted:
                     if not self.view.rbEditRow.isChecked():
                         new_header_list = self.data_config.new_headers.get(self.data_config.file_name)
-                        # Получаем исправленные в ручном режиме строки (при редактировании списков)
+                        # Получаем исправленные в ручном режиме строки (при редактировании списков bad_lines)
                         bad_lines_fixed: dict | None = dialog_edit_row_contr.get_fixed_data()
                         if bad_lines_fixed and isinstance(bad_lines_fixed.get('data'), pd.DataFrame):
                             # Исправленные строки
@@ -129,7 +138,7 @@ class DialogFixedBadLinesController(QObject):
                             if new_header_list:
                                 df_fixed.columns = new_header_list
                             not_fixed_count = len(self.new_bad_lines_list) if self.new_bad_lines_list else 0
-                            # Режим Редактировать только не исправленные строки
+                            # Режим Не исправленные строки
                             if self.view.rbEditNotFixed.isChecked():
                                 df = self.source_df
                                 # Объединяем строки в таблице и исправленные вручную
@@ -137,22 +146,24 @@ class DialogFixedBadLinesController(QObject):
                                 self.source_df = df
                                 cur_model.update_data(df)
                                 self.view.ptxtInfo.appendPlainText(
-                                                                    f'Выполнено ручное редактирование не исправленных строк, '
+                                                                    f'Выбран режим «{rbtn.text()}», '
                                                                     f'исправлено строк: {df_fixed.shape[0]}, '
                                                                     f'осталось не исправленных строк: {not_fixed_count}.'
                                                                 )
-                            # Режим Редактировать все загруженные битые строки
-                            if self.view.rbEditFixed.isChecked():
+                            # Режим Все загруженные битые строки или Исправленные строки
+                            if self.view.rbEditSource.isChecked() or self.view.rbEditFixed.isChecked():
                                 self.source_df = df_fixed
                                 cur_model.update_data(df_fixed)
                                 self.view.ptxtInfo.appendPlainText(
-                                                                    f'Автоматически исправленные строки удалены. '
-                                                                    f'Выполнено ручное редактирование всех загруженных битых строк, '
+                                                                    f'Выбран режим «{rbtn.text()}», '
+                                                                    f'автоматически исправленные строки удалены, '
                                                                     f'исправлено строк: {df_fixed.shape[0]}, '
                                                                     f'осталось не исправленных строк: {not_fixed_count}.'
                                                                 )
                     else:
-                        pass
+                        self.view.ptxtInfo.appendPlainText(
+                                                            f'Выполнено ручное редактирование строки {current_index.row()}.'
+                                                        )
 
 
     ########################

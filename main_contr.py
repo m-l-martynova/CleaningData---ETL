@@ -266,13 +266,11 @@ class MainController(QObject):
                     # Отменяем закрытие окна
                     event.ignore()
                     return
-
                 # Повторно проверяем, не успел ли файл сохраниться, пока висело окно вопроса
                 if self.thread_save.isRunning():
                     self.thread_save.stop_gracefully()
                 if not self.thread_save.wait(500):
                     self._abandoned_threads.append(self.thread_save)
-
             # Если проверки пройдены - закрываем окно
             event.accept()
         except Exception as e:
@@ -422,7 +420,7 @@ class MainController(QObject):
                     cur_ptxt_info.setReadOnly(True)
                     cur_ptxt_info.setStyleSheet("background-color: transparent; border: none;")
                     r, c = df.shape[0], df.shape[1]
-                    cur_ptxt_info.setPlainText(f'Первоначальное количество строк: {r}, колонок: {c}.')
+                    cur_ptxt_info.setPlainText(f'Загруженное количество строк: {r}, колонок: {c}.')
                     self.view.tabInfo.addTab(cur_ptxt_info, str(sheet_name))
             # Выводим общую информацию о файле
             info_dict = get_info_data_config(self.data_config)

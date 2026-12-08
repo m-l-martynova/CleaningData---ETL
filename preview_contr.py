@@ -5,7 +5,7 @@ from data_to_pandas import DataToPandas
 from PySide6.QtWidgets import QTableView, QMessageBox, QPlainTextEdit, QFrame, QVBoxLayout, QCheckBox
 from PySide6.QtCore import QItemSelectionModel, QObject
 from collections import defaultdict
-from util_data import clear_df, DataConfig, get_data, get_info_sheet_text
+from util_data import clear_df, DataConfig, get_data, get_info_sheet_text, create_rows_list
 from util_qt import set_model_to_table, get_selected_cols, get_selected_rows, create_dialog_question
 from util_common import get_str_nested_list, format_read_error
 
@@ -182,24 +182,6 @@ class DialogPreviewController(QObject):
             self.view.tabInfo.blockSignals(False)
 
 
-
-    #####################################
-    # Создание матрицы выделенных ячеек #
-    #####################################
-    def create_rows_list(self, model: DataToPandas, rows: list)-> list[list]:
-        columns_count = model.columnCount()
-        result_list = []
-        for r in rows:
-            row_data = []
-            for c in range(columns_count):
-                idx = model.index(r,c)
-                val = model.data(idx)
-                val = " ".join(str(val).split())
-                row_data.append(val)
-            result_list.append(row_data)
-        return result_list
-
-
     ######################################################
     # Получение заголовка из текущей таблицы             #
     # (если в качестве заголовка указано более 1 строки, #
@@ -278,7 +260,7 @@ class DialogPreviewController(QObject):
             return
 
         # Формируем матрицу значений из выделенных строк
-        rows_list = self.create_rows_list(cur_model, selected_rows)
+        rows_list = create_rows_list(cur_model, selected_rows)
         # В первую выделенную строку перезаписываем
         # отредактированные названия колонок (если выделено
         # более одной строки, то производится объединение по вертикали)

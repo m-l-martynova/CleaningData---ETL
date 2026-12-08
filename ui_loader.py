@@ -152,11 +152,13 @@ class Ui_DialogLoader(object):
         self.horizontalLayout_4.setObjectName(u"horizontalLayout_4")
         self.btnOK = QPushButton(self.frButtonsOkCancel)
         self.btnOK.setObjectName(u"btnOK")
+        self.btnOK.setMinimumSize(QSize(0, 24))
 
         self.horizontalLayout_4.addWidget(self.btnOK)
 
         self.btnCancel = QPushButton(self.frButtonsOkCancel)
         self.btnCancel.setObjectName(u"btnCancel")
+        self.btnCancel.setMinimumSize(QSize(0, 24))
 
         self.horizontalLayout_4.addWidget(self.btnCancel)
 

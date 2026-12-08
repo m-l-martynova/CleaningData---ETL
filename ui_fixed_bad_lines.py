@@ -15,15 +15,16 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
     QFont, QFontDatabase, QGradient, QIcon,
     QImage, QKeySequence, QLinearGradient, QPainter,
     QPalette, QPixmap, QRadialGradient, QTransform)
-from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout,
-    QHeaderView, QPlainTextEdit, QPushButton, QRadioButton,
-    QSizePolicy, QTableView, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QDialog, QFrame,
+    QGroupBox, QHBoxLayout, QHeaderView, QPlainTextEdit,
+    QPushButton, QRadioButton, QSizePolicy, QTableView,
+    QVBoxLayout, QWidget)
 
 class Ui_FixedBadLines(object):
     def setupUi(self, FixedBadLines):
         if not FixedBadLines.objectName():
             FixedBadLines.setObjectName(u"FixedBadLines")
-        FixedBadLines.resize(511, 342)
+        FixedBadLines.resize(871, 453)
         self.verticalLayout = QVBoxLayout(FixedBadLines)
         self.verticalLayout.setObjectName(u"verticalLayout")
         self.verticalLayout.setContentsMargins(0, 0, 0, 0)
@@ -73,42 +74,47 @@ class Ui_FixedBadLines(object):
 
         self.verticalLayout_4.addWidget(self.ptxtInfo)
 
-        self.frRadioButton = QFrame(self.frInfo)
-        self.frRadioButton.setObjectName(u"frRadioButton")
-        self.frRadioButton.setMinimumSize(QSize(0, 20))
-        self.frRadioButton.setFrameShape(QFrame.Shape.StyledPanel)
-        self.frRadioButton.setFrameShadow(QFrame.Shadow.Raised)
-        self.horizontalLayout_4 = QHBoxLayout(self.frRadioButton)
-        self.horizontalLayout_4.setObjectName(u"horizontalLayout_4")
-        self.horizontalLayout_4.setContentsMargins(0, 0, 0, 0)
-        self.verticalLayout_2 = QVBoxLayout()
-        self.verticalLayout_2.setObjectName(u"verticalLayout_2")
-        self.rbEditNotFixed = QRadioButton(self.frRadioButton)
+        self.gbRadioButtons = QGroupBox(self.frInfo)
+        self.gbRadioButtons.setObjectName(u"gbRadioButtons")
+        self.gbRadioButtons.setMinimumSize(QSize(0, 0))
+        self.horizontalLayout_5 = QHBoxLayout(self.gbRadioButtons)
+        self.horizontalLayout_5.setObjectName(u"horizontalLayout_5")
+        self.horizontalLayout_5.setContentsMargins(9, 9, 9, 9)
+        self.verticalLayout_5 = QVBoxLayout()
+        self.verticalLayout_5.setObjectName(u"verticalLayout_5")
+        self.rbEditRow = QRadioButton(self.gbRadioButtons)
+        self.buttonGroup = QButtonGroup(FixedBadLines)
+        self.buttonGroup.setObjectName(u"buttonGroup")
+        self.buttonGroup.addButton(self.rbEditRow)
+        self.rbEditRow.setObjectName(u"rbEditRow")
+        self.rbEditRow.setChecked(True)
+
+        self.verticalLayout_5.addWidget(self.rbEditRow)
+
+        self.rbEditNotFixed = QRadioButton(self.gbRadioButtons)
+        self.buttonGroup.addButton(self.rbEditNotFixed)
         self.rbEditNotFixed.setObjectName(u"rbEditNotFixed")
-        self.rbEditNotFixed.setChecked(True)
+        self.rbEditNotFixed.setChecked(False)
 
-        self.verticalLayout_2.addWidget(self.rbEditNotFixed)
+        self.verticalLayout_5.addWidget(self.rbEditNotFixed)
 
-        self.rbEditFixed = QRadioButton(self.frRadioButton)
+        self.rbEditFixed = QRadioButton(self.gbRadioButtons)
+        self.buttonGroup.addButton(self.rbEditFixed)
         self.rbEditFixed.setObjectName(u"rbEditFixed")
 
-        self.verticalLayout_2.addWidget(self.rbEditFixed)
+        self.verticalLayout_5.addWidget(self.rbEditFixed)
 
-        self.rbEditSource = QRadioButton(self.frRadioButton)
+        self.rbEditSource = QRadioButton(self.gbRadioButtons)
+        self.buttonGroup.addButton(self.rbEditSource)
         self.rbEditSource.setObjectName(u"rbEditSource")
 
-        self.verticalLayout_2.addWidget(self.rbEditSource)
-
-        self.rbEditRow = QRadioButton(self.frRadioButton)
-        self.rbEditRow.setObjectName(u"rbEditRow")
-
-        self.verticalLayout_2.addWidget(self.rbEditRow)
+        self.verticalLayout_5.addWidget(self.rbEditSource)
 
 
-        self.horizontalLayout_4.addLayout(self.verticalLayout_2)
+        self.horizontalLayout_5.addLayout(self.verticalLayout_5)
 
 
-        self.verticalLayout_4.addWidget(self.frRadioButton)
+        self.verticalLayout_4.addWidget(self.gbRadioButtons)
 
         self.btnEdit = QPushButton(self.frInfo)
         self.btnEdit.setObjectName(u"btnEdit")
@@ -146,11 +152,18 @@ class Ui_FixedBadLines(object):
         self.horizontalLayout_3.setObjectName(u"horizontalLayout_3")
         self.btnOK = QPushButton(self.frButtons)
         self.btnOK.setObjectName(u"btnOK")
+        sizePolicy = QSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Minimum)
+        sizePolicy.setHorizontalStretch(0)
+        sizePolicy.setVerticalStretch(0)
+        sizePolicy.setHeightForWidth(self.btnOK.sizePolicy().hasHeightForWidth())
+        self.btnOK.setSizePolicy(sizePolicy)
 
         self.horizontalLayout_3.addWidget(self.btnOK)
 
         self.btnCancel = QPushButton(self.frButtons)
         self.btnCancel.setObjectName(u"btnCancel")
+        sizePolicy.setHeightForWidth(self.btnCancel.sizePolicy().hasHeightForWidth())
+        self.btnCancel.setSizePolicy(sizePolicy)
 
         self.horizontalLayout_3.addWidget(self.btnCancel)
 
@@ -169,14 +182,15 @@ class Ui_FixedBadLines(object):
     # setupUi
 
     def retranslateUi(self, FixedBadLines):
-        FixedBadLines.setWindowTitle(QCoreApplication.translate("FixedBadLines", u"\u0420\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442 \u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f \u0431\u0438\u0442\u044b\u0445 \u0441\u0442\u0440\u043e\u043a", None))
+        FixedBadLines.setWindowTitle(QCoreApplication.translate("FixedBadLines", u"\u0420\u0435\u0434\u0430\u043a\u0442\u043e\u0440 \u0431\u0438\u0442\u044b\u0445 \u0441\u0442\u0440\u043e\u043a", None))
         self.ptxtInfo.setPlainText(QCoreApplication.translate("FixedBadLines", u"ptxtInfo", None))
-        self.rbEditNotFixed.setText(QCoreApplication.translate("FixedBadLines", u"\u0420\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u0432\u0441\u0435 \u043d\u0435 \u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u043d\u044b\u0435 \u0441\u0442\u0440\u043e\u043a\u0438", None))
-        self.rbEditFixed.setText(QCoreApplication.translate("FixedBadLines", u"\u0420\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u0432\u0441\u0435 \u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u043d\u044b\u0435 \u0441\u0442\u0440\u043e\u043a\u0438", None))
-        self.rbEditSource.setText(QCoreApplication.translate("FixedBadLines", u"\u0420\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u0432\u0441\u0435 \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d\u043d\u044b\u0435 \u0431\u0438\u0442\u044b\u0435 \u0441\u0442\u0440\u043e\u043a\u0438", None))
-        self.rbEditRow.setText(QCoreApplication.translate("FixedBadLines", u"\u0420\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u0442\u0435\u043a\u0443\u0449\u0443\u044e \u0441\u0442\u0440\u043e\u043a\u0443", None))
+        self.gbRadioButtons.setTitle(QCoreApplication.translate("FixedBadLines", u"\u0420\u0435\u0436\u0438\u043c \u0440\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f", None))
+        self.rbEditRow.setText(QCoreApplication.translate("FixedBadLines", u"\u0422\u0435\u043a\u0443\u0449\u0430\u044f \u0441\u0442\u0440\u043e\u043a\u0430", None))
+        self.rbEditNotFixed.setText(QCoreApplication.translate("FixedBadLines", u"\u041d\u0435\u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u043d\u044b\u0435 \u0441\u0442\u0440\u043e\u043a\u0438", None))
+        self.rbEditFixed.setText(QCoreApplication.translate("FixedBadLines", u"\u0418\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u043d\u044b\u0435 \u0441\u0442\u0440\u043e\u043a\u0438", None))
+        self.rbEditSource.setText(QCoreApplication.translate("FixedBadLines", u"\u0412\u0441\u0435 \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d\u043d\u044b\u0435 \u0431\u0438\u0442\u044b\u0435 \u0441\u0442\u0440\u043e\u043a\u0438", None))
         self.btnEdit.setText(QCoreApplication.translate("FixedBadLines", u"\u0420\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c", None))
-        self.btnOK.setText(QCoreApplication.translate("FixedBadLines", u"OK", None))
+        self.btnOK.setText(QCoreApplication.translate("FixedBadLines", u"\u0414\u043e\u0431\u0430\u0432\u0438\u0442\u044c", None))
         self.btnCancel.setText(QCoreApplication.translate("FixedBadLines", u"\u041e\u0442\u043c\u0435\u043d\u0430", None))
     # retranslateUi
 
