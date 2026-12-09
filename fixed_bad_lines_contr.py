@@ -17,16 +17,16 @@ from configs import DataConfig
 class DialogFixedBadLinesController(QObject):
     def __init__(self, dialog_view: DialogFixedBadLinesView, parent_width: int,
                  data_config: DataConfig, df: pd.DataFrame,
-                 bad_lines_list: list, new_bad_lines_list: list | None,
+                 bad_lines_list: list[list], new_bad_lines_list: list[list] | None,
                  parent=None):
         super().__init__(parent)
         self.view = dialog_view
         self.estimated_width = parent_width
         self.data_config = data_config
         # Исходный список битых строк
-        self.bad_lines_list: list = bad_lines_list
+        self.bad_lines_list: list[list] = bad_lines_list
         # Список не исправленных битых строк
-        self.new_bad_lines_list: list | None = new_bad_lines_list
+        self.new_bad_lines_list: list[list] | None = new_bad_lines_list
         self.source_df: pd.DataFrame = df
 
         # Обработчики кнопок
@@ -91,18 +91,15 @@ class DialogFixedBadLinesController(QObject):
                 self.view.tFixedData.setCurrentIndex(index)
                 mode = 'bad_lines'
             # Определяем какой список битых строк передавать
-            bad_lines = []
+            bad_lines: list[list[str]] | None = []
             if self.view.rbEditNotFixed.isChecked():
-                bad_lines: list [str] | None = self.new_bad_lines_list
+                bad_lines = self.new_bad_lines_list
             elif self.view.rbEditSource.isChecked():
                 bad_lines = self.bad_lines_list
             elif self.view.rbEditFixed.isChecked():
                 all_rows: list[int] = list(range(cur_model.rowCount()))
-                for nested in create_rows_list(cur_model, all_rows):
-                    row_str = self.data_config.csv_separator.join(nested)
-                    bad_lines.append(row_str)
+                bad_lines = [nested for nested in create_rows_list(cur_model, all_rows)]
             else:
-                bad_lines = None
                 mode = 'edit_row'
 
             current_index = self.view.tFixedData.currentIndex()
@@ -152,11 +149,12 @@ class DialogFixedBadLinesController(QObject):
                                                                 )
                             # Режим Все загруженные битые строки или Исправленные строки
                             if self.view.rbEditSource.isChecked() or self.view.rbEditFixed.isChecked():
+                                del_text = 'ранее исправленные строки удалены, ' if cur_model.rowCount() > 0 else ''
                                 self.source_df = df_fixed
                                 cur_model.update_data(df_fixed)
                                 self.view.ptxtInfo.appendPlainText(
                                                                     f'Выбран режим «{rbtn.text()}», '
-                                                                    f'автоматически исправленные строки удалены, '
+                                                                    f'{del_text}'
                                                                     f'исправлено строк: {df_fixed.shape[0]}, '
                                                                     f'осталось не исправленных строк: {not_fixed_count}.'
                                                                 )

@@ -1,9 +1,13 @@
 from PySide6.QtWidgets import (QLineEdit, QListView, QHBoxLayout, QLabel, QProgressBar,
                                QFrame, QStatusBar)
-from  PySide6.QtCore import QMimeData, Qt
+from  PySide6.QtCore import QMimeData, Qt, Signal
 from PySide6.QtGui import QDrag, QStandardItemModel, QPixmap, QPainter, QColor
 
+
 # Кастомные виджеты для перетаскивания значений между QListView и QLineEdit (Google)
+
+MIME_SOURCE_IDX = "data_cleaning/edit_row_source_idx"
+
 ###################################################################
 # Кастомный класс QListView: отдает сразу текст                   #
 # и при успешном броске (MoveAction) удаляет перетащенный элемент #
@@ -18,9 +22,13 @@ class ListViewTextDrag(QListView):
         if not index.isValid():
             return
 
+        source_idx = index.data(Qt.ItemDataRole.UserRole)
+        exist_idx = str(source_idx).encode() if isinstance(source_idx, int) else b""
+
         text = str(index.data(Qt.ItemDataRole.DisplayRole))
         mime_data = QMimeData()
         mime_data.setText(text)
+        mime_data.setData(MIME_SOURCE_IDX, exist_idx)
 
         drag = QDrag(self)
         drag.setMimeData(mime_data)
@@ -33,7 +41,6 @@ class ListViewTextDrag(QListView):
         painter.end()
         drag.setPixmap(pixmap)
 
-
         # Запускаем перетаскивание в режиме перемещения (MoveAction)
         result = drag.exec(Qt.DropAction.MoveAction)
 
@@ -41,26 +48,34 @@ class ListViewTextDrag(QListView):
         model = self.model()
         if result == Qt.DropAction.MoveAction and isinstance(model, QStandardItemModel):
             model.removeRow(index.row())
+            self.successful_idx = index.row()
 
 #########################################################################
 # Кастомный QLineEdit: при броске полностью заменяет старый текст новым #
 #########################################################################
 class LineEditDropReplace(QLineEdit):
-    def __init__(self, text="", parent=None, replace_text: bool = False):
+    # Сигнал с индексами
+    idx_signal = Signal(int, int)
+
+    def __init__(self, text="", parent=None, append_text: bool = False, edit_idx: int | None = None):
         super().__init__(text, parent)
-        self.replace_text: bool = replace_text
         self.setAcceptDrops(True)
+        # Индекс эдита (для заполнения данных по шаблону)
+        self.edit_idx: int | None = edit_idx
+        # Присоединять текст
+        self.append_text: bool = append_text
 
     def dragEnterEvent(self, event):
-        if event.mimeData().hasText():
-            event.setDropAction(Qt.DropAction.MoveAction)
-            event.accept()
+        if event.mimeData().hasFormat(MIME_SOURCE_IDX):
+            event.acceptProposedAction()
         else:
             event.ignore()
 
     def dropEvent(self, event):
+        raw = bytes(event.mimeData().data(MIME_SOURCE_IDX)).decode()
+        source_idx = int(raw) if raw.isdigit() else None
         if event.mimeData().hasText():
-            if self.replace_text:
+            if self.append_text:
                 # Добавляем текст в конец
                 self.setText(f'{self.text()} {event.mimeData().text()}')
             else:
@@ -68,6 +83,8 @@ class LineEditDropReplace(QLineEdit):
                 self.setText(event.mimeData().text())
             event.setDropAction(Qt.DropAction.MoveAction)
             event.accept()
+            if source_idx is not None and self.edit_idx is not None:
+                self.idx_signal.emit(self.edit_idx, source_idx)
         else:
             event.ignore()
 

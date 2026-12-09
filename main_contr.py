@@ -127,7 +127,7 @@ class WorkerThread(QThread):
 
         if self._stop_event.is_set():
             return
-
+        # Отправляем результат
         if got_result:
             if status == "ok":
                 self.progress_changed.emit(95)
@@ -389,7 +389,7 @@ class MainController(QObject):
                 if msb.exec() == QMessageBox.StandardButton.Ok:
                     self.save_to_file()
 
-            bad_lines_list: list[Any] = []
+            bad_lines_list: list[list[Any]] = [[]]
             if all_data.get('bad_lines_list'):
                 bad_lines_list = all_data['bad_lines_list']
             # Получаем ОСНОВНЫЕ ДАННЫЕ ИЗ ФАЙЛА
@@ -446,31 +446,41 @@ class MainController(QObject):
 
             # Если ЕСТЬ БИТЫЕ СТРОКИ в файле CSV или ОШИБКИ в любом файле
             if bad_lines_list:
-                msg: str = ''
-                ex_str = 'Exception: '
-                skip_str = 'Skipping line'
+                messages: list[str] = []
                 # Список битых строк CSV
-                bad_lines: list = []
+                bad_lines: list[list[str]] = []
+                EX_PREFIX = 'Exception: '
+                SKIP_PREFIX = 'Skipping line'
+                msg: str = ''
                 # Сортируем ошибки и битые строки CSV
-                for m in bad_lines_list:
-                    m = str(m)
-                    if m.startswith(ex_str):
-                        msg = f'{msg}\n{m.removeprefix(ex_str).strip()}'
-                    elif m.startswith(skip_str):
-                        msg = (f'{msg}\nВозникла ошибка в строке {m.removeprefix(skip_str).strip()}.'
-                              f'Рекомендуется загрузить файл CSV движком «python».')
-                    else:
-                        bad_lines.append(m)
+                for item in bad_lines_list:
+                    if isinstance(item, list):
+                        if item:
+                            bad_lines.append(item)
+                        continue
+                    m = str(item).strip()
+                    if m.startswith(EX_PREFIX):
+                        messages.append(m.removeprefix(EX_PREFIX).strip())
+                    elif m.startswith(SKIP_PREFIX):
+                        m = (f'Возникла ошибка в строке {m.removeprefix(SKIP_PREFIX).strip()}.'
+                              f'Рекомендуется загрузить файл CSV движком «python».\n')
+                    messages.append(m)
+                msg = '\n'.join(messages) if messages else ''
+
                 # Если при загрузке были пойманы ошибки
                 if msg:
                     QMessageBox.warning(self.view, 'Предупреждение', msg)
+
                 # Если есть БИТЫЕ СТРОКИ CSV, пойманные движком python
                 if bad_lines and self.data_config.file_type == 'CSV' and self.data_config.engine == 'python':
                     cur_ptxt_info.appendPlainText(f'Обнаружено битых строк: {len(bad_lines)}.')
                     msd = create_dialog_question(self.view, 'При импорте данных обнаружены битые строки. Попробовать исправить?')
                     result_msd = msd.exec()
                     if result_msd == QMessageBox.StandardButton.Ok:
-                        text = '\n'.join(bad_lines)
+                        text = ''
+                        for nested in bad_lines:
+                            row_str = self.data_config.csv_separator.join(nested)
+                            text = f'{text}\n{row_str}'
                         # Пробуем ИСПРАВИТЬ БИТЫЕ СТРОКИ (удаляем html-сущности)
                         bad_lines_fixed: dict | None = cleaning_html_text(text, self.data_config)
                         if bad_lines_fixed is None or bad_lines_fixed.get('data') is None:
@@ -717,7 +727,7 @@ class MainController(QObject):
     ########################################
     # Показать диалог Редактировать строку #
     ########################################
-    def show_edit_row(self, sep: str | None = None, bad_lines: list [str] | None = None, mode: str = 'edit_row') -> dict | None:
+    def show_edit_row(self, sep: str | None = None, bad_lines: list [list] | None = None, mode: str = 'edit_row') -> dict | None:
         cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
         if cur_table is None:
             return

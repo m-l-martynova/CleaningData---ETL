@@ -360,7 +360,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
     usecols: list[int] | None = None
     min_cols_sheet_name: str | None = None
     # Список для битых строк или ошибок
-    bad_lines_list: list[Any] = []
+    bad_lines_list: list[list[Any]] = []
 
     # Если в предпросмотре стоит галочка Одинаковая структура у всех листов или Объединять листы
     if ( (data_config.same_structure or data_config.concat)
@@ -376,7 +376,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
                                          engine=engine, header=None, usecols=usecols, dtype=dtype) # type: ignore
         except Exception as e:
             msg = f'Exception: При чтении файла Excel движком {engine} произошла ошибка: {e}.'
-            bad_lines_list.append(msg)
+            bad_lines_list.append([msg])
 
         # ФОРМИРУЕМ ИТОГОВЫЙ СЛОВАРЬ
         for sheet_name, df in excel_sheets.items():
@@ -429,10 +429,8 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
     # ЧИТАЕМ CSV
         df = None
         # Обработчик битых строк
-        def handle_bad_lines(bad_line: list[str]) -> None:
-            # Добавляем префикс и собираем строку с исходным разделителем
-            raw_line = sep.join(bad_line)
-            bad_lines_list.append(raw_line)
+        def handle_bad_lines(bad_line: list) -> None:
+            bad_lines_list.append(bad_line)
             return None
 
         if engine == 'pyarrow' and count_rows is None:
@@ -442,7 +440,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
             except (ValueError, ImportError, pd.errors.ParserError, *PYARROW_ERRORS) as e:
                 msg = (f'Exception: При чтении файла CSV движком pyarrow произошла ошибка:\n{e}.\n'
                       f'Выполнена попытка чтения движком python.')
-                bad_lines_list.append(msg)
+                bad_lines_list.append([msg])
                 engine = 'python'
                 data_config.engine = engine
         if df is None:
@@ -467,14 +465,14 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
                         df = df[list(usecols)]
             except Exception as e:
                 msg = f'Exception: При чтении файла CSV движком {engine} произошла ошибка: {e}.'
-                bad_lines_list.append(msg)
+                bad_lines_list.append([msg])
             # Если движок 'c' поймал битые строки
             if engine == 'c':
                 for w in caught_warnings:
                     msg = f'{str(w.message)}'
                     if 'Skipping line' in msg:
                         # Сохраняем структуру list[list[str]], как в движке python
-                        bad_lines_list.append(msg)
+                        bad_lines_list.append([msg])
 
         if df is not None:
             df = clear_df(df)
@@ -836,11 +834,9 @@ def cleaning_html_text(text: str, data_config: DataConfig) -> dict | None:
     clean_text = '\n'.join(lines)
 
     # Перехватываем битые строки
-    bad_lines_list: list[str] = []
-    def handle_bad_lines(bad_line: list[str]) -> None:
-        # Склеиваем обратно через исходный разделитель (запятую)
-        raw_line = sep.join(bad_line)
-        bad_lines_list.append(raw_line)
+    bad_lines_list: list[list[str]] = []
+    def handle_bad_lines(bad_line: list) -> None:
+        bad_lines_list.append(bad_line)
         return None
 
     # Читаем очищенный текст

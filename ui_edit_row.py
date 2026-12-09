@@ -194,7 +194,7 @@ class Ui_DialogEditRow(object):
         self.scrollArea.setWidgetResizable(True)
         self.scrollAreaWidgetContents = QWidget()
         self.scrollAreaWidgetContents.setObjectName(u"scrollAreaWidgetContents")
-        self.scrollAreaWidgetContents.setGeometry(QRect(0, 0, 549, 284))
+        self.scrollAreaWidgetContents.setGeometry(QRect(0, 0, 514, 284))
         self.verticalLayout_5 = QVBoxLayout(self.scrollAreaWidgetContents)
         self.verticalLayout_5.setObjectName(u"verticalLayout_5")
         self.LayoutRight = QVBoxLayout()
@@ -220,15 +220,20 @@ class Ui_DialogEditRow(object):
 
         self.horizontalLayout_10.addWidget(self.btnClearEdits)
 
-        self.btnSaveAndNext = QPushButton(self.frame)
-        self.btnSaveAndNext.setObjectName(u"btnSaveAndNext")
+        self.btnRecordTemplate = QPushButton(self.frame)
+        self.btnRecordTemplate.setObjectName(u"btnRecordTemplate")
+        self.btnRecordTemplate.setStyleSheet(u"QPushButton:checked {\n"
+"    background-color: #d8e6ff;\n"
+"    border: 1px solid #2b7de9;\n"
+"}")
+        self.btnRecordTemplate.setCheckable(True)
 
-        self.horizontalLayout_10.addWidget(self.btnSaveAndNext)
+        self.horizontalLayout_10.addWidget(self.btnRecordTemplate)
 
-        self.btnApplyLast = QPushButton(self.frame)
-        self.btnApplyLast.setObjectName(u"btnApplyLast")
+        self.btnApplyTemplate = QPushButton(self.frame)
+        self.btnApplyTemplate.setObjectName(u"btnApplyTemplate")
 
-        self.horizontalLayout_10.addWidget(self.btnApplyLast)
+        self.horizontalLayout_10.addWidget(self.btnApplyTemplate)
 
 
         self.horizontalLayout_11.addLayout(self.horizontalLayout_10)
@@ -318,8 +323,8 @@ class Ui_DialogEditRow(object):
         self.btnLoadSource.setText(QCoreApplication.translate("DialogEditRow", u"\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0432 \u0441\u043f\u0438\u0441\u043e\u043a \u043f\u0435\u0440\u0432\u043e\u043d\u0430\u0447\u0430\u043b\u044c\u043d\u044b\u0439 \u0432\u0430\u0440\u0438\u0430\u043d\u0442", None))
         self.ptxtCaptionRight.setPlainText(QCoreApplication.translate("DialogEditRow", u"\u041e\u0442\u0440\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u0443\u0439\u0442\u0435 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f, \u0435\u0441\u043b\u0438 \u044d\u0442\u043e \u043d\u0435\u043e\u0431\u0445\u043e\u0434\u0438\u043c\u043e. \u0414\u043b\u044f \u043f\u0435\u0440\u0435\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0438 \u0438\u043b\u0438 \u0432\u043e\u0441\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u0439 \u044f\u0447\u0435\u0435\u043a \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u0439\u0442\u0435 \u0441\u043f\u0438\u0441\u043e\u043a \u0441\u043b\u0435\u0432\u0430.", None))
         self.btnClearEdits.setText(QCoreApplication.translate("DialogEditRow", u"\u041e\u0447\u0438\u0441\u0442\u0438\u0442\u044c \u0432\u0441\u0435 \u043f\u043e\u043b\u044f \u0432\u0432\u043e\u0434\u0430", None))
-        self.btnSaveAndNext.setText(QCoreApplication.translate("DialogEditRow", u"\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c \u0438 \u043a \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0435\u043c\u0443", None))
-        self.btnApplyLast.setText(QCoreApplication.translate("DialogEditRow", u"\u041f\u0440\u0438\u043c\u0435\u043d\u0438\u0442\u044c \u0434\u043b\u044f \u0432\u0441\u0435\u0445 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0435\u0435", None))
+        self.btnRecordTemplate.setText(QCoreApplication.translate("DialogEditRow", u"\u0417\u0430\u043f\u0438\u0441\u044c \u0448\u0430\u0431\u043b\u043e\u043d\u0430", None))
+        self.btnApplyTemplate.setText(QCoreApplication.translate("DialogEditRow", u"\u041f\u0440\u0438\u043c\u0435\u043d\u0438\u0442\u044c \u0448\u0430\u0431\u043b\u043e\u043d", None))
         self.btnOK.setText(QCoreApplication.translate("DialogEditRow", u"OK", None))
         self.btnCancel.setText(QCoreApplication.translate("DialogEditRow", u"\u041e\u0442\u043c\u0435\u043d\u0430", None))
     # retranslateUi

@@ -1,6 +1,7 @@
 import pandas as pd
+from collections import defaultdict
 from views import DialogEditRow
-from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt, QObject
+from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt, QObject, Slot
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QMessageBox
 from PySide6.QtGui import QStandardItemModel, QStandardItem, QUndoStack
 from custom_widgets import LineEditDropReplace
@@ -13,8 +14,8 @@ from undo_redo import UndoRedoEditRow
 ####################################
 class DialogEditRowController(QObject):
     def __init__(self, dialog_view: DialogEditRow, row_index: QModelIndex, parent=None,
-                 sep: str | None = None, bad_lines: list [str] | None = None, mode: str = 'edit_row',
-                 undo_stack: QUndoStack | None = None,):
+                 sep: str | None = None, bad_lines: list [list] | None = None, mode: str = 'edit_row',
+                 undo_stack: QUndoStack | None = None, may_be_empty: bool = True):
         super().__init__(parent)
         self.view = dialog_view
         # edit_row - для редактирования строки в таблице, bad_lines - для редактирования битых строк
@@ -25,7 +26,8 @@ class DialogEditRowController(QObject):
         self.undo_stack = undo_stack
         # Разделитель для CSV строк из bad_lines_list
         self.sep: str | None = sep
-        self.bad_lines_list: list [str] | None = bad_lines
+        self.bad_lines_list: list [list] | None = bad_lines
+        self.may_be_empty: bool = may_be_empty
 
         # Модель для данных листвью
         self.lstv_model = QStandardItemModel()
@@ -40,12 +42,14 @@ class DialogEditRowController(QObject):
         # Отредактированные строки в виде словаря
         # номер строки: {номер колонки: значение}
         self.fixed_lines_dict: dict [int, dict[int, str]] = {}
-        self.replace_text_edit: bool = True
+        # Словарь с индексами для последней сохраненной битой строки (для кнопки Применить шаблон)
+        # номер колонки (номер эдита): список исходных индексов из self.source_data_list
+        self.source_idx_dict: dict [int, list] = defaultdict(list)
 
         if self.mode == 'edit_row':
             self.view.frBadLine.setVisible(False)
-            self.view.btnSaveAndNext.setVisible(False)
-            self.view.btnApplyLast
+            self.view.btnApplyTemplate.setVisible(False)
+            self.view.btnRecordTemplate.setVisible(False)
         else:
             if self.bad_lines_list:
                 self.view.lbBadLineCaption.setText(f'Строка 1 из {len(self.bad_lines_list)}:')
@@ -58,9 +62,10 @@ class DialogEditRowController(QObject):
         self.view.btnOK.clicked.connect(self.on_ok_clicked)
         self.view.btnCancel.clicked.connect(self.on_cancel_clicked)
         self.view.btnClearEdits.clicked.connect(self.on_clear_edits_clicked)
-        self.view.btnSaveAndNext.clicked.connect(self.on_save_and_next_clicked)
         self.view.btnNext.clicked.connect(self.on_next_clicked)
         self.view.btnPrevious.clicked.connect(self.on_previous_clicked)
+        self.view.btnApplyTemplate.clicked.connect(self.on_apply_last_clicked)
+        self.view.btnRecordTemplate.toggled.connect(self.on_record_template_toggled)
 
 
 
@@ -90,7 +95,8 @@ class DialogEditRowController(QObject):
             #has_header: bool = header is not None and str(header).strip() != "" and str(header) != str(col)
             label = QLabel(str(header))
             layout.addWidget(label)
-            line_edit = LineEditDropReplace(replace_text=True)
+            line_edit = LineEditDropReplace(append_text=True)
+            line_edit.idx_signal.connect(self.on_accept_idx_edit)
             layout.addWidget(line_edit)
             if self.mode == 'edit_row':
                 line_edit.setText(value)
@@ -154,18 +160,25 @@ class DialogEditRowController(QObject):
     #################################
     def fill_bad_line(self, i: int):
         if self.bad_lines_list and 0 <= i < len(self.bad_lines_list):
-            self.view.leBadLine.setText(self.bad_lines_list[i])
-            self.view.lbBadLineCaption.setText(f'Строка {i+1} из {len(self.bad_lines_list)}')
-            # Заполняем список для листвью
-            self.source_data_list.clear()
-            row_list = [s.strip() for s in self.bad_lines_list[i].split(self.sep)]
-            for value in row_list:
-                item = QStandardItem(value)
-                item.setEditable(False)
-                self.source_data_list.append(item)
-            self.on_load_source_clicked()
-            # Выводим данные из словаря с откорректированными строками, если они есть
-            self.fill_corrected_line(i)
+            row_list: list = self.bad_lines_list[i]
+            sep = self.sep
+            if row_list and sep:
+                self.view.leBadLine.setText(sep.join(row_list))
+                self.view.lbBadLineCaption.setText(f'Строка {i+1} из {len(self.bad_lines_list)}')
+                # Заполняем список для листвью
+                self.source_data_list.clear()
+                for source_idx, value in enumerate(row_list):
+                    item = QStandardItem(value)
+                    item.setEditable(False)
+                    # Сохраняем индекс в исходном списке строки (для кнопки Применить )
+                    item.setData(source_idx, Qt.ItemDataRole.UserRole)
+                    self.source_data_list.append(item)
+                # Очищаем список исходных индексов для эдитов
+                for edit in self.columns_edits_dict.values():
+                    edit.source_idx_list.clear()
+                self.on_load_source_clicked()
+                # Выводим данные из словаря с откорректированными строками, если они есть
+                self.fill_corrected_line(i)
 
 
     ######################################
@@ -185,6 +198,36 @@ class DialogEditRowController(QObject):
         return {'data': df, 'bad_lines_list': not_fixed_list}
 
 
+    ######################################
+    # Проверяем что в эдитах есть данные #
+    ######################################
+    def check_empty_edits(self, may_be_empty: bool = True) -> bool:
+        fl_fill = False
+        sum_not_empty = 0
+        for edit in self.columns_edits_dict.values():
+            if edit.text().strip():
+                sum_not_empty = sum_not_empty + 1
+                if may_be_empty:
+                    fl_fill = True
+                    break
+        if not may_be_empty and sum_not_empty == len(self.columns_edits_dict):
+            fl_fill = True
+        return fl_fill
+
+
+    ######################################
+    # Сохранение данных для битой строки #
+    ######################################
+    def save_changes_bad_line(self):
+        # Сохранение происходит только на кнопках вперед и назад
+        str_dict: dict[int, str] = {}
+        for col, edit in self.columns_edits_dict.items():
+            str_dict[col] = edit.text()
+            self.source_idx_dict[col] = [idx for idx in edit.source_idx_list]
+            edit.source_idx_list.clear()
+        self.fixed_lines_dict[self.idx_bad_line] = str_dict
+
+
     ###############################################################
     # Обработчик кнопки Загрузить в список первоначальный вариант #
     ###############################################################
@@ -200,27 +243,18 @@ class DialogEditRowController(QObject):
     def on_clear_edits_clicked(self):
         for edit in self.columns_edits_dict.values():
             edit.setText('')
-
-
-    #####################################################
-    # Обработчик кнопки Сохранить и перейти к следующей #
-    #####################################################
-    def on_save_and_next_clicked(self):
-        str_dict: dict[int, str] = {}
-        for col, edit in self.columns_edits_dict.items():
-            str_dict[col] = edit.text()
-        self.fixed_lines_dict[self.idx_bad_line] = str_dict
-        if self.bad_lines_list and self.idx_bad_line < len(self.bad_lines_list):
-            self.on_clear_edits_clicked()
-            if self.view.btnNext.isEnabled():
-                self.on_next_clicked()
+            edit.source_idx_list.clear()
 
 
     ########################
     # Обработчик кнопки >> #
     ########################
     def on_next_clicked(self):
+        self.view.btnRecordTemplate.setChecked(False)
         if self.bad_lines_list:
+            fl_fill = self.check_empty_edits()
+            if fl_fill:
+                self.save_changes_bad_line()
             self.idx_bad_line = self.idx_bad_line + 1
             self.fill_bad_line(self.idx_bad_line)
             if  0 < self.idx_bad_line <= len(self.bad_lines_list)-1:
@@ -233,13 +267,47 @@ class DialogEditRowController(QObject):
     # Обработчик кнопки << #
     ########################
     def on_previous_clicked(self):
+        self.view.btnRecordTemplate.setChecked(False)
         if self.bad_lines_list:
+            fl_fill = self.check_empty_edits()
+            if fl_fill:
+                self.save_changes_bad_line()
             self.idx_bad_line = self.idx_bad_line -1
             self.fill_bad_line(self.idx_bad_line)
             if self.idx_bad_line == 0:
                 self.view.btnPrevious.setEnabled(False)
             if 0 <= self.idx_bad_line < len(self.bad_lines_list):
                 self.view.btnNext.setEnabled(True)
+
+
+    ######################################
+    # Обработчик кнопки Применить шаблон #
+    ######################################
+    def on_apply_last_clicked(self):
+        if self.mode == 'bad_lines' and self.bad_lines_list is not None:
+            for row_idx, nested_dict in self.fixed_lines_dict.items():
+                if len(nested_dict) == 0:
+                    pass
+
+
+
+    ####################################
+    # Обработчик кнопки Запись шаблона #
+    ####################################
+    def on_record_template_toggled(self, checked: bool):
+        if checked:
+            self.source_idx_dict.clear()
+            self.view.btnRecordTemplate.setText('Остановить запись шаблона')
+        else:
+            self.view.btnRecordTemplate.setText('Начать запись шаблона')
+
+
+    ###############################
+    # Обработка сигнала от едитов #
+    ###############################
+    @Slot(int, int)
+    def on_accept_idx_edit(self, edit_idx: int, source_idx: int):
+        pass
 
 
     ########################

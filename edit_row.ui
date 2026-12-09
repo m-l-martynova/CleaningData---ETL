@@ -383,7 +383,7 @@ QTabWidget::pane {
               <rect>
                <x>0</x>
                <y>0</y>
-               <width>549</width>
+               <width>495</width>
                <height>284</height>
               </rect>
              </property>
@@ -420,16 +420,25 @@ QTabWidget::pane {
                 </widget>
                </item>
                <item>
-                <widget class="QPushButton" name="btnSaveAndNext">
+                <widget class="QPushButton" name="btnRecordTemplate">
+                 <property name="styleSheet">
+                  <string notr="true">QPushButton:checked {
+    background-color: #d8e6ff;
+    border: 1px solid #2b7de9;
+}</string>
+                 </property>
                  <property name="text">
-                  <string>Сохранить и к следующему</string>
+                  <string>Начать запись шаблона</string>
+                 </property>
+                 <property name="checkable">
+                  <bool>true</bool>
                  </property>
                 </widget>
                </item>
                <item>
-                <widget class="QPushButton" name="btnApplyLast">
+                <widget class="QPushButton" name="btnApplyTemplate">
                  <property name="text">
-                  <string>Применить для всех последнее</string>
+                  <string>Применить шаблон</string>
                  </property>
                 </widget>
                </item>
