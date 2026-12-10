@@ -18,7 +18,7 @@ from edit_row_contr import DialogEditRowController
 from fixed_bad_lines_contr import DialogFixedBadLinesController
 from views import (DialogChoiceSheets, DialogPreviewView, MainView, DialogSettings, DialogEditRow,
                    DialogFixedBadLinesView)
-from util_data import (get_csv_info, get_data, get_excel_info, get_info_data_config,
+from util_data import (get_csv_info, get_data, get_excel_info, get_info_data_config, parse_bad_lines_list,
                        save_data, cleaning_html_text)
 from util_qt import (customize_window_size, set_model_to_table, clear_tabwidget, clear_table,
                      create_dialog_question, get_current_table)
@@ -160,7 +160,7 @@ class MainController(QObject):
     # Глубина отмены.
     UNDO_LIMIT = 30
     LOAD_FILE_DICT = {'Excel': '(*.xlsx *.xls *.xlsb *.xlsm)', 'CSV': '(*.csv)', 'Ods': '(*.ods)'}
-    SAVE_FILE_DICT = {"Excel": "(*.xlsx *.xlsm)", "CSV": "(*.csv)", "Ods": "(*.ods)",}
+    SAVE_FILE_DICT = {"Excel": "(*.xlsx)", "CSV": "(*.csv)", "Ods": "(*.ods)",}
     # Словарь для вычисления обновления прогрессбара
     ENGINE_SPEED_MB_PER_SEC = {
         'pyarrow': 180.0,  # CSV
@@ -446,26 +446,9 @@ class MainController(QObject):
 
             # Если ЕСТЬ БИТЫЕ СТРОКИ в файле CSV или ОШИБКИ в любом файле
             if bad_lines_list:
-                messages: list[str] = []
-                # Список битых строк CSV
-                bad_lines: list[list[str]] = []
-                EX_PREFIX = 'Exception: '
-                SKIP_PREFIX = 'Skipping line'
-                msg: str = ''
-                # Сортируем ошибки и битые строки CSV
-                for item in bad_lines_list:
-                    if isinstance(item, list):
-                        if item:
-                            bad_lines.append(item)
-                        continue
-                    m = str(item).strip()
-                    if m.startswith(EX_PREFIX):
-                        messages.append(m.removeprefix(EX_PREFIX).strip())
-                    elif m.startswith(SKIP_PREFIX):
-                        m = (f'Возникла ошибка в строке {m.removeprefix(SKIP_PREFIX).strip()}.'
-                              f'Рекомендуется загрузить файл CSV движком «python».\n')
-                    messages.append(m)
-                msg = '\n'.join(messages) if messages else ''
+                parse_dict = parse_bad_lines_list(bad_lines_list)
+                msg = parse_dict['msg']
+                bad_lines = parse_dict['bad_lines']
 
                 # Если при загрузке были пойманы ошибки
                 if msg:
@@ -477,10 +460,15 @@ class MainController(QObject):
                     msd = create_dialog_question(self.view, 'При импорте данных обнаружены битые строки. Попробовать исправить?')
                     result_msd = msd.exec()
                     if result_msd == QMessageBox.StandardButton.Ok:
-                        text = ''
-                        for nested in bad_lines:
-                            row_str = self.data_config.csv_separator.join(nested)
-                            text = f'{text}\n{row_str}'
+                        text = "\n".join(
+                                          self.data_config.csv_separator.join(nested)
+                                          for nested in bad_lines
+                                        )
+                        #text = ''
+                        #for nested in bad_lines:
+                        #    row_str = self.data_config.csv_separator.join(nested)
+                        #    text = f'{text}\n{row_str}'
+
                         # Пробуем ИСПРАВИТЬ БИТЫЕ СТРОКИ (удаляем html-сущности)
                         bad_lines_fixed: dict | None = cleaning_html_text(text, self.data_config)
                         if bad_lines_fixed is None or bad_lines_fixed.get('data') is None:
@@ -680,7 +668,7 @@ class MainController(QObject):
                 else:
                     # Если файл большой
                     speed = self.ENGINE_SPEED_MB_PER_SEC.get(engine, 20.0)
-                    estimated_seconds = int(max(0.4, file_size_mb / speed) * 3)
+                    estimated_seconds = int(max(0.4, file_size_mb / speed) * 10)
                     self.view.statusbar.showMessage(f'Примерное время загрузки {estimated_seconds} сек')
                     # ПОКАЗЫВАЕМ ПРОГРЕССБАР И ЗАПУСКАЕМ ПОТОК
                     self.status_load.setVisible(True)
@@ -789,17 +777,19 @@ class MainController(QObject):
             self.app_config.common.last_dir = str(Path(self.file_path).parent)
             self.app_config.save_to_json
 
+        file_ext = os.path.splitext(file_path)[1].lower()
+
         sheets_dict: dict[str, pd.DataFrame] = {}
-        CHUNK_SIZE = 1048576
+        CHUNK_SIZE = 1048500
         for i in range(self.view.tabData.count()):
             sheet_name = self.view.tabData.tabText(i)
             cur_table = cast(QTableView, self.view.tabData.widget(i))
             if cur_table is not None and cur_table.model() is not None:
                 cur_model = cast(DataToPandas, cur_table.model())
-                if cur_model.rowCount() < CHUNK_SIZE:
+                if file_ext == '.csv' or cur_model.rowCount() < CHUNK_SIZE:
                     sheets_dict[sheet_name] = cur_model._data
                 else:
-                    # Если в таблице больше 1048575 строк
+                    # Если в таблице строк больше CHUNK_SIZE
                     for part_num, start_row in enumerate(range(0, cur_model.rowCount(), CHUNK_SIZE), start=1):
                         chunk_df = cur_model._data.iloc[start_row : start_row + CHUNK_SIZE]
                         # Имя листа в Excel не должно быть длиннее 31 символа
@@ -809,12 +799,14 @@ class MainController(QObject):
             return
 
         # Готовим save_config
-        file_ext = os.path.splitext(file_path)[1].lower()
-        key_engine = file_ext.strip('.')
-        key_engine = f'{key_engine}_engine_save'
-        engine: str = getattr(self.app_config.save, key_engine)
         save_config: SaveConfig = self.app_config.save
         save_config.file_path = file_path
+        if file_ext in ('.xlsx', '.ods'):
+            key_engine = file_ext.strip('.')
+            key_engine = f'{key_engine}_engine_save'
+            engine: str = getattr(self.app_config.save, key_engine)
+        else:
+            engine = ''
         save_config.engine = engine
 
         # Определяем примерный размер файла
@@ -830,7 +822,7 @@ class MainController(QObject):
             else:
                 # Если файл большой
                 speed = speed = self.ENGINE_SPEED_MB_PER_SEC.get(engine, 20.0)
-                estimated_seconds = int(max(0.4, file_size_mb / speed) * 3)
+                estimated_seconds = int(max(0.4, file_size_mb / speed) * 10)
                 self.view.statusbar.showMessage(f'Примерное время загрузки {estimated_seconds} сек')
                 # ПОКАЗЫВАЕМ ПРОГРЕССБАР И ЗАПУСКАЕМ ПОТОК
                 self.status_save.setVisible(True)

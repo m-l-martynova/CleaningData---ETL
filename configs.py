@@ -1,5 +1,4 @@
 import json
-import sys
 from dataclasses import dataclass, field, asdict
 from typing import Any
 from pathlib import Path
@@ -84,16 +83,6 @@ class ParserConfig:
         return cls(**valid)
 
 
-def get_project_subpath(folder_name: str = "") -> str:
-    """Возвращает абсолютный путь к подпапке в корне проекта (или рядом с .exe)."""
-    if getattr(sys, "frozen", False):
-        project_root = Path(sys.executable).resolve().parent
-    else:
-        # Настройте количество .parent под вашу структуру папок
-        project_root = Path(__file__).resolve().parent
-
-    return str(project_root / folder_name) if folder_name else str(project_root)
-
 ###############################
 # Настроеки сохранения файлов #
 ###############################
@@ -102,7 +91,6 @@ class SaveConfig:
     file_path = ''
     engine = ''
     xlsx_engine_save: str = "xlsxwriter"
-    xlsm_engine_save: str = "openpyxl"
     ods_engine_save: str = "odf"
     big_excel_size_save: int = 2
     convert_string_dates: bool = False

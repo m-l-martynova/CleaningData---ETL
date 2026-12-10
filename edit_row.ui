@@ -68,6 +68,9 @@
             <height>16777215</height>
            </size>
           </property>
+          <property name="toolTip">
+           <string>Сохранить и перейти к предыдущей</string>
+          </property>
           <property name="text">
            <string>&lt;&lt;</string>
           </property>
@@ -89,6 +92,9 @@
             <width>30</width>
             <height>16777215</height>
            </size>
+          </property>
+          <property name="toolTip">
+           <string>Сохранить и перейти к следующей</string>
           </property>
           <property name="text">
            <string>&gt;&gt;</string>
@@ -142,7 +148,7 @@ QTabWidget::pane {
          <property name="frameShadow">
           <enum>QFrame::Shadow::Raised</enum>
          </property>
-         <layout class="QVBoxLayout" name="verticalLayout_2">
+         <layout class="QVBoxLayout" name="verticalLayout_2" stretch="0,1,0">
           <property name="leftMargin">
            <number>0</number>
           </property>
@@ -160,13 +166,13 @@ QTabWidget::pane {
             <property name="minimumSize">
              <size>
               <width>0</width>
-              <height>20</height>
+              <height>0</height>
              </size>
             </property>
             <property name="maximumSize">
              <size>
               <width>16777215</width>
-              <height>80</height>
+              <height>70</height>
              </size>
             </property>
             <property name="frameShape">
@@ -176,18 +182,6 @@ QTabWidget::pane {
              <enum>QFrame::Shadow::Raised</enum>
             </property>
             <layout class="QVBoxLayout" name="verticalLayout_4">
-             <property name="leftMargin">
-              <number>0</number>
-             </property>
-             <property name="topMargin">
-              <number>0</number>
-             </property>
-             <property name="rightMargin">
-              <number>0</number>
-             </property>
-             <property name="bottomMargin">
-              <number>0</number>
-             </property>
              <item>
               <widget class="QPlainTextEdit" name="ptxtCaptionLeft">
                <property name="minimumSize">
@@ -204,6 +198,9 @@ QTabWidget::pane {
                </property>
                <property name="styleSheet">
                 <string notr="true">background-color: transparent; border: none</string>
+               </property>
+               <property name="readOnly">
+                <bool>true</bool>
                </property>
                <property name="plainText">
                 <string>В списке приведены значения из строки. Выделите и перетащите на поле справа, соответствующее нужной колонке.</string>
@@ -326,13 +323,13 @@ QTabWidget::pane {
             <property name="minimumSize">
              <size>
               <width>0</width>
-              <height>20</height>
+              <height>0</height>
              </size>
             </property>
             <property name="maximumSize">
              <size>
-              <width>16777215</width>
-              <height>80</height>
+              <width>16777214</width>
+              <height>70</height>
              </size>
             </property>
             <property name="frameShape">
@@ -365,8 +362,11 @@ QTabWidget::pane {
                <property name="styleSheet">
                 <string notr="true">background-color: transparent; border: none</string>
                </property>
+               <property name="readOnly">
+                <bool>true</bool>
+               </property>
                <property name="plainText">
-                <string>Отредактируйте значения, если это необходимо. Для перестановки или восстановления значений ячеек используйте список слева.</string>
+                <string>Для перестановки или восстановления значений ячеек используйте список слева.</string>
                </property>
               </widget>
              </item>
@@ -383,8 +383,8 @@ QTabWidget::pane {
               <rect>
                <x>0</x>
                <y>0</y>
-               <width>495</width>
-               <height>284</height>
+               <width>542</width>
+               <height>294</height>
               </rect>
              </property>
              <layout class="QVBoxLayout" name="verticalLayout_5">
@@ -413,9 +413,22 @@ QTabWidget::pane {
              <item>
               <layout class="QHBoxLayout" name="horizontalLayout_10">
                <item>
-                <widget class="QPushButton" name="btnClearEdits">
+                <widget class="QPushButton" name="btnClearAll">
+                 <property name="toolTip">
+                  <string>Очистить все ранее исправленные строки</string>
+                 </property>
                  <property name="text">
-                  <string>Очистить все поля ввода</string>
+                  <string>Очистить все</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btnClearEdits">
+                 <property name="toolTip">
+                  <string>Очистить все поля ввода для текущей строки</string>
+                 </property>
+                 <property name="text">
+                  <string>Очистить поля ввода</string>
                  </property>
                 </widget>
                </item>
@@ -437,6 +450,9 @@ QTabWidget::pane {
                </item>
                <item>
                 <widget class="QPushButton" name="btnApplyTemplate">
+                 <property name="toolTip">
+                  <string>Применить шаблон для неисправленных строк</string>
+                 </property>
                  <property name="text">
                   <string>Применить шаблон</string>
                  </property>

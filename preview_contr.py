@@ -5,9 +5,9 @@ from data_to_pandas import DataToPandas
 from PySide6.QtWidgets import QTableView, QMessageBox, QPlainTextEdit, QFrame, QVBoxLayout, QCheckBox
 from PySide6.QtCore import QItemSelectionModel, QObject
 from collections import defaultdict
-from util_data import clear_df, DataConfig, get_data, get_info_sheet_text, create_rows_list
+from util_data import clear_df, DataConfig, get_data, get_info_sheet_text, create_rows_list, parse_bad_lines_list
 from util_qt import set_model_to_table, get_selected_cols, get_selected_rows, create_dialog_question
-from util_common import get_str_nested_list, format_read_error
+from util_common import format_read_error
 
 #####################################
 #####################################
@@ -169,11 +169,16 @@ class DialogPreviewController(QObject):
                     self.view.chbConcat.setEnabled(True)
 
             # Если есть битые строки в файле CSV или ошибки
-            # Если есть битые строки в файле CSV или ошибки
             if bad_lines_list:
-                msg = get_str_nested_list(bad_lines_list)
-                QMessageBox.warning(self.view, 'Предупреждение',
-                                    f'При загрузке файла получены сообщения:\n{msg}')
+                parse_dict = parse_bad_lines_list(bad_lines_list)
+                msg = parse_dict['msg']
+                bad_lines = parse_dict['bad_lines']
+                if msg:
+                    QMessageBox.warning(self.view, 'Предупреждение',
+                                        f'При загрузке файла получены сообщения:\n{msg}')
+                if bad_lines:
+                    QMessageBox.warning(self.view, 'Предупреждение',
+                                        f'При загрузке файла обнаружены битые строки({len(bad_lines)})')
         except Exception as e:
             msg = format_read_error(e, self.data_config.file_path, self.data_config.engine) # type: ignore
             QMessageBox.critical(self.view, "Ошибка", f"При загрузке файла произошла ошибка:\n {e}")

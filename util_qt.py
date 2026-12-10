@@ -1,7 +1,8 @@
 import pandas as pd
+import gc
 from PySide6.QtGui import QPalette, QUndoStack
 from PySide6.QtCore import QAbstractProxyModel
-from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QLayout,
+from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QLayout, QApplication,
                                QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit, QMessageBox,
                                QAbstractItemView)
 from data_to_pandas import DataToPandas
@@ -53,7 +54,7 @@ def set_model_to_table(df: pd.DataFrame, width_table: int, undo_stack: QUndoStac
     cur_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
 
     cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
-    cur_table.setSelectionMode(QTableView.SelectionMode.MultiSelection)
+    cur_table.setSelectionMode(QTableView.SelectionMode.ExtendedSelection)
 
     # Устанавливаем стиль, чтобы выделенные ячейки всегда оставались желтыми
     palette = cur_table.palette()
@@ -127,9 +128,9 @@ def clear_tabwidget(tab_widget: QTabWidget):
         tab_widget.removeTab(i)
         tab.deleteLater()
     # Просим Qt обработать все deleteLater() прямо сейчас
-    #QApplication.processEvents()
+    QApplication.processEvents()
     # Вызываем сборщик мусора
-    #gc.collect()
+    gc.collect()
 
 
 ####################################

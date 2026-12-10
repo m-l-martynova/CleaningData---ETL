@@ -11,7 +11,7 @@ from undo_redo import UndoRedoEditCell
 ################################################
 class DataToPandas(QAbstractTableModel):
     def __init__(self, data: pd.DataFrame, undo_stack: QUndoStack | None = None, parent=None):
-        super().__init__()
+        super().__init__(parent)
         self._data = data
         self.undo_stack = undo_stack
 
@@ -29,15 +29,6 @@ class DataToPandas(QAbstractTableModel):
         return self._data.shape[0]
     def columnCount(self, parent=None):
         return self._data.shape[1]
-
-    # Данные для отрисовки таблицы
-    #def data(self, index, role=Qt.ItemDataRole.DisplayRole):
-    #    if not index.isValid():
-    #        return None
-    #    if role == Qt.ItemDataRole.DisplayRole:
-    #        value = self._data.iloc[index.row(), index.column()]
-    #        return "" if pd.isna(value) else str(value).strip()
-    #    return None
 
 
     ################################
@@ -71,17 +62,16 @@ class DataToPandas(QAbstractTableModel):
         str_val = str(value).strip()
         is_empty = str_val == "" or str_val.lower() in ("nan", "none", "nat", "<na>")
         try:
+            num_str = str_val.replace(" ", "").replace("\xa0", "").replace(",", ".")
             # Целые числа (int64, Int64 и т.д.)
             if pd.api.types.is_integer_dtype(col_dtype):
                 if is_empty:
-                    # Стандартный numpy int64 не умеет хранить NaN, поэтому используем 0
-                    # (если nullable Int64, можно записать pd.NA)
-                    converted = pd.NA if isinstance(col_dtype, pd.Int64Dtype) else 0
+                    converted = pd.NA if isinstance(col_dtype, pd.api.extensions.ExtensionDtype) else 0
                 else:
-                    converted = int(float(str_val.replace(",", ".")))
+                    converted = int(float(num_str))
             # Дробные числа (float64 и т.д.)
             elif pd.api.types.is_float_dtype(col_dtype):
-                converted = np.nan if is_empty else float(str_val.replace(" ", "").replace(",", "."))
+                converted = np.nan if is_empty else float(num_str)
             # Даты и время (datetime64)
             elif pd.api.types.is_datetime64_any_dtype(col_dtype):
                 converted = pd.NaT if is_empty else pd.to_datetime(str_val, dayfirst=True, format="mixed")
@@ -98,7 +88,7 @@ class DataToPandas(QAbstractTableModel):
             # Текст / object / string
             else:
                 converted = np.nan if is_empty else str(value)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             # Если ввели некорректное значение (например, текст в дату или число), отменяем запись
             return False
 
@@ -177,6 +167,8 @@ class DataToPandas(QAbstractTableModel):
     def update_data(self, new_df: pd.DataFrame):
         self.beginResetModel()
         self._data = new_df
+        if self.undo_stack is not None:
+            self.undo_stack.clear()
         self.endResetModel()
 
     ##############################################
