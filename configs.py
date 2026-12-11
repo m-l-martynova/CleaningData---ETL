@@ -4,12 +4,14 @@ from typing import Any
 from pathlib import Path
 
 
-####################################################
-# Структура словаря с обзорной информацией о файле #
-####################################################
+# region Структура словаря
+# ========================
+
 @dataclass
 class DataConfig:
-    file_type: str = '' # Excel или CSV
+    """Хранит информацию для парсинга и вывода файла."""
+
+    file_type: str = ''  # Excel или CSV
     file_path: str = ''
     review_status: bool = False
     message: str = ''
@@ -22,47 +24,48 @@ class DataConfig:
     # Одинаковая структура всех листов Excel
     same_structure: bool = False
     # Объединять листы Excel
-    concat : bool = False
+    concat: bool = False
     # Автоопределение типов при dtype=None или Исходные значения без преобразования dtype=object
     dtype: type[Any] | str | None = None
-    # Информация о листах Excel (словарь) имя листа: (количество строк, количество столбцов)
-    # ИЛИ (если размерность не определяли) имя листа: ('не определено', 'не определено')
-    # текущие листы (все или выделенные для предпросмотра)
-    # для объединенного Excel или для CSV (один объект списка) file_name: (количество строк, количество столбцов)
+    # Информация о листах Excel (словарь) {имя листа: (количество строк, количество столбцов)}
+    # ИЛИ (если размерность не определяли) {имя листа: ('не определено', 'не определено')}
+    # Содержит текущие листы (все или выделенные перед предпросмотром)
+    # для объединенного Excel или для CSV (один объект списка) {file_name: (количество строк, количество столбцов)}
     sheets_dict: dict[str, tuple[Any, Any]] = field(default_factory=dict)
-    # все листы (только для Excel)
+    # Все листы (только для Excel)
     old_sheets_dict: dict[str, tuple[Any, Any]] = field(default_factory=dict)
     # Строки выделенные пользователем как изначальный заголовок
-    # имя листа: [список строк] # file_name: [список строк]
+    # {имя листа | file_name: [список строк]}
     rows_old_headers: dict[str, list | None] = field(default_factory=dict)
     # Новый заголовок
-    # имя_листа: [список имен колонок] # file_name: [список имен колонок]
+    # {имя_листа | file_name: [список имен колонок]}
     new_headers: dict[str, list | None] = field(default_factory=dict)
     # Список колонок для загрузки (если пользователь выделил и удалил колонки)
-    # имя_листа: [список индексов колонок] # file_name: [список индексов колонок]
+    # {имя_листа | file_name: [список индексов колонок]}
     columns_load: dict[str, list | None] = field(default_factory=dict)
     # Список исходных колонок до удаления (для редактора битых строк CSV)
-    # имя_листа: [список индексов колонок] # file_name: [список индексов колонок]
+    # {имя_листа | file_name: [список индексов колонок]}
     columns: dict[str, list | None] = field(default_factory=dict)
 
     # Возвращает копию словаря с информацией о листах
     # (написано для получения all_sheets_dict)
     def copy_sheets_list(self) -> dict[str, tuple[Any, Any]]:
-        return {sheets_name: (c, r) for sheets_name, (c, r) in self.sheets_dict.items()}
+        return self.sheets_dict.copy()
 
-    # Имя файла CSV (используется в качестве ключа в словарях)
+    # Имя файла (используется в качестве ключа в словарях для CSV или объединенных листах Excel)
     @property
     def file_name(self) -> str:
         return Path(self.file_path).name if self.file_path else ''
 
+# endregion
 
-###########################
-# Настроеки чтения файлов #
-###########################
+
+# region Настройки чтения
+#========================
 @dataclass
 class ParserConfig:
     use_engines_default: bool = True
-    excel_engine = "openpyxl"
+    excel_engine = "openpyxl"  # Не сохраняется в config.json
     xlsx_engine: str = "openpyxl"
     xls_engine: str = "xlrd"
     xlsb_engine: str = "calamine"
@@ -82,16 +85,16 @@ class ParserConfig:
         valid = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
         return cls(**valid)
 
+# endregion
 
-###############################
-# Настроеки сохранения файлов #
-###############################
+
+# region Настройки сохранения
+#============================
 @dataclass
 class SaveConfig:
-    file_path = ''
-    engine = ''
+    file_path = ''  # Не сохраняется в config.json
+    engine = ''     # Не сохраняется в config.json
     xlsx_engine_save: str = "xlsxwriter"
-    ods_engine_save: str = "odf"
     big_excel_size_save: int = 2
     convert_string_dates: bool = False
 
@@ -100,28 +103,30 @@ class SaveConfig:
         valid = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
         return cls(**valid)
 
+# endregion
 
-########################
-# Класс общих настроек #
-########################
+
+# region Общие настройки
+#=======================
 @dataclass
 class CommonConfig:
-    auto_save: bool = False # пока не делала
-    open_last_dir : bool = False
+    auto_save: bool = False  # Резерв под автосохранение
+    open_last_dir: bool = False
     config_dir: str = ""
     default_load_dir: str = ""
     default_save_dir: str = ""
     last_dir: str = ""
-
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "CommonConfig":
         valid = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
         return cls(**valid)
 
-#############################
-# Класс настроек приложения #
-#############################
+# endregion
+
+
+# region Настройки приложения
+#============================
 @dataclass
 class AppConfig:
     common: CommonConfig = field(default_factory=CommonConfig)
@@ -151,3 +156,5 @@ class AppConfig:
                         parser=ParserConfig.from_dict(data.get("parser", {})),
                         save=SaveConfig.from_dict(data.get("save", {})),
                         )
+# endregion
+

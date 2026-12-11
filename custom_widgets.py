@@ -3,16 +3,15 @@ from PySide6.QtWidgets import (QLineEdit, QListView, QHBoxLayout, QLabel, QProgr
 from  PySide6.QtCore import QMimeData, Qt, Signal
 from PySide6.QtGui import QDrag, QStandardItemModel, QPixmap, QPainter, QColor
 
-
-# Кастомные виджеты для перетаскивания значений между QListView и QLineEdit (Google)
-
 MIME_SOURCE_IDX = "data_cleaning/edit_row_source_idx"
 
-###################################################################
-# Кастомный класс QListView: отдает сразу текст                   #
-# и при успешном броске (MoveAction) удаляет перетащенный элемент #
-###################################################################
+
+# region ListViewTextDrag
+#========================
+
 class ListViewTextDrag(QListView):
+    """Кастомный QListView - при перетаскивании отдает сразу текст (ИИ Google)."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setDragEnabled(True)
@@ -33,7 +32,7 @@ class ListViewTextDrag(QListView):
         drag = QDrag(self)
         drag.setMimeData(mime_data)
 
-        # Необязательно: создаем красивую плашку с текстом, которая будет лететь за курсором
+        # Создаем плашку с текстом, которая будет лететь за курсором
         pixmap = QPixmap(200, 28)
         pixmap.fill(QColor(230, 240, 255, 220))  # светло-голубой полупрозрачный фон
         painter = QPainter(pixmap)
@@ -50,17 +49,22 @@ class ListViewTextDrag(QListView):
             model.removeRow(index.row())
             self.successful_idx = index.row()
 
-#########################################################################
-# Кастомный QLineEdit: при броске полностью заменяет старый текст новым #
-#########################################################################
+# endregion
+
+
+# region LineEditDropReplace
+# ==========================
+
 class LineEditDropReplace(QLineEdit):
-    # Сигнал с индексами
+    """Кастомный QLineEdit - перетаскиваемый текст замещается или дополняется в конец (ИИ Google)."""
+
+    # Сигнал с индексами самого QLineEdit и отправляющего QListView
     idx_signal = Signal(int, int)
 
     def __init__(self, text="", parent=None, append_text: bool = False, edit_idx: int | None = None):
         super().__init__(text, parent)
         self.setAcceptDrops(True)
-        # Индекс эдита (для заполнения данных по шаблону)
+        # Индекс QLineEdit (для заполнения по шаблону в режиме списка, None - для одной строки)
         self.edit_idx: int | None = edit_idx
         # Присоединять текст
         self.append_text: bool = append_text
@@ -88,11 +92,15 @@ class LineEditDropReplace(QLineEdit):
         else:
             event.ignore()
 
+# endregion
 
-#################################################
-# Кастомный контейнер для статусбара для потока #
-#################################################
+
+# region TaskStatusWidget
+# =======================
+
 class TaskStatusWidget(QFrame):
+    """Виджет для отображения progressBar в статус-бар для операций I/O больших файлов."""
+
     def __init__(self, title: str, status_bar, parent=None):
         super().__init__(parent)
         self.status_bar: QStatusBar = status_bar
@@ -120,3 +128,4 @@ class TaskStatusWidget(QFrame):
 
         self.setVisible(False)
 
+# endregion

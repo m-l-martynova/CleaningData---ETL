@@ -1,4 +1,14 @@
 # ==========================================
+# Паспорт проекта и метаданные
+# ==========================================
+[project]
+name = "cleaning-data-etl"
+version = "0.1.0"
+description = "Десктопная утилита на Python 3.13 (PySide6 и pandas) для загрузки, предпросмотра, очистки и валидации табличных данных."
+readme = "README.md"
+requires-python = ">=3.13"
+
+# ==========================================
 # Настройки линтера Ruff (только подсказки)
 # ==========================================
 [tool.ruff]
@@ -21,10 +31,14 @@ select = ["E", "W", "F", "SIM", "UP", "PLC"]
 ignore = ["E501", "E265", "E266"]
 unfixable = ["F401", "F841"]
 
+[tool.ruff.format]
+quote-style = "single"
+
 # ==========================================
 # Настройки Pylance / Pyright
 # ==========================================
 [tool.pyright]
+pythonVersion = "3.13"
 typeCheckingMode = "basic"
 reportMissingTypeStubs = false
 reportUnknownMemberType = false

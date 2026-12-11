@@ -1,39 +1,36 @@
 import pandas as pd
 import numpy as np
+
 from PySide6.QtCore import QAbstractTableModel, Qt, QModelIndex
 from PySide6.QtGui import QUndoStack
+
 from undo_redo import UndoRedoEditCell
 
-################################################
-################################################
-# Кастомный класс модели для таблиц QTableView #
-################################################
-################################################
+
+# region Модель для QTableView
+# ============================
+
 class DataToPandas(QAbstractTableModel):
     def __init__(self, data: pd.DataFrame, undo_stack: QUndoStack | None = None, parent=None):
         super().__init__(parent)
         self._data = data
         self.undo_stack = undo_stack
 
+# endregion
 
-    #############################################
-    #############################################
-    # Переопределяем методы QAbstractTableModel #
-    #############################################
-    #############################################
+    # region Переопределяем методы
+    # ============================
 
-    #############################################
     # Количество строк и колонок
-    #############################################
+    # ==========================
     def rowCount(self, parent=None):
         return self._data.shape[0]
+
     def columnCount(self, parent=None):
         return self._data.shape[1]
 
-
-    ################################
-    # Данные для отрисовки таблицы #
-    ################################
+    # Данные для отрисовки таблицы
+    # ============================
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if not index.isValid():
             return None
@@ -49,11 +46,11 @@ class DataToPandas(QAbstractTableModel):
             return str(val)
         return None
 
-    ####################################################################
-    # Записывает новое значение в ячейку DataFrame и обновляет таблицу #
-    # с учётом типа столбца и пустых значений                          #
-    ####################################################################
+    # Запись в ячейку
+    # ===============
     def setData(self, index: QModelIndex, value, role: int = Qt.ItemDataRole.EditRole) -> bool:
+        """Записывает новое значение в ячейку DataFrame и обновляет таблицу."""
+
         if not index.isValid() or role != Qt.ItemDataRole.EditRole:
             return False
         row = index.row()
@@ -112,35 +109,32 @@ class DataToPandas(QAbstractTableModel):
 
         return True
 
-
-    ######################################
-    # Чтобы ячейка открывалась для ввода #
-    ######################################
+    # Чтобы ячейка открывалась для ввода
+    # ==================================
     def flags(self, index):
         if not index.isValid():
             return Qt.ItemFlag.NoItemFlags
         # Добавляем флаг возможности редактирования
         return super().flags(index) | Qt.ItemFlag.ItemIsEditable
 
-
-    #######################################################################################
-    # Отрисовка заголовка таблицы                                                         #
-    # (section - целочисленный индекс (номер) строки или столбца, запрашиваемый таблицей) #
-    #######################################################################################
+    # Отрисовка заголовка таблицы
+    # ===========================
     def headerData(self, section, orientation, role = Qt.ItemDataRole.DisplayRole):
+        """section - целочисленный индекс (номер) строки или столбца, запрашиваемый таблицей."""
+
         if role == Qt.ItemDataRole.DisplayRole:
             if orientation == Qt.Orientation.Horizontal:
                 return str(self._data.columns[section])
             if orientation == Qt.Orientation.Vertical:
                 return str(self._data.index[section])
-        #return None
         return super().headerData(section, orientation, role)
 
-    ###############################################################################
-    # Удаление колонок идущих подряд                                              #
-    # (column индекс стартовой колонки, count - количество, начиная со стартовой) #
-    ###############################################################################
-    def removeColumns(self, column: int, count: int, parent=QModelIndex()) -> bool:
+    # Удаление колонок идущих подряд
+    # ==============================
+    def removeColumns(self, column: int, count: int, parent: QModelIndex | None = None) -> bool:
+        """column индекс стартовой колонки, count - количество, начиная со стартовой."""
+
+        parent = parent or QModelIndex()
         # Проверяем только границы DataFrame (убираем проверку if not self._headers)
         if column < 0 or count <= 0 or column + count > self.columnCount():
             return False
@@ -154,16 +148,13 @@ class DataToPandas(QAbstractTableModel):
         self.endRemoveColumns()
         return True
 
+    # endregion
 
-    ############################
-    ############################
-    # Пользовательские функции #
-    ############################
-    ############################
+    # region Пользовательские функции
+    # ===============================
 
-    ###############################################
-    # Перерисовка таблицы при изменении DataFrame #
-    ###############################################
+    # Перерисовка таблицы при изменении DataFrame
+    # ===========================================
     def update_data(self, new_df: pd.DataFrame):
         self.beginResetModel()
         self._data = new_df
@@ -171,18 +162,16 @@ class DataToPandas(QAbstractTableModel):
             self.undo_stack.clear()
         self.endResetModel()
 
-    ##############################################
-    # Пользовательское удаление строк из таблицы #
-    ##############################################
+    # Пользовательское удаление строк из таблицы
+    # ==========================================
     def remove_rows(self, rows_indices: list) -> bool:
         self.beginResetModel()
         self._data = self._data.drop(self._data.index[rows_indices]).reset_index(drop=True)
         self.endResetModel()
         return True
 
-    ################################################
-    # Пользовательское удаление колонок из таблицы #
-    ################################################
+    # Пользовательское удаление колонок из таблицы
+    # ============================================
     def remove_cols(self, cols_indices: list) -> bool:
         if not cols_indices:
             return False
@@ -198,27 +187,23 @@ class DataToPandas(QAbstractTableModel):
         return True
 
 
-    ###############################
-    # Получить колонки из таблицы #
-    ###############################
+    # Получение колонок из таблицы
+    # ============================
     def get_columns(self) -> list:
         return self._data.columns.tolist()
 
-    ##################
-    # Очистка модели #
-    ##################
+    # Очистка модели
+    # ==============
     def clear_data(self):
         self.beginResetModel()
         self._data = pd.DataFrame()
         self.endResetModel()
 
-    ######################################################################
-    # Перерисовка талицы для больших файлов (сейчас не используется)     #
-    # Добавляет порцию данных (DataFrame) в конец существующей структуры #
-    # и уведомляет QTableView для мгновенной отрисовки                   #
-    # нужно установить: pip install pandas python-calamine PyQt6         #
-    ######################################################################
+    # Перерисовка таблицы для больших файлов
+    # ======================================
     def update_data_chunk(self, chunk_df):
+        """Добавляет порцию данных (DataFrame) в конец существующей структуры (архив)."""
+
         # Если прилетел пустой чанк, ничего не делаем
         if chunk_df is None or chunk_df.empty:
             return
@@ -234,6 +219,8 @@ class DataToPandas(QAbstractTableModel):
         # Оповещаем представление (QTableView), что сейчас будут добавлены строки
         self.beginInsertRows(self.index(start_row, 0).parent(), start_row, end_row)
         # Объединяем старый DataFrame с новым чанком
-        self._df = pd.concat([self._df, chunk_df], ignore_index=True)
+        self._df: pd.DataFrame = pd.concat([self._df, chunk_df], ignore_index=True)
         # Завершаем добавление строк (Qt обновляет скроллбар и отрисовывает новые строки)
         self.endInsertRows()
+
+    # endregion

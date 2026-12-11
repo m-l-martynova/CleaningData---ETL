@@ -1,15 +1,13 @@
-import pandas as pd
-import math
 import os
-import threading
-import time
-import multiprocessing as mp
 from pathlib import Path
 from typing import cast, Any
-from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal, Slot
+
+import pandas as pd
+from PySide6.QtCore import QObject, Qt, QTimer, Slot
 from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QMessageBox, QPlainTextEdit,
                                QTableView, QAbstractItemView)
 from PySide6.QtGui import QUndoStack, QKeySequence, QUndoGroup, QCloseEvent
+
 from choice_sheets_contr import DialogChoiceSheetsController
 from data_to_pandas import DataToPandas
 from preview_contr import DialogPreviewController
@@ -17,161 +15,40 @@ from setting_contr import DialogSettingsController
 from edit_row_contr import DialogEditRowController
 from fixed_bad_lines_contr import DialogFixedBadLinesController
 from views import (DialogChoiceSheets, DialogPreviewView, MainView, DialogSettings, DialogEditRow,
-                   DialogFixedBadLinesView)
+                   DialogFixedBadLinesView,)
 from util_data import (get_csv_info, get_data, get_excel_info, get_info_data_config, parse_bad_lines_list,
-                       save_data, cleaning_html_text)
+                       save_data, cleaning_html_text,)
 from util_qt import (customize_window_size, set_model_to_table, clear_tabwidget, clear_table,
-                     create_dialog_question, get_current_table)
+                     create_dialog_question, get_current_table,)
 from util_common import format_read_error, get_extension
 from configs import DataConfig, AppConfig, SaveConfig
 from custom_widgets import TaskStatusWidget
-from io_workers import _process_target
 from undo_redo import UndoRedoAddRows
+from io_workers import WorkerThread
 
 
-############################################################
-# Класс потока загрузки/выгрузки данных для больших файлов #
-############################################################
-class WorkerThread(QThread):
-    # Сигналы для связи с главным окном
-    finished_signal = Signal(dict) # Передает результат (итоговый словарь для загрузки)
-    error_signal = Signal(str)
-    progress_changed = Signal(int) # Передает процент выполнения (0-95)
+# region Контроллер главного окна
+# ===============================
 
-    def __init__(self, fn, *args, file_size_mb: float = 0.0, speed_mb_s: float = 20.0, **kwargs):
-        super().__init__()
-        self.setObjectName(f"Worker_{fn.__name__}")
-        self.fn = fn
-        self.args = args
-        self.kwargs = kwargs
-        self.file_size_mb = file_size_mb
-        self.speed_mb_s = speed_mb_s
-
-        self._stop_event = threading.Event()
-        self._proc_lock = threading.Lock()
-        self._process: mp.Process | None = None
-
-    ##########################################
-    # Для корректного закрытия главного окна #
-    ##########################################
-    def stop_gracefully(self, is_closing: bool = False):
-        self._stop_event.set()
-        #self.blockSignals(True)
-        with self._proc_lock:
-            if self._process is not None and self._process.is_alive():
-                self._process.terminate()
-                self._process.join(timeout=0.5)
-
-
-  #########################################
-  # Старт процесса + симуляция прогресса  #
-  #########################################
-    def run(self) -> None:
-        self.progress_changed.emit(0)
-
-        # Pipe быстрее и надежнее Queue для передачи одного крупного объекта
-        parent_conn, child_conn = mp.Pipe(duplex=False)
-
-        with self._proc_lock:
-            if self._stop_event.is_set():
-                parent_conn.close()
-                child_conn.close()
-                return
-            self._process = mp.Process(
-                target=_process_target,
-                args=(child_conn, self.fn, self.args, self.kwargs),
-            )
-            self._process.start()
-
-        # Закрываем дочерний конец канала в родительском потоке (обязательно)
-        child_conn.close()
-
-        estimated_seconds = max(0.4, self.file_size_mb / self.speed_mb_s)
-        start_time = time.time()
-        got_result = False
-        status, payload = None, None
-        exit_code = None
-
-        try:
-            while not self._stop_event.is_set():
-                # poll(0.1) неблокирующе ждет появления данных 0.1 сек
-                if parent_conn.poll(0.1):
-                    status, payload = parent_conn.recv()
-                    got_result = True
-                    break
-
-                with self._proc_lock:
-                    alive = self._process is not None and self._process.is_alive()
-
-                if not alive:
-                    # Страховка: процесс мог успеть положить данные в трубу и закрыться
-                    # ровно в микросекунду между poll(0.1) и is_alive()
-                    if parent_conn.poll(0):
-                        status, payload = parent_conn.recv()
-                        got_result = True
-                    break
-
-                if self.file_size_mb > 0 and not self._stop_event.is_set():
-                    elapsed = time.time() - start_time
-                    progress_ratio = 1.0 - math.exp(-1.6 * (elapsed / estimated_seconds))
-                    current_percent = int(progress_ratio * 95)
-                    self.progress_changed.emit(min(current_percent, 95))
-        except (EOFError, BrokenPipeError):
-            pass
-        finally:
-            parent_conn.close()
-            with self._proc_lock:
-                if self._process is not None:
-                    self._process.join(timeout=0.5)
-                    exit_code = self._process.exitcode
-
-        if self._stop_event.is_set():
-            return
-        # Отправляем результат
-        if got_result:
-            if status == "ok":
-                self.progress_changed.emit(95)
-                self.finished_signal.emit(payload if payload is not None else {})
-            else:
-                self.error_signal.emit(payload)
-        else:
-            if exit_code == -9:
-                msg = "Процесс был принудительно завершен системой из-за нехватки оперативной памяти (OOM)."
-            elif exit_code in (-11, 3221225477, -1073741819):
-                msg = f"Критическая ошибка памяти при чтении/записи файла (код {exit_code}). Попробуйте другой движок."
-            elif exit_code is not None and exit_code != 0:
-                msg = (
-                    f"Рабочий процесс неожиданно завершился (код ошибки: {exit_code}). "
-                    f"Возможно, не хватило оперативной памяти или файл поврежден."
-                )
-            else:
-                msg = "Рабочий процесс неожиданно завершился без ответа."
-
-            self.error_signal.emit(msg)
-
-
-##############################
-##############################
-## Контроллер главного окна ##
-##############################
-##############################
 class MainController(QObject):
     _abandoned_threads = []
-    # Глубина отмены.
+    # Глубина отмены
     UNDO_LIMIT = 30
-    LOAD_FILE_DICT = {'Excel': '(*.xlsx *.xls *.xlsb *.xlsm)', 'CSV': '(*.csv)', 'Ods': '(*.ods)'}
-    SAVE_FILE_DICT = {"Excel": "(*.xlsx)", "CSV": "(*.csv)", "Ods": "(*.ods)",}
+    LOAD_FILE_DICT = {'Excel': '(*.xlsx *.xls *.xlsb *.xlsm)', 'CSV': '(*.csv)', 'ODS': '(*.ods)'}
+    SAVE_FILE_DICT = {"Excel": "(*.xlsx)", "CSV": "(*.csv)", "ODS": "(*.ods)"}
     # Словарь для вычисления обновления прогрессбара
     ENGINE_SPEED_MB_PER_SEC = {
-        'pyarrow': 180.0,  # CSV
-        'c': 60.0,  # CSV
-        'python': 20.0,  # CSV с обработкой плохих строк
-        'calamine': 20.0,  # Универсальный быстрый движок для Excel (Rust)
-        'pyxlsb': 30.0,  # Бинарный Excel (.xlsb)
-        'xlrd': 25.0,  # Старый Excel (.xls)
-        'openpyxl': 3.5,  # Стандартный движок для .xlsx (Python)
-        'xlsxwriter': 5.0, # Движок на запись для .xlsx
+        'pyarrow': 180.0,       # CSV
+        'c': 60.0,              # CSV
+        'python': 20.0,         # CSV с обработкой плохих строк
+        'calamine': 20.0,       # Универсальный быстрый движок для Excel (Rust)
+        'pyxlsb': 30.0,         # Бинарный Excel (.xlsb)
+        'xlrd': 25.0,           # Старый Excel (.xls)
+        'openpyxl': 3.5,        # Стандартный движок для .xlsx (Python)
+        'xlsxwriter': 5.0,      # Движок только на запись для .xlsx
+        'odf': 2.0,             # ODS
     }
+
     def __init__(self, model: DataToPandas, parent=None):
         super().__init__(parent)
         self.model = model
@@ -179,7 +56,6 @@ class MainController(QObject):
         self.thread_load: WorkerThread | None = None
         self.thread_save: WorkerThread | None = None
         self.file_path: str = ''
-        self.big_size: bool = False
         self.data_config: DataConfig | None = None
         self.app_config: AppConfig = AppConfig.load()
         self.status_load = TaskStatusWidget("Загрузка:", self.view.statusBar(), self.view)
@@ -196,7 +72,7 @@ class MainController(QObject):
         self.undo_stacks_dict: dict[str, QUndoStack] = {}
         # Привязываем actUndo и actRedo из Qt Designer к undo_group
         self.view.actUndo.triggered.connect(self.undo_group.undo)
-        self.view.actUndo.setShortcut(QKeySequence.StandardKey.Undo)
+        self.view.actUndo.setShortcuts(QKeySequence.StandardKey.Undo)
         self.view.actRedo.triggered.connect(self.undo_group.redo)
         self.view.actRedo.setShortcuts(QKeySequence.StandardKey.Redo)
         # Устанавливаем доступность контролов Undo Redo
@@ -215,14 +91,13 @@ class MainController(QObject):
         # Следим за переключением и закрытием вкладки tabData
         self.view.tabData.currentChanged.connect(self.on_tab_data_changed)
         self.view.tabData.tabCloseRequested.connect(self.close_tab)
-
-        # Подключаем сигнал окна к методу контроллера
-        self.view.window_closing.connect(self.on_app_closing)
-
-        # Связываем сигналы от вкладок
         self.view.tabData.currentChanged.connect(self._sync_tab_info)
         self.view.tabInfo.currentChanged.connect(self._sync_tab_data)
 
+        # Подключаем сигнал закрытия окна к методу контроллера
+        self.view.window_closing.connect(self.on_app_closing)
+
+        # Обработчики кнопок
         # Загрузить файл
         self.view.actLoadFile.triggered.connect(self.load_data)
         # Настройки
@@ -234,22 +109,19 @@ class MainController(QObject):
         # Включить режим редактирования отдельной ячейки
         self.view.actModeEditCells.triggered.connect(self.mode_edit_cells)
 
-        # Обработчик выбора космобокса Тип файла
+        # Обработчик выбора выпадающего списка Тип файла
         self.view.cbFileType.currentTextChanged.connect(self.on_cb_file_type_changed)
 
-
-    #######################
-    # Имя текущей вкладки #
-    #######################
+    # Имя текущей вкладки
+    # ===================
     @property
     def _current_sheet_name(self) -> str:
         if self.view.tabData.count() == 0:
             return ""
         return self.view.tabData.tabText(self._current_idx_tabs)
 
-    ##########################
-    # Закрываем главное окно #
-    ##########################
+    # Закрываем главное окно
+    # ======================
     def on_app_closing(self, event: QCloseEvent):
         self.app_config.save_to_json()
         try:
@@ -277,9 +149,13 @@ class MainController(QObject):
             print(f'При завершении программы произошла ошибка:{e}')
             event.accept()
 
-    #########################
-    # Смена вкладки tabData #
-    #########################
+# endregion
+
+    # region Вкладки tabData, tabInfo
+    # ===============================
+
+    # Смена вкладки tabData
+    # =====================
     def on_tab_data_changed(self, index: int):
         sheet_name = self.view.tabData.tabText(index)
         # При смене вкладки переключаем активный стек в QUndoGroup
@@ -288,13 +164,11 @@ class MainController(QObject):
         if stack:
             self.undo_group.setActiveStack(stack)
 
-
-    ############################
-    # Закрытие вкладки tabData #
-    ############################
+    # Закрытие вкладки tabData
+    # ========================
     def close_tab(self, index: int):
-        # Пока не используется. В дальнейшем сделать вопрос о закрытии (и галочку в настройках: спрашивать)
-        # Очистка памяти при закрытии вкладки.
+        # На переспективу. В дальнейшем сделать вопрос о закрытии (и галочку в настройках: спрашивать)
+        # Очистка памяти при закрытии вкладки
         sheet_name = self.view.tabData.tabText(index)
         cur_table = cast(QTableView, self.view.tabData.widget(index))
         # Удаляем стек из группы и словаря (он удалится сам вместе с cur_table, так как cur_table — его parent)
@@ -303,10 +177,8 @@ class MainController(QObject):
         clear_table(cur_table)
         self.view.tabData.removeTab(index)
 
-
-    #########################
-    # Синхронизация вкладок #
-    #########################
+    # Синхронизация вкладок
+    # =====================
     def _sync_tab_info(self, index: int):
         self._current_idx_tabs = index
         # Блокируем сигналы второго таба, чтобы он не вызывал обратное переключение
@@ -321,39 +193,27 @@ class MainController(QObject):
         self.view.tabData.setCurrentIndex(index)
         self.view.tabData.blockSignals(False)
 
+    # endregion
 
-    ##########################################
-    # Обработка чекбокса Загружать все листы #
-    ##########################################
-    def on_cb_file_type_changed(self, text: str):
-        if text == 'Excel':
-            self.view.chbLoadAllSheets.setEnabled(True)
-        else:
-            self.view.chbLoadAllSheets.setEnabled(False)
+    # region Сигналы
+    # ==============
 
-
-    ##########################################################
-    # Обработка сигнала от потока WorkerThread для load_data #
-    ##########################################################
+    # Сигнал от потока WorkerThread для load_data
+    # ===========================================
     @Slot(dict)
     def on_loading_complete(self, result: dict):
         # Отправляем данные в функцию вывода на закладки QTabWidget
         # после небольшой задержки на перерисовку
         QTimer.singleShot(50, lambda: self.output_data_tab_widget(all_data=result))
 
-
-    ###################################################
-    # Обработка сигнала об ошибке потока WorkerThread #
-    ###################################################
+    # Сигнал об ошибке потока WorkerThread
+    # ====================================
     @Slot(str)
     def on_thread_error(self, error_msg: str):
         QMessageBox.critical(self.view, 'Ошибка', error_msg)
 
-
-    ######################################################
-    # Обработка сигнала сохранения данных в файл         #
-    # (используется и для потока и для маленьких файлов) #
-    ######################################################
+    # Сигнал от потока WorkerThread для save_to_file
+    # ==============================================
     @Slot(dict)
     def on_save_finished(self, result: dict) -> None:
         self.status_save.setVisible(False)
@@ -367,10 +227,10 @@ class MainController(QObject):
             msg = format_read_error(error, file_path, '')
             QMessageBox.critical(self.view, 'Ошибка', msg)
 
+    # endregion
 
-    ############################
-    # Вывод данных на закладки #
-    ############################
+    # region Вывод данных на закладки
+    # ===============================
     def output_data_tab_widget(self, all_data: dict):
         try:
             QApplication.restoreOverrideCursor()
@@ -393,7 +253,7 @@ class MainController(QObject):
             if all_data.get('bad_lines_list'):
                 bad_lines_list = all_data['bad_lines_list']
             # Получаем ОСНОВНЫЕ ДАННЫЕ ИЗ ФАЙЛА
-            # (в виде словаря) имя листа: df
+            # в виде словаря {имя листа | имя файла: df}
             data: dict[str, pd.DataFrame] = all_data['data']
             new_data_config: DataConfig = all_data['data_config']
             # ОБНОВЛЯЕМ КОНФИГ
@@ -464,43 +324,39 @@ class MainController(QObject):
                                           self.data_config.csv_separator.join(nested)
                                           for nested in bad_lines
                                         )
-                        #text = ''
-                        #for nested in bad_lines:
-                        #    row_str = self.data_config.csv_separator.join(nested)
-                        #    text = f'{text}\n{row_str}'
-
                         # Пробуем ИСПРАВИТЬ БИТЫЕ СТРОКИ (удаляем html-сущности)
                         bad_lines_fixed: dict | None = cleaning_html_text(text, self.data_config)
                         if bad_lines_fixed is None or bad_lines_fixed.get('data') is None:
-                            # Если НЕ УДАЛОСЬ ИСПРАВИТЬ ни одной битой строки
+                            # Если НЕ УДАЛОСЬ ИСПРАВИТЬ ни одной битой строки (данный кусок не отлаживался)
                             msd_raw_edit = create_dialog_question(self.view, ('Битые строки не удалось исправить.\n'
                                                                               'Перейти в режим просмотра и ручного редактирования?'))
                             if msd_raw_edit.exec() == QMessageBox.StandardButton.Ok:
                                 # Получаем словарь по результатам ручного исправления
                                 bad_lines_fixed: dict | None = self.show_edit_row(sep=self.data_config.csv_separator,
-                                                bad_lines=bad_lines,
-                                                mode='bad_lines')
+                                                                                  bad_lines=bad_lines,
+                                                                                  mode='bad_lines')
                                 # Если в ручном режиме ничего не исправлено, то выходим
                                 if not bad_lines_fixed or not bad_lines_fixed.get('data'):
                                     cur_ptxt_info.appendPlainText('Битые строки проигнорированы.')
                                     return
                         # Если удалось исправить хотя бы одну битую строку (программно или вручную)
-                        # Показываем ДИАЛОГ Результат исправления битых строк
+                        # Показываем ДИАЛОГ Редактор битых строк
                         if bad_lines_fixed:
                             data_fixed: pd.DataFrame = bad_lines_fixed['data']
                             new_bad_lines_list: list | None = bad_lines_fixed['bad_lines_list']
                         dialog_corrected_bad_lines_view = DialogFixedBadLinesView(parent=self.view)
                         dialog_corrected_bad_lines_contr = DialogFixedBadLinesController(dialog_corrected_bad_lines_view,
-                                                                                                parent_width=self.view.width(),
-                                                                                                data_config=self.data_config,
-                                                                                                df=data_fixed,
-                                                                                                bad_lines_list=bad_lines,
-                                                                                                new_bad_lines_list=new_bad_lines_list,
-                                                                                                parent=dialog_corrected_bad_lines_view,
-                                                                                                )
+                                                                                          parent_width=self.view.width(),
+                                                                                          data_config=self.data_config,
+                                                                                          df=data_fixed,
+                                                                                          bad_lines_list=bad_lines,
+                                                                                          new_bad_lines_list=new_bad_lines_list,
+                                                                                          parent=dialog_corrected_bad_lines_view,
+                                                                                         )
                         customize_window_size(self.view, dialog_corrected_bad_lines_view, percent_height=60)
                         dialog_corrected_bad_lines_contr.show_data(len(bad_lines))
                         result_dialog = dialog_corrected_bad_lines_view.exec()
+                        # Если Редактор битых строк закрыт через OK
                         if result_dialog == QDialog.DialogCode.Accepted:
                             df_fixed = dialog_corrected_bad_lines_contr.get_fixed_data()
                             if df_fixed is not None and not df_fixed.empty and cur_table is not None:
@@ -518,6 +374,7 @@ class MainController(QObject):
                                 else:
                                     cmd.redo()
                                 df = cur_model._data
+                    # Если любой из диалогов закрыт через Cancel
                     if result_msd == QMessageBox.StandardButton.Cancel or result_dialog == QDialog.DialogCode.Rejected:
                         cur_ptxt_info.appendPlainText('Битые строки проигнорированы.')
                         QMessageBox.warning(self.view, 'Предупреждение', 'Битые строки проигнорированы.\n'
@@ -528,10 +385,10 @@ class MainController(QObject):
             self.view.tabData.blockSignals(False)
             self.view.tabInfo.blockSignals(False)
 
+    # endregion
 
-    ################################################
-    # Загрузка файла данных (.xlsx, .xls или .csv) #
-    ################################################
+    # region Загрузка данных
+    # ======================
     def load_data(self):
         # Определяем ширину для таблиц
         self.width_table = self.view.width() - self.view.frRight.width() - 20
@@ -559,7 +416,7 @@ class MainController(QObject):
             QMessageBox.warning(self.view, 'Предупреждение', 'Файл не соответствует разрешенным типам данных.')
             return
 
-        self.big_size = False
+        big_size = False
         # Определяем размер файла в мегабайтах
         file_size_mb = os.path.getsize(self.file_path) / (1024 * 1024)
         try:
@@ -572,20 +429,20 @@ class MainController(QObject):
             # Если расширение файла - это Excel или Ods
             if file_ext in (".xlsx", ".xls", ".xlsb", ".xlsm", ".ods"):
                 if file_size_mb > self.app_config.parser.big_excel_size:
-                    self.big_size = True
+                    big_size = True
                 # Если в настройках установлена галочка Использовать движки по умолчанию
                 if self.app_config.parser.use_engines_default:
                     # Настройки по умолчанию с учетом размера файла
                     engine = "openpyxl"
-                    engine = "xlrd" if file_ext == ".xls" and not self.big_size else "calamine"
+                    engine = "xlrd" if file_ext == ".xls" and not big_size else "calamine"
                     if file_ext in (".xlsb", ".xlsm"):
                         engine = "calamine"
-                    if file_ext == ".xlsx" and self.big_size:
+                    if file_ext == ".xlsx" and big_size:
                         engine = "calamine"
                     if file_ext == ".ods":
-                        engine = "calamine" if self.big_size else "odf"
+                        engine = "calamine" if big_size else "odf"
                     self.app_config.parser.excel_engine = engine
-                    if self.big_size:
+                    if big_size:
                         self.app_config.parser.search_dimension = False
                 else:
                     key_engine = file_ext.strip('.')
@@ -594,9 +451,9 @@ class MainController(QObject):
                     self.app_config.parser.excel_engine = engine
             else:
                 if file_size_mb > 1.5*self.app_config.parser.big_excel_size:
-                    self.big_size = True
+                    big_size = True
                 if self.app_config.parser.use_engines_default:
-                    engine = 'pyarrow' if self.big_size else 'python'
+                    engine = 'pyarrow' if big_size else 'python'
                     self.app_config.parser.csv_engine = engine
 
             # Меняем курсор на ожидание
@@ -659,7 +516,7 @@ class MainController(QObject):
             if result_dialog == QDialog.DialogCode.Accepted:
                 # ПОЛУЧАЕМ ДАННЫЕ ИЗ ФАЙЛА ДЛЯ ГЛАВНОГО ОКНА
                 self.data_config = dialog_preview_contr.get_data_config()
-                if not self.big_size:
+                if not big_size:
                     QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
                     all_data: dict = get_data(self.data_config,
                                               self.app_config.parser.count_rows,
@@ -667,8 +524,8 @@ class MainController(QObject):
                     self.output_data_tab_widget(all_data)
                 else:
                     # Если файл большой
-                    speed = self.ENGINE_SPEED_MB_PER_SEC.get(engine, 20.0)
-                    estimated_seconds = int(max(0.4, file_size_mb / speed) * 10)
+                    speed = self.ENGINE_SPEED_MB_PER_SEC.get(engine, 10.0)
+                    estimated_seconds = int(max(0.4, file_size_mb / speed) * 5)
                     self.view.statusbar.showMessage(f'Примерное время загрузки {estimated_seconds} сек')
                     # ПОКАЗЫВАЕМ ПРОГРЕССБАР И ЗАПУСКАЕМ ПОТОК
                     self.status_load.setVisible(True)
@@ -701,59 +558,10 @@ class MainController(QObject):
         finally:
             QApplication.restoreOverrideCursor()
 
+    # endregion
 
-    ##################################################
-    # Показать диалог Настройки #
-    ##################################################
-    def show_setting(self):
-        dialog_settings = DialogSettings(parent=self.view)
-        dialog_settings_contr = DialogSettingsController(dialog_settings, self.app_config, dialog_settings)
-        if dialog_settings.exec() == QDialog.DialogCode.Accepted:
-            self.app_config = dialog_settings_contr.get_app_config()
-
-
-    ########################################
-    # Показать диалог Редактировать строку #
-    ########################################
-    def show_edit_row(self, sep: str | None = None, bad_lines: list [list] | None = None, mode: str = 'edit_row') -> dict | None:
-        cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
-        if cur_table is None:
-            return
-        model = cur_table.model()
-        if model is None:
-            return
-        active_stack = self.undo_group.activeStack()
-        if mode == 'bad_lines' and not cur_table.hasFocus():
-            cur_table.setFocus()
-            index = model.index(0,0)
-            cur_table.setCurrentIndex(index)
-
-        current_index = cur_table.currentIndex()
-        # Передаём стандартный QModelIndex в контроллер
-        if current_index is not None and current_index.isValid():
-            dialog_edit_row = DialogEditRow(parent=self.view)
-            if mode == 'bad_lines':
-                dialog_edit_row.setWindowTitle('Редактирование битых строк')
-            dialog_edit_row_contr = DialogEditRowController(dialog_edit_row,
-                                                            row_index=current_index,
-                                                            parent = dialog_edit_row,
-                                                            sep = sep,
-                                                            bad_lines = bad_lines,
-                                                            mode = mode,
-                                                            undo_stack=active_stack if mode=='edit_row' else None,
-                                                            )
-            dialog_edit_row_contr.fill_data_row()
-            if mode == 'bad_lines':
-                customize_window_size(self.view, dialog_edit_row, percent_width=95, percent_height=50)
-            if dialog_edit_row.exec() == QDialog.DialogCode.Accepted and mode == 'bad_lines':
-                return dialog_edit_row_contr.get_fixed_data()
-        else:
-            return
-
-
-    #####################
-    # Сохранение в файл #
-    #####################
+    # region Сохранение в файл
+    # ========================
     def save_to_file(self):
         # Проверяем что вообще есть данные
         cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
@@ -768,9 +576,10 @@ class MainController(QObject):
             default_dir = self.app_config.common.default_save_dir
         if not Path(default_dir) and not Path(default_dir).is_symlink():
             default_dir = ''
+
         # Вызываем диалог сохранения
         file_path, selected_filter = QFileDialog.getSaveFileName(self.view,"Сохранить файл", default_dir,
-                                                                file_filter,)
+                                                                file_filter)
         if not file_path:
             return
         if self.file_path:
@@ -796,15 +605,18 @@ class MainController(QObject):
                         cur_sheet_name = f"{sheet_name[:22]}_part{part_num}"
                         sheets_dict[cur_sheet_name] = chunk_df
         if not sheets_dict:
+            QMessageBox.critical(self.view, 'Ошибка', 'Не удалось сформировать данные для сохранения.')
             return
 
         # Готовим save_config
         save_config: SaveConfig = self.app_config.save
         save_config.file_path = file_path
-        if file_ext in ('.xlsx', '.ods'):
+        if file_ext == '.xlsx':
             key_engine = file_ext.strip('.')
             key_engine = f'{key_engine}_engine_save'
             engine: str = getattr(self.app_config.save, key_engine)
+        elif file_ext == '.ods':
+            engine = 'odf'
         else:
             engine = ''
         save_config.engine = engine
@@ -817,37 +629,95 @@ class MainController(QObject):
             big_size_save = 5*big_size_save
         try:
             if file_size_mb<big_size_save:
+                # Меняем курсор на ожидание
+                QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
                 result_save = save_data(sheets_dict, save_config,)
                 self.on_save_finished(result_save)
             else:
                 # Если файл большой
-                speed = speed = self.ENGINE_SPEED_MB_PER_SEC.get(engine, 20.0)
-                estimated_seconds = int(max(0.4, file_size_mb / speed) * 10)
+                speed = speed = self.ENGINE_SPEED_MB_PER_SEC.get(engine, 3.0)
+                estimated_seconds = int(max(0.4, file_size_mb / speed) * 5)
                 self.view.statusbar.showMessage(f'Примерное время загрузки {estimated_seconds} сек')
                 # ПОКАЗЫВАЕМ ПРОГРЕССБАР И ЗАПУСКАЕМ ПОТОК
                 self.status_save.setVisible(True)
                 self.thread_save = WorkerThread(save_data, sheets_dict, save_config,
-                                                        file_size_mb=file_size_mb, speed_mb_s = speed,
-                                                        )
+                                                file_size_mb=file_size_mb, speed_mb_s = speed,
+                                                )
                 # Подключаем сигналы из потока к методам главного окна (слотам)
                 self.thread_save.finished_signal.connect(self.on_save_finished)
                 self.thread_save.error_signal.connect(self.on_thread_error)
                 self.thread_save.progress_changed.connect(self.status_save.progressBar.setValue)
                 self.thread_save.finished.connect(self.thread_save.deleteLater)
                 self.thread_save.finished.connect(lambda t=self.thread_save: setattr(self, "thread_save", None)
-                                                            if self.thread_save is t
-                                                            else None )
+                                                  if self.thread_save is t
+                                                  else None )
 
                 self.thread_save.start()
         except Exception as e:
             QMessageBox.critical(self.view, "Ошибка сохранения", f"Не удалось сохранить файл:\n{e}")
         finally:
-            pass
+            QApplication.restoreOverrideCursor()
 
+    # endregion
 
-    ########################################
-    # Режим редактирования отдельных ячеек #
-    ########################################
+    # region Остальные виджеты
+    # ========================
+
+    # Чекбоксы Загружать все листы
+    # ============================
+    def on_cb_file_type_changed(self, text: str):
+        if text == 'Excel':
+            self.view.chbLoadAllSheets.setEnabled(True)
+        else:
+            self.view.chbLoadAllSheets.setEnabled(False)
+
+    # Показать диалог Настройки
+    # =========================
+    def show_setting(self):
+        dialog_settings = DialogSettings(parent=self.view)
+        dialog_settings_contr = DialogSettingsController(dialog_settings, self.app_config, dialog_settings)
+        if dialog_settings.exec() == QDialog.DialogCode.Accepted:
+            self.app_config = dialog_settings_contr.get_app_config()
+
+    # Показать диалог Редактировать строку
+    # ====================================
+    def show_edit_row(self, sep: str | None = None, bad_lines: list [list] | None = None, mode: str = 'edit_row') -> dict | None:
+        cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
+        if cur_table is None:
+            return
+        model = cur_table.model()
+        if model is None:
+            return
+        active_stack = self.undo_group.activeStack()
+        if mode == 'bad_lines' and not cur_table.hasFocus():
+            cur_table.setFocus()
+            index = model.index(0,0)
+            cur_table.setCurrentIndex(index)
+
+        current_index = cur_table.currentIndex()
+        # Передаем стандартный QModelIndex в контроллер
+        if current_index is not None and current_index.isValid():
+            dialog_edit_row = DialogEditRow(parent=self.view)
+            if mode == 'bad_lines':
+                dialog_edit_row.setWindowTitle('Редактирование битых строк')
+            dialog_edit_row_contr = DialogEditRowController(dialog_edit_row,
+                                                            row_index=current_index,
+                                                            parent = dialog_edit_row,
+                                                            sep = sep,
+                                                            bad_lines = bad_lines,
+                                                            mode = mode,
+                                                            undo_stack=active_stack if mode=='edit_row' else None,
+                                                            )
+            dialog_edit_row_contr.fill_data_row()
+            if mode == 'bad_lines':
+                customize_window_size(self.view, dialog_edit_row, percent_width=95, percent_height=50)
+            if dialog_edit_row.exec() == QDialog.DialogCode.Accepted and mode == 'bad_lines':
+                return dialog_edit_row_contr.get_fixed_data()
+        else:
+            return
+
+    # Режим редактирования отдельных ячеек
+    # ====================================
     def mode_edit_cells(self, checked: bool):
         # Проверяем что вообще есть данные
         cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
@@ -865,3 +735,5 @@ class MainController(QObject):
             triggers = QAbstractItemView.EditTrigger.NoEditTriggers
         for table in self.view.tabData.findChildren(QTableView):
                 table.setEditTriggers(triggers)
+
+    # endregion

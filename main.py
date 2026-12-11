@@ -1,8 +1,10 @@
-import pandas as pd
 import os
 import threading
 import sys
+
+import pandas as pd
 from PySide6.QtWidgets import QApplication
+
 from data_to_pandas import DataToPandas
 from main_contr import MainController
 

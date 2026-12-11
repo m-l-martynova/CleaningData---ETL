@@ -1,7 +1,6 @@
 import xlrd
 import xlsxwriter
 import csv
-import pandas as pd
 import os
 import warnings
 import posixpath
@@ -10,12 +9,16 @@ import xml.etree.ElementTree as ET
 import re
 import html
 import io
-import numpy as np
 from pathlib import Path
 from typing import Any, cast
+
+import pandas as pd
+import numpy as np
 from odf.table import Table, TableRow, TableCell
+
 from configs import DataConfig, ParserConfig, SaveConfig
 from data_to_pandas import DataToPandas
+
 try:
     from pyarrow.lib import ArrowInvalid
     PYARROW_ERRORS = (ArrowInvalid,)
@@ -26,10 +29,8 @@ except ImportError:
 CUSTOM_NA = ["", " ", "null", "NULL", "None", "nan", "NaN", "-", "N/A", "n/a"]
 
 
-
-###############################
-# Определяем расширение файла #
-###############################
+# Определяем расширение файла
+# ===========================
 def get_extension(file_path: str) -> str:
     return Path(file_path).suffix.lower()
 
@@ -120,13 +121,6 @@ def get_excel_info(file_path: str, engine: str, search_dimension: bool) -> DataC
                         cols_count = len(data[0]) if rows_count > 0 else 0
                         if rows_count > 0:
                             sheets_dict[sheet_name] = (rows_count, cols_count)
-                # elif engine == "openpyxl":
-                #     for sheet in sheet_names:
-                #         ws = wb[sheet]
-                #         rows_count = ws.max_row
-                #         cols_count = ws.max_column if rows_count > 0 else 0
-                #         if rows_count > 0:
-                #             sheets_dict[sheet] = (rows_count, cols_count)
                 elif engine == "pyxlsb" and file_ext == ".xlsb":
                     for sheet_name in sheet_names:
                         with wb.get_sheet(sheet_name) as ws:
@@ -570,12 +564,11 @@ def _col_letters_to_num(letters: str) -> int:
     return num
 # Определяет точное количество колонок по тегу <dimension> или по первым 30 строкам.
 def _detect_max_cols(first_chunk: bytes) -> int:
-    # 1. Пробуем мгновенно забрать правую границу из тега <dimension ref="A1:Z5000"/>
-    dim_match = re.search(rb'<(?:\w+:)?dimension\s+ref="[A-Z]+\d+:([A-Z]+)\d+"', first_chunk)
+    # 1. Ищем правую границу в <dimension ref="A1:Z5000"/> или одиночном <dimension ref="A1"/>
+    dim_match = re.search(rb'<(?:\w+:)?dimension\s+ref="(?:[A-Z]+\d+:)?([A-Z]+)\d+"', first_chunk)
     if dim_match:
         return _col_letters_to_num(dim_match.group(1).decode('ascii'))
-
-    # 2. Если dimension нет (например, в выгрузках 1С), ищем самую правую ячейку в первых 30 строках
+    # 2. Если dimension отсутствует (например, в выгрузках 1С), сканируем первые 30 строк
     rows = re.findall(rb'<(?:\w+:)?row\b[^>]*>.*?</(?:\w+:)?row>', first_chunk, flags=re.DOTALL)[:30]
     max_col = 0
     for row in rows:
@@ -583,6 +576,10 @@ def _detect_max_cols(first_chunk: bytes) -> int:
         if cell_refs:
             last_col_letters = cell_refs[-1].decode('ascii')
             max_col = max(max_col, _col_letters_to_num(last_col_letters))
+        else:
+            # Фолбэк для файлов, где генератор опустил атрибут координат r="A1" у ячеек <c>
+            cells_count = len(re.findall(rb'<(?:\w+:)?c\b', row))
+            max_col = max(max_col, cells_count)
 
     return max_col
 # Основная функция
@@ -590,8 +587,14 @@ def _detect_max_cols(first_chunk: bytes) -> int:
 # Возвращает кортеж:
 # Словарь {имя_листа: (количество_строк, количество_колонок)}
 # Флаг наличия макросов VBA (True / False)
-def get_sheets_dict_for_big_excel(file_path: str, skip_hidden: bool = False) -> tuple[dict[str, tuple[Any, Any]], bool]:
-    sheets_info: dict[str, tuple[int, int]] = {}
+def get_sheets_dict_for_big_excel(file_path: str, skip_hidden: bool = False,) -> tuple[dict[str, tuple[Any, Any]], bool]:
+    """
+    Быстро сканирует структуру .xlsx / .xlsm файла.
+    Возвращает кортеж:
+    - Словарь {имя_листа: (количество_строк, количество_колонок)}
+    - Флаг наличия макросов VBA (True / False)
+    """
+    sheets_info: dict[str, tuple[int | Any, int | Any]] = {}
 
     with zipfile.ZipFile(file_path, 'r') as z:
         archive_files = {name.lower(): name for name in z.namelist()}
@@ -610,7 +613,11 @@ def get_sheets_dict_for_big_excel(file_path: str, skip_hidden: bool = False) -> 
             if id_m and target_m:
                 rid = id_m.group(1)
                 target = target_m.group(1).replace('\\', '/')
-                clean_target = target.lstrip('/') if target.startswith('/') else posixpath.normpath(posixpath.join('xl', target))
+                clean_target = (
+                    target.lstrip('/')
+                    if target.startswith('/')
+                    else posixpath.normpath(posixpath.join('xl', target))
+                )
                 rid_to_target[rid] = clean_target.lower()
 
         # 3. Читаем блок <sheets> через регулярку (игнорируем мусор в <definedNames> ниже)
@@ -630,7 +637,8 @@ def get_sheets_dict_for_big_excel(file_path: str, skip_hidden: bool = False) -> 
                 name_m = re.search(r'\bname=["\']([^"\']+)["\']', sheet_tag)
                 rid_m = re.search(r'\b(?:[\w-]+:)?id=["\']([^"\']+)["\']', sheet_tag)
                 if name_m and rid_m:
-                    name = name_m.group(1)
+                    # Декодируем HTML-сущности (&amp;, &quot; и др.) в названиях листов
+                    name = html.unescape(name_m.group(1))
                     rid = rid_m.group(1)
                     target_lower = rid_to_target.get(rid)
                     if target_lower and target_lower in archive_files:
@@ -658,7 +666,7 @@ def get_sheets_dict_for_big_excel(file_path: str, skip_hidden: bool = False) -> 
                 col_count = _detect_max_cols(header_buf)
             sheets_info[name] = (row_count, col_count)
 
-    # Если файл не стандартный, возвращаем без размерности
+    # Если файл нестандартный, возвращаем список листов без размерности
     if not sheets_info:
         return get_xlsx_sheet_names_fast(file_path)
 
@@ -704,7 +712,7 @@ def save_data(sheets_dict: dict, save_config: SaveConfig) -> dict [str, Any]:
     result['file_path'] = file_path
     try:
         ext = get_extension(file_path)
-        if ext in (".xlsx", ".xlsm", ".ods"):
+        if ext in (".xlsx", ".ods"):
             if engine == "xlsxwriter":
                 save_to_excel_xlsxwriter(sheets_dict, save_config)
             if engine in ("openpyxl", "odf"):

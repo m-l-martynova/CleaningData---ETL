@@ -1,14 +1,11 @@
-# Диалог для выбора листов Excel
-# (для последующей загрузки главным контроллером)
-from views import DialogChoiceSheets
 from PySide6.QtWidgets import (QMessageBox)
 from PySide6.QtCore import QStringListModel, QObject
 
-#############################################
-#############################################
-## Контроллер выбора листов из файла Excel ##
-#############################################
-#############################################
+from views import DialogChoiceSheets
+
+
+# region Контроллер выбора листов из файла Excel
+# ==============================================
 
 class DialogChoiceSheetsController(QObject):
     def __init__(self, file_path: str, dialog_view: DialogChoiceSheets, sheets_info: dict, parent=None):
@@ -30,10 +27,8 @@ class DialogChoiceSheetsController(QObject):
         self.view.btnOK.clicked.connect(self.on_ok_clicked)
         self.view.btnCancel.clicked.connect(self.on_cancel_clicked)
 
-
-    ####################################
-    # Получаем список выбранных листов #
-    # ##################################
+    # Получаем список выбранных листов
+    # ================================
     def get_selected_sheets(self) -> dict:
         # Получаем список выбранных индексов из ListView
         selected_indexes = self.view.lstvChoice.selectedIndexes()
@@ -42,19 +37,17 @@ class DialogChoiceSheetsController(QObject):
         self._selected_sheets = {name: (r, c) for name, (r,c) in self.sheets_info.items() if name in selected_sheets }
         return self._selected_sheets
 
-
-    ########################
-    # Обработчик кнопки OK #
-    ########################
+    # Кнопка OK
+    # =========
     def on_ok_clicked(self):
         if not self.view.lstvChoice.selectionModel().hasSelection():
             QMessageBox.warning(self.view, 'Внимание', 'Выберите хотя бы один лист или нажмите Отмена.')
             return
         self.view.accept()
 
-
-    ############################
-    # Обработчик кнопки Cancel #
-    ############################
+    # Кнопка Cancel
+    # =============
     def on_cancel_clicked(self):
         self.view.reject()
+
+# endregion

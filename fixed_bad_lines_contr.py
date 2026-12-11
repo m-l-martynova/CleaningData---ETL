@@ -1,19 +1,20 @@
-import pandas as pd
 from typing import cast
-from views import DialogFixedBadLinesView
+
+import pandas as pd
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QTableView, QDialog, QMessageBox, QRadioButton
+
+from views import DialogFixedBadLinesView, DialogEditRow
 from data_to_pandas import DataToPandas
-from views import DialogEditRow
 from edit_row_contr import DialogEditRowController
 from util_data import create_rows_list
 from util_qt import customize_window_size, set_equal_interactive_columns, create_dialog_question
 from configs import DataConfig
 
 
-###############################################################
-# Контроллер просмотра результатов редактирования битых строк #
-###############################################################
+# region Контроллер редактора битых строк
+# =======================================
+
 class DialogFixedBadLinesController(QObject):
     def __init__(self, dialog_view: DialogFixedBadLinesView, parent_width: int,
                  data_config: DataConfig, df: pd.DataFrame,
@@ -34,10 +35,12 @@ class DialogFixedBadLinesController(QObject):
         self.view.btnOK.clicked.connect(self.on_ok_clicked)
         self.view.btnCancel.clicked.connect(self.on_cancel_clicked)
 
+# endregion
 
-    #####################################
-    # Выводим исправленные битые строки #
-    #####################################
+    # region I/O
+
+    # Выводим исправленные битые строки
+    # =================================
     def show_data (self, count_bad_lines: int):
         # Определяем ширину для таблиц
         width_table = self.estimated_width - self.view.frInfo.minimumWidth()
@@ -53,19 +56,20 @@ class DialogFixedBadLinesController(QObject):
                                         f'Автоматически успешно исправлено: {cur_model.rowCount()}.\n'
                                         f'Не удалось автоматически исправить: {len(self.new_bad_lines_list) if self.new_bad_lines_list else 0}')
 
-
-    #####################################
-    # Получаем подтвержденный результат #
-    #####################################
+    # Получаем подтвержденный результат
+    # =================================
     def get_fixed_data(self) -> pd.DataFrame:
         cur_table = cast(QTableView, self.view.tFixedData)
         cur_model = cast(DataToPandas, cur_table.model())
         return cur_model._data
 
+    # endregion
 
-    ####################################
-    # Обработчик кнопки Редактирование #
-    ####################################
+    # region Кнопки
+    # =============
+
+    # Кнопка Редактирование
+    # =====================
     def on_additional_clicked(self):
         rbtn = cast(QRadioButton, self.view.buttonGroup.checkedButton())
         if not self.new_bad_lines_list and self.view.rbEditNotFixed.isChecked():
@@ -163,18 +167,14 @@ class DialogFixedBadLinesController(QObject):
                                                             f'Выполнено ручное редактирование строки {current_index.row()}.'
                                                         )
 
-
-    ########################
-    # Обработчик кнопки OK #
-    ########################
+    # Кнопка OK
+    # =========
     def on_ok_clicked(self):
         self.view.accept()
 
-
-    ############################
-    # Обработчик кнопки Cancel #
-    ############################
+    # Кнопка Cancel
+    # =============
     def on_cancel_clicked(self):
         self.view.reject()
 
-
+    # endregion
