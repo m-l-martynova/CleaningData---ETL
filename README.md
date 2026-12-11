@@ -32,7 +32,7 @@
 ## Установка и запуск
 
 ```bash
-git clone https://github.com
+git clone [https://github.com](https://github.com/m-l-martynova/CleaningData---ETL)
 cd CleaningData---ETL
 pip install -r requirements.txt
 python main.py
