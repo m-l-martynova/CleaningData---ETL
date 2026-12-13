@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import cast, Any
 
 import pandas as pd
-from PySide6.QtCore import QObject, Qt, QTimer, Slot
+from PySide6.QtCore import QObject, Qt, QTimer, Slot, QSignalBlocker
 from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QMessageBox, QPlainTextEdit,
                                QTableView, QAbstractItemView)
 from PySide6.QtGui import QUndoStack, QKeySequence, QUndoGroup, QCloseEvent
@@ -38,9 +38,9 @@ class MainController(QObject):
     SAVE_FILE_DICT = {"Excel": "(*.xlsx)", "CSV": "(*.csv)", "ODS": "(*.ods)"}
     # Словарь для вычисления обновления прогрессбара
     ENGINE_SPEED_MB_PER_SEC = {
-        'pyarrow': 180.0,       # CSV
-        'c': 60.0,              # CSV
-        'python': 20.0,         # CSV с обработкой плохих строк
+        'pyarrow': 100.0,       # CSV
+        'c': 40.0,              # CSV
+        'python': 10.0,         # CSV с обработкой плохих строк
         'calamine': 20.0,       # Универсальный быстрый движок для Excel (Rust)
         'pyxlsb': 30.0,         # Бинарный Excel (.xlsb)
         'xlrd': 25.0,           # Старый Excel (.xls)
@@ -161,8 +161,24 @@ class MainController(QObject):
         # При смене вкладки переключаем активный стек в QUndoGroup
         stack = self.undo_stacks_dict.get(sheet_name)
         # Если вкладок нет (index == -1), передастся None, и кнопки Undo/Redo сами станут серыми
-        if stack:
+        if stack is not None:
             self.undo_group.setActiveStack(stack)
+        else:
+            self.undo_group.setActiveStack(None)  # type: ignore[arg-type]
+
+    # Синхронизация вкладок
+    # =====================
+    def _sync_tab_info(self, index: int):
+        self._current_idx_tabs = index
+        # Блокируем сигналы второго таба, чтобы он не вызывал обратное переключение
+        with QSignalBlocker(self.view.tabInfo):
+            self.view.tabInfo.setCurrentIndex(index)
+
+    def _sync_tab_data(self, index: int):
+        self._current_idx_tabs = index
+        # Блокируем сигналы первого таба, чтобы избежать рекурсии
+        with QSignalBlocker(self.view.tabData):
+            self.view.tabData.setCurrentIndex(index)
 
     # Закрытие вкладки tabData
     # ========================
@@ -176,22 +192,6 @@ class MainController(QObject):
             self.undo_group.removeStack(stack)
         clear_table(cur_table)
         self.view.tabData.removeTab(index)
-
-    # Синхронизация вкладок
-    # =====================
-    def _sync_tab_info(self, index: int):
-        self._current_idx_tabs = index
-        # Блокируем сигналы второго таба, чтобы он не вызывал обратное переключение
-        self.view.tabInfo.blockSignals(True)
-        self.view.tabInfo.setCurrentIndex(index)
-        self.view.tabInfo.blockSignals(False)
-
-    def _sync_tab_data(self, index: int):
-        self._current_idx_tabs = index
-        # Блокируем сигналы первого таба, чтобы избежать рекурсии
-        self.view.tabData.blockSignals(True)
-        self.view.tabData.setCurrentIndex(index)
-        self.view.tabData.blockSignals(False)
 
     # endregion
 
@@ -362,12 +362,13 @@ class MainController(QObject):
                             if df_fixed is not None and not df_fixed.empty and cur_table is not None:
                                 # Объединяем основной датафрейм с исправленными строками
                                 cur_model = cast(DataToPandas, cur_table.model())
+                                count_rows_fixed = df_fixed.shape[0]
+                                cur_ptxt_info.appendPlainText(f'После исправления битых добавлено строк: {count_rows_fixed}.')
                                 # Создаем команду добавления строк
                                 cmd = UndoRedoAddRows(
                                                       cur_model,
                                                       df_fixed,
                                                       description=f"Добавление исправленных битых строк ({df_fixed.shape[0]})",
-                                                      info_widget=cur_ptxt_info,
                                                       )
                                 if stack is not None:
                                     stack.push(cmd)
@@ -393,7 +394,6 @@ class MainController(QObject):
         # Определяем ширину для таблиц
         self.width_table = self.view.width() - self.view.frRight.width() - 20
 
-        # Определяем тип файла
         extension: str = self.LOAD_FILE_DICT[self.view.cbFileType.currentText()]
         if self.app_config.common.open_last_dir:
             default_dir = self.app_config.common.last_dir
@@ -525,7 +525,7 @@ class MainController(QObject):
                 else:
                     # Если файл большой
                     speed = self.ENGINE_SPEED_MB_PER_SEC.get(engine, 10.0)
-                    estimated_seconds = int(max(0.4, file_size_mb / speed) * 5)
+                    estimated_seconds = int(max(0.4, file_size_mb / speed)) * 10
                     self.view.statusbar.showMessage(f'Примерное время загрузки {estimated_seconds} сек')
                     # ПОКАЗЫВАЕМ ПРОГРЕССБАР И ЗАПУСКАЕМ ПОТОК
                     self.status_load.setVisible(True)
@@ -567,6 +567,12 @@ class MainController(QObject):
         cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
         if cur_table is None:
             return
+
+        if self.thread_save is not None and self.thread_save.isRunning():
+            msb = create_dialog_question(self.view, 'Текущий процесс сохранения не завершен. Продолжить?')
+            msb.setDefaultButton(QMessageBox.StandardButton.Cancel)
+            if  msb.exec() == QMessageBox.StandardButton.Cancel:
+                return
 
         file_filter = ";;".join(f"{name} {ext}" for name, ext in self.SAVE_FILE_DICT.items())
 
@@ -647,7 +653,9 @@ class MainController(QObject):
             else:
                 # Если файл большой
                 speed = speed = self.ENGINE_SPEED_MB_PER_SEC.get(engine, 20.0)
-                estimated_seconds = int(max(0.4, file_size_mb / speed) * 5)
+                estimated_seconds = int(max(0.4, file_size_mb / speed))
+                if file_ext != '.csv':
+                    estimated_seconds = estimated_seconds*5
                 self.view.statusbar.showMessage(f'Примерное время загрузки {estimated_seconds} сек')
                 # ПОКАЗЫВАЕМ ПРОГРЕССБАР И ЗАПУСКАЕМ ПОТОК
                 self.status_save.setVisible(True)

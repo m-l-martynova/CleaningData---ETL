@@ -3,8 +3,8 @@ import traceback
 from collections.abc import Callable
 
 
-# region Целевая функция дочернего процесса
-# =========================================
+# region Целевая функция дочернего процесса (ИИ Google)
+# =====================================================
 
 def _process_target(conn, fn: Callable, args: tuple, kwargs: dict) -> None:
     """Выполняет функцию в изолированном процессе и отправляет результат в Pipe."""

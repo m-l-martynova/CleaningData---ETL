@@ -1,7 +1,9 @@
 from typing import cast
+
 from PySide6.QtWidgets import QMainWindow, QDialog, QListView, QVBoxLayout, QAbstractItemView
 from PySide6.QtCore import Signal, QRegularExpression
 from PySide6.QtGui import QRegularExpressionValidator, QCloseEvent
+
 from ui_main import Ui_MainWindow
 from ui_preview import Ui_DialogPreview
 from ui_dialog_simple_template import Ui_DialogSimpleTemplate
@@ -22,6 +24,7 @@ class MainView(QMainWindow, Ui_MainWindow):
     def closeEvent(self, event: QCloseEvent) -> None:
         # Отправляем событие в контроллер, но НЕ вызываем здесь event.accept()
         self.window_closing.emit(event)
+
 
 # Загрузка файлов Excel и CSV
 class DialogPreviewView(QDialog, Ui_DialogPreview):
@@ -46,6 +49,7 @@ class DialogChoiceSheets(QDialog, Ui_DialogSimpleTemplate):
         layout.addWidget(self.lstvChoice)
         self.lbCaptionMainControl.setText('Укажите один или несколько листов:')
 
+
 # Настройки
 class DialogSettings(QDialog, Ui_DialogSettings):
     def __init__(self, parent=None):
@@ -56,13 +60,15 @@ class DialogSettings(QDialog, Ui_DialogSettings):
         self.count_rows_preview.setValidator(validator)
         self.count_rows.setValidator(validator)
 
-# Ручное редактирование строки
+
+# Ручное редактирование строки или битых строк
 class DialogEditRow(QDialog, Ui_DialogEditRow):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setupUi(self)
 
-# Просмотр таблицы битых строк CSV после попытки исправления
+
+# Редактор битых строк
 class DialogFixedBadLinesView(QDialog, Ui_FixedBadLines):
     def __init__(self, parent=None):
         super().__init__(parent)

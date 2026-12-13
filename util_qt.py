@@ -1,16 +1,17 @@
-import pandas as pd
 import gc
+
+import pandas as pd
 from PySide6.QtGui import QPalette, QUndoStack
 from PySide6.QtCore import QAbstractProxyModel
 from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QLayout, QApplication,
                                QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit, QMessageBox,
                                QAbstractItemView)
+
 from data_to_pandas import DataToPandas
 
 
-#############################################################
-# Выравнивание колонок для таблиц с листами Excel в tabData #
-#############################################################
+# Выравнивание колонок для таблиц с листами Excel в tabData
+# =========================================================
 def set_equal_interactive_columns(table: QTableView, col_count: int, width: int):
     header = table.horizontalHeader()
     # Убираем авто-растяжение последней колонки
@@ -24,10 +25,9 @@ def set_equal_interactive_columns(table: QTableView, col_count: int, width: int)
     # Включаем интерактивный режим для мыши
     header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
 
-######################################
-# Подгонка размеров диалогового окна #
-# по размерам главного окна          #
-######################################
+
+# Подгонка размеров диалогового окна по размерам главного окна
+# ============================================================
 def customize_window_size(parent: QWidget, dialog_view: QDialog, percent_width: int | None = None, percent_height: int | None = None):
     # если проценты None, то диалоговое окно почти поразмерам родительского
     main_size = parent.geometry()
@@ -45,9 +45,9 @@ def customize_window_size(parent: QWidget, dialog_view: QDialog, percent_width: 
         y = main_size.y() + 10
     dialog_view.setGeometry(x, y, w, h)
 
-################################
-# Передача данных в QTableView #
-################################
+
+# Передача данных в QTableView
+# ============================
 def set_model_to_table(df: pd.DataFrame, width_table: int, undo_stack: QUndoStack | None = None) -> QTableView | None:
     cur_model = DataToPandas(df, undo_stack=undo_stack)
     cur_table = QTableView()
@@ -73,9 +73,9 @@ def set_model_to_table(df: pd.DataFrame, width_table: int, undo_stack: QUndoStac
     cur_table.setStyleSheet("QHeaderView::section { font-weight: bold; }")
     return cur_table
 
-##############################
-# Получить таблицу с вкладки #
-##############################
+
+# Получить таблицу с вкладки
+# ==========================
 def get_current_table(tab_widget: QTabWidget, idx: int) -> QTableView | None:
     tab = tab_widget.widget(idx)
     if tab is None:
@@ -84,10 +84,8 @@ def get_current_table(tab_widget: QTabWidget, idx: int) -> QTableView | None:
         return tab
     return tab.findChild(QTableView)
 
-###############################
-# Очистка данных в QTableView #
-# (после больших файлов)      #
-###############################
+# Очистка данных в QTableView (после больших файлов)
+# ==================================================
 def clear_table(table: QTableView | None) -> None:
     #Безопасно отвязывает модель (включая прокси-модели), очищает DataFrame и освобождает память.
     if table is None:
@@ -114,6 +112,7 @@ def clear_table(table: QTableView | None) -> None:
         if hasattr(model, "deleteLater") and model.parent() is None:
             model.deleteLater()
 
+
 def clear_tabwidget(tab_widget: QTabWidget):
     if tab_widget.count() == 0:
         return
@@ -133,10 +132,8 @@ def clear_tabwidget(tab_widget: QTabWidget):
     gc.collect()
 
 
-####################################
-# Массово включает или выключает   #
-# все элементы управления на форме #
-####################################
+# Массово включает или выключает все элементы управления на форме
+# ===============================================================
 def set_enabled_controls(parent: QWidget, enabled: bool):
     # Перечисляем основные типы интерактивных виджетов
     control_types = (QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit)
@@ -146,9 +143,8 @@ def set_enabled_controls(parent: QWidget, enabled: bool):
             widget.setEnabled(enabled)
 
 
-###############################################
-# Получаем список выделенных строк QTableView #
-###############################################
+# Получаем список выделенных строк QTableView
+# ===========================================
 def get_selected_rows(cur_table:  QTableView) -> list | None:
     # специальный контейнер QModelIndexList
     # (типа списка объектов QModelIndex)
@@ -158,9 +154,8 @@ def get_selected_rows(cur_table:  QTableView) -> list | None:
     return sorted({idx.row() for idx in selected_indexes})
 
 
-#################################################
-# Получаем список выделенных колонок QTableView #
-#################################################
+# Получаем список выделенных колонок QTableView
+# =============================================
 def get_selected_cols(cur_table:  QTableView) -> list | None:
     selected_indexes = cur_table.selectionModel().selectedColumns()
     if not selected_indexes:
@@ -168,9 +163,8 @@ def get_selected_cols(cur_table:  QTableView) -> list | None:
     return sorted({idx.column() for idx in selected_indexes})
 
 
-########################################################
-# Создаем стандартный диалог подтверждение OK | Cancel #
-########################################################
+# Создаем стандартный диалог подтверждение OK | Cancel
+# ====================================================
 def create_dialog_question(parent: QWidget, text: str) -> QMessageBox:
     msg_box = QMessageBox(parent)
     msg_box.setWindowTitle("Подтверждение")
@@ -183,11 +177,11 @@ def create_dialog_question(parent: QWidget, text: str) -> QMessageBox:
     cancel_button.setText("Отмена")
     return msg_box
 
-##############################################
-# Полностью удаляет все виджеты, спейсеры    #
-# и вложенные компоновщики из любого QLayout #
-##############################################
+
+# Очистка QLayout
+# ===============
 def clear_layout(layout: QLayout | None) -> None:
+    """Полностью удаляет все виджеты, спейсеры и вложенные компоновщики из любого QLayout."""
     if layout is None:
         return
     while layout.count():

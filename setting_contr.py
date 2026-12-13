@@ -7,8 +7,8 @@ from configs import AppConfig
 
 
 # region Контроллер настроек
-#####################################
-#####################################
+# ==========================
+
 class DialogSettingsController(QObject):
     WIDGET_TYPES = (QCheckBox, QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox)
     ENGINE_LOAD_DICT = {
@@ -43,10 +43,8 @@ class DialogSettingsController(QObject):
         self.view.btnOK.clicked.connect(self.on_ok_clicked)
         self.view.btnCancel.clicked.connect(self.on_cancel_clicked)
 
-
-    #################################################
-    # Загружаем данные в виджеты из объекта конфига #
-    #################################################
+    # Загружаем данные в виджеты из объекта конфига
+    # =============================================
     def load_config_to_widgets(self, container: QWidget, config_obj: object) -> None:
         for widget in container.findChildren(QWidget):
             if not isinstance(widget, self.WIDGET_TYPES):
@@ -76,10 +74,8 @@ class DialogSettingsController(QObject):
         self.view.chb_count_rows.setChecked(not self.app_config.parser.count_rows)
         self.on_chb_count_rows_toggled(self.view.chb_count_rows.isChecked())
 
-
-    ###################################
-    # Сохраняем настройки из виджетов #
-    ###################################
+    # Сохраняем настройки из виджетов
+    # ===============================
     def save_widgets_to_config(self, container: QWidget, config_obj: object) -> None:
         for widget in container.findChildren(QWidget):
             if not isinstance(widget, self.WIDGET_TYPES):
@@ -102,17 +98,13 @@ class DialogSettingsController(QObject):
 
             setattr(config_obj, name, value)
 
-
-    #######################
-    # Получаем app_comfig #
-    #######################
+    # Получаем app_comfig
+    # ===================
     def get_app_config(self) -> AppConfig:
         return self.app_config
 
-
-    ##########################################
-    # Заполняем QComboBox вариантами движков #
-    ##########################################
+    # Заполняем QComboBox вариантами движков
+    # ======================================
     def init_engine_parser_combos(self, container: QWidget) -> None:
         for combo in container.findChildren(QComboBox):
             ext = combo.objectName().replace("_engine", "")
@@ -120,17 +112,18 @@ class DialogSettingsController(QObject):
                 combo.clear()
                 combo.addItems(self.ENGINE_LOAD_DICT[ext])
 
+# endregion
 
-    ########################################################
-    # Обработчк чекбокса Использовать движки по умолчанию #
-    ########################################################
+    # region Кнопки и др.
+
+    # Чекбокс Использовать движки по умолчанию
+    # ========================================
     def on_use_engines_default_toggled(self, checked: bool):
         for combo in self.view.frEngine.findChildren(QComboBox):
             combo.setEnabled(not checked)
 
-    #############################################
-    # Обработчки чекбоксов про количество строк #
-    #############################################
+    # Чекбоксы про количество строк
+    # =============================
     def on_chb_count_rows_preview_toggled(self, checked: bool):
         self.view.count_rows_preview.setEnabled(not checked)
         if checked:
@@ -141,9 +134,8 @@ class DialogSettingsController(QObject):
         if checked:
             self.view.count_rows.setText('')
 
-    ###############
-    # Выбор папки #
-    ###############
+    # Выбор папки
+    # ===========
     def on_choice_folder(self):
         btn = self.sender()
         if not isinstance(btn, QPushButton):
@@ -156,10 +148,8 @@ class DialogSettingsController(QObject):
         if link_edit and folder:
             link_edit.setText(folder)
 
-
-    ########################
-    # Обработчик кнопки OK #
-    ########################
+    # Кнопка OK
+    # =========
     def on_ok_clicked(self):
         try:
             self.save_widgets_to_config(self.view.sheetParsing, self.app_config.parser)
@@ -170,9 +160,9 @@ class DialogSettingsController(QObject):
         except Exception as e:
             QMessageBox.critical(self.view, 'Ошибка', f'При сохранении настроек произошла ошибка:\n{e}')
 
-
-    ############################
-    # Обработчик кнопки Cancel #
-    ############################
+    # Кнопка Cancel
+    # =============
     def on_cancel_clicked(self):
         self.view.reject()
+
+    # endregion

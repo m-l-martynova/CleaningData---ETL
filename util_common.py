@@ -8,16 +8,14 @@ from collections.abc import Mapping
 from typing import Any
 
 
-###############################
-# Определяем расширение файла #
-###############################
+# Определяем расширение файла
+# ===========================
 def get_extension(file_path: str) -> str:
     return Path(file_path).suffix.lower()
 
 
-##############################################
-# Проверяем что последовательность не пустая #
-##############################################
+# Проверяем что последовательность не пустая
+# ==========================================
 def all_values_non_empty(
                           data: Mapping[Any, Any],
                           expected_type: type | tuple[type, ...] = list,
@@ -28,9 +26,8 @@ def all_values_non_empty(
     )
 
 
-#################################
-# Формируем сообщение об ошибке #
-#################################
+# Формируем сообщение об ошибке
+# =============================
 def format_read_error(err: Exception, file_path: str, engine: str) -> str:
     ext = get_extension(file_path) if file_path else ''
 
@@ -68,10 +65,9 @@ def format_read_error(err: Exception, file_path: str, engine: str) -> str:
     )
 
 
-############################################
-# Контекстный менеджер обертка             #
-# (для вычисления времени тяжелой функции) #
-############################################
+# Контекстный менеджер обертка
+# (для вычисления времени тяжелой функции)
+# ========================================
 @contextmanager
 def progress_timer(task_name: str = "Загрузка", verbose: bool = True, output_func: Callable[[str], None] = print):
     result = {"lead_time": 0.00}

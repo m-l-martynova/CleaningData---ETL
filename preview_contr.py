@@ -4,7 +4,7 @@ from views import DialogPreviewView
 
 import pandas as pd
 from PySide6.QtWidgets import QTableView, QMessageBox, QPlainTextEdit, QFrame, QVBoxLayout, QCheckBox
-from PySide6.QtCore import QItemSelectionModel, QObject
+from PySide6.QtCore import QItemSelectionModel, QObject, QSignalBlocker
 
 from data_to_pandas import DataToPandas
 from util_data import clear_df, DataConfig, get_data, get_info_sheet_text, create_rows_list, parse_bad_lines_list
@@ -62,15 +62,14 @@ class DialogPreviewController(QObject):
     def _sync_tab_info(self, index: int):
         self._current_idx_tabs = index
         # Блокируем сигналы второго таба, чтобы он не вызывал обратное переключение
-        self.view.tabInfo.blockSignals(True)
-        self.view.tabInfo.setCurrentIndex(index)
-        self.view.tabInfo.blockSignals(False)
+        with QSignalBlocker(self.view.tabInfo):
+            self.view.tabInfo.setCurrentIndex(index)
+
     def _sync_tab_data(self, index: int):
         self._current_idx_tabs = index
         # Блокируем сигналы первого таба, чтобы избежать рекурсии
-        self.view.tabData.blockSignals(True)
-        self.view.tabData.setCurrentIndex(index)
-        self.view.tabData.blockSignals(False)
+        with QSignalBlocker(self.view.tabData):
+            self.view.tabData.setCurrentIndex(index)
 
     # Получение текущего QPlainTextEdit с вкладки tabInfo
     # ===================================================

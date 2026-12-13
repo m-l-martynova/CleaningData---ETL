@@ -7,8 +7,8 @@ from PySide6.QtGui import QUndoStack
 from undo_redo import UndoRedoEditCell
 
 
-# region Модель для QTableView
-# ============================
+# region Модель для QTableView (ИИ Google)
+# ========================================
 
 class DataToPandas(QAbstractTableModel):
     def __init__(self, data: pd.DataFrame, undo_stack: QUndoStack | None = None, parent=None):
@@ -50,46 +50,20 @@ class DataToPandas(QAbstractTableModel):
     # ===============
     def setData(self, index: QModelIndex, value, role: int = Qt.ItemDataRole.EditRole) -> bool:
         """Записывает новое значение в ячейку DataFrame и обновляет таблицу."""
-
         if not index.isValid() or role != Qt.ItemDataRole.EditRole:
             return False
+
         row = index.row()
         col = index.column()
-        col_dtype = self._data.dtypes.iloc[col]
-        str_val = str(value).strip()
-        is_empty = str_val == "" or str_val.lower() in ("nan", "none", "nat", "<na>")
+
         try:
-            num_str = str_val.replace(" ", "").replace("\xa0", "").replace(",", ".")
-            # Целые числа (int64, Int64 и т.д.)
-            if pd.api.types.is_integer_dtype(col_dtype):
-                if is_empty:
-                    converted = pd.NA if isinstance(col_dtype, pd.api.extensions.ExtensionDtype) else 0
-                else:
-                    converted = int(float(num_str))
-            # Дробные числа (float64 и т.д.)
-            elif pd.api.types.is_float_dtype(col_dtype):
-                converted = np.nan if is_empty else float(num_str)
-            # Даты и время (datetime64)
-            elif pd.api.types.is_datetime64_any_dtype(col_dtype):
-                converted = pd.NaT if is_empty else pd.to_datetime(str_val, dayfirst=True, format="mixed")
-            # Логический тип (bool)
-            elif pd.api.types.is_bool_dtype(col_dtype):
-                if is_empty:
-                    converted = False
-                elif str_val.lower() in ("true", "1", "да", "yes"):
-                    converted = True
-                elif str_val.lower() in ("false", "0", "нет", "no"):
-                    converted = False
-                else:
-                    return False
-            # Текст / object / string
-            else:
-                converted = np.nan if is_empty else str(value)
+            converted = self.convert_cell_value(col, value)
         except (ValueError, TypeError, OverflowError):
             # Если ввели некорректное значение (например, текст в дату или число), отменяем запись
             return False
 
         old_val = self._data.iat[row, col]
+
         # Защита от пустых записей в стек (если пользователь открыл ячейку и нажал Enter, ничего не меняя)
         old_is_na = pd.isna(old_val)
         new_is_na = pd.isna(converted)
@@ -153,14 +127,84 @@ class DataToPandas(QAbstractTableModel):
     # region Пользовательские функции
     # ===============================
 
+    # Конвертация данных
+    # ===================
+    def convert_cell_value(self, col: int, value):
+        """Приводит значение к типу столбца DataFrame. Выбрасывает ValueError при ошибке."""
+        col_dtype = self._data.dtypes.iloc[col]
+        str_val = str(value).strip()
+        is_empty = str_val == "" or str_val.lower() in ("nan", "none", "nat", "<na>")
+        num_str = str_val.replace(" ", "").replace("\xa0", "").replace(",", ".")
+
+        if pd.api.types.is_integer_dtype(col_dtype):
+            if is_empty:
+                return pd.NA if isinstance(col_dtype, pd.api.extensions.ExtensionDtype) else 0
+            return int(float(num_str))
+
+        if pd.api.types.is_float_dtype(col_dtype):
+            return np.nan if is_empty else float(num_str)
+
+        if pd.api.types.is_datetime64_any_dtype(col_dtype):
+            return pd.NaT if is_empty else pd.to_datetime(str_val, dayfirst=True, format="mixed")
+
+        if pd.api.types.is_bool_dtype(col_dtype):
+            if is_empty or str_val.lower() in ("false", "0", "нет", "no"):
+                return False
+            if str_val.lower() in ("true", "1", "да", "yes"):
+                return True
+            raise ValueError("Некорректное логическое значение")
+
+        return np.nan if is_empty else str(value)
+
     # Перерисовка таблицы при изменении DataFrame
     # ===========================================
-    def update_data(self, new_df: pd.DataFrame):
+    def update_data(self, new_df: pd.DataFrame) -> None:
+        """Полностью заменяет DataFrame модели и обновляет представление."""
         self.beginResetModel()
         self._data = new_df
-        if self.undo_stack is not None:
-            self.undo_stack.clear()
         self.endResetModel()
+
+    # Добавление строк к конец (для undo-redo)
+    # ========================================
+    def append_dataframe(self, new_rows_df: pd.DataFrame) -> None:
+        """Добавляет строки в конец DataFrame без сброса всей модели."""
+        if new_rows_df.empty:
+            return
+
+        first = len(self._data)
+        last = first + len(new_rows_df) - 1
+
+        # Сообщаем представлению (QTableView), какие именно индексы появятся
+        self.beginInsertRows(QModelIndex(), first, last)
+        try:
+            rows_to_add = new_rows_df.copy()
+            rows_to_add.columns = self._data.columns[:len(rows_to_add.columns)]
+            self._data = pd.concat([self._data, rows_to_add], ignore_index=True)
+        finally:
+            self.endInsertRows()
+
+    # Удаление строк в конце (undo-redo)
+    # ==================================
+    def remove_rows_from(self, start_row: int, old_dtypes: dict | None = None) -> None:
+        """Удаляет все строки начиная с start_row до конца таблицы."""
+        total_rows = len(self._data)
+        if start_row >= total_rows:
+            return
+
+        first = start_row
+        last = total_rows - 1
+
+        # Сообщаем представлению, какие строки будут удалены
+        self.beginRemoveRows(QModelIndex(), first, last)
+        try:
+            reverted_df = self._data.iloc[:start_row].copy()
+            if old_dtypes:
+                for col, dtype in old_dtypes.items():
+                    if col in reverted_df.columns and reverted_df[col].dtype != dtype:
+                        reverted_df[col] = reverted_df[col].astype(dtype)
+            self._data = reverted_df
+        finally:
+            self.endRemoveRows()
 
     # Пользовательское удаление строк из таблицы
     # ==========================================
