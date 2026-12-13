@@ -586,24 +586,35 @@ class MainController(QObject):
             self.app_config.common.last_dir = str(Path(self.file_path).parent)
             self.app_config.save_to_json
 
-        file_ext = os.path.splitext(file_path)[1].lower()
+        file_ext = get_extension(file_path)
 
         sheets_dict: dict[str, pd.DataFrame] = {}
         CHUNK_SIZE = 1048500
-        for i in range(self.view.tabData.count()):
-            sheet_name = self.view.tabData.tabText(i)
-            cur_table = cast(QTableView, self.view.tabData.widget(i))
-            if cur_table is not None and cur_table.model() is not None:
+        if file_ext in ('.xlsx', '.ods'):
+            for i in range(self.view.tabData.count()):
+                sheet_name = self.view.tabData.tabText(i)
+                cur_table = cast(QTableView, self.view.tabData.widget(i))
+                if cur_table is not None and cur_table.model() is not None:
+                    cur_model = cast(DataToPandas, cur_table.model())
+                    if cur_model.rowCount() < CHUNK_SIZE:
+                        sheets_dict[sheet_name] = cur_model._data
+                    else:
+                        # Если в таблице строк больше CHUNK_SIZE
+                        for part_num, start_row in enumerate(range(0, cur_model.rowCount(), CHUNK_SIZE), start=1):
+                            chunk_df = cur_model._data.iloc[start_row : start_row + CHUNK_SIZE]
+                            # Имя листа в Excel не должно быть длиннее 31 символа
+                            cur_sheet_name = f"{sheet_name[:22]}_part{part_num}"
+                            sheets_dict[cur_sheet_name] = chunk_df
+        if file_ext == '.csv':
+            sheet_name = 'csv'
+            df = None
+            for i in range(self.view.tabData.count()):
+                cur_table = cast(QTableView, self.view.tabData.widget(i))
                 cur_model = cast(DataToPandas, cur_table.model())
-                if file_ext == '.csv' or cur_model.rowCount() < CHUNK_SIZE:
-                    sheets_dict[sheet_name] = cur_model._data
-                else:
-                    # Если в таблице строк больше CHUNK_SIZE
-                    for part_num, start_row in enumerate(range(0, cur_model.rowCount(), CHUNK_SIZE), start=1):
-                        chunk_df = cur_model._data.iloc[start_row : start_row + CHUNK_SIZE]
-                        # Имя листа в Excel не должно быть длиннее 31 символа
-                        cur_sheet_name = f"{sheet_name[:22]}_part{part_num}"
-                        sheets_dict[cur_sheet_name] = chunk_df
+                current_df = cur_model._data
+                df = pd.concat([df, current_df], ignore_index = True)
+            if df is not None:
+                sheets_dict[sheet_name] = df
         if not sheets_dict:
             QMessageBox.critical(self.view, 'Ошибка', 'Не удалось сформировать данные для сохранения.')
             return
@@ -635,7 +646,7 @@ class MainController(QObject):
                 self.on_save_finished(result_save)
             else:
                 # Если файл большой
-                speed = speed = self.ENGINE_SPEED_MB_PER_SEC.get(engine, 3.0)
+                speed = speed = self.ENGINE_SPEED_MB_PER_SEC.get(engine, 20.0)
                 estimated_seconds = int(max(0.4, file_size_mb / speed) * 5)
                 self.view.statusbar.showMessage(f'Примерное время загрузки {estimated_seconds} сек')
                 # ПОКАЗЫВАЕМ ПРОГРЕССБАР И ЗАПУСКАЕМ ПОТОК

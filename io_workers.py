@@ -2,28 +2,12 @@ import math
 import multiprocessing as mp
 import threading
 import time
-import traceback
 from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QObject, QThread, Signal
 
-
-# region Целевая функция дочернего процесса
-# =========================================
-
-def _process_target(conn, fn: Callable, args: tuple, kwargs: dict) -> None:
-    """Выполняет функцию в изолированном процессе и отправляет результат в Pipe."""
-    try:
-        result = fn(*args, **kwargs)
-        conn.send(("ok", result))
-    except Exception:
-        conn.send(("err", traceback.format_exc()))
-    finally:
-        conn.close()
-
-# endregion
-
+from process_target import _process_target
 
 # region Класс фонового воркера
 # =============================

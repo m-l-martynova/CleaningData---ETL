@@ -1,12 +1,12 @@
-from views import DialogSettings
-from configs import AppConfig
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import (QWidget, QCheckBox, QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox,
                                QMessageBox, QFileDialog, QPushButton, QLabel)
 
-#####################################
-#####################################
-## Контроллер настроек ##
+from views import DialogSettings
+from configs import AppConfig
+
+
+# region Контроллер настроек
 #####################################
 #####################################
 class DialogSettingsController(QObject):

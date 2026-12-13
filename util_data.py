@@ -1,5 +1,3 @@
-import xlrd
-import xlsxwriter
 import csv
 import os
 import warnings
@@ -14,6 +12,8 @@ from typing import Any, cast
 
 import pandas as pd
 import numpy as np
+import xlrd
+import xlsxwriter
 from odf.table import Table, TableRow, TableCell
 
 from configs import DataConfig, ParserConfig, SaveConfig
@@ -28,11 +28,6 @@ except ImportError:
 # Список значений CSV, которые нужно считать пустыми (NaN)
 CUSTOM_NA = ["", " ", "null", "NULL", "None", "nan", "NaN", "-", "N/A", "n/a"]
 
-
-# Определяем расширение файла
-# ===========================
-def get_extension(file_path: str) -> str:
-    return Path(file_path).suffix.lower()
 
 
 #####################################
@@ -57,7 +52,7 @@ def create_rows_list(model: DataToPandas, rows: list[int])-> list[list]:
 ########################################
 def get_excel_info(file_path: str, engine: str, search_dimension: bool) -> DataConfig:
     path = Path(file_path)
-    file_ext = get_extension(file_path)
+    file_ext = path.suffix.lower()
     try:
         if not path.exists():
             return DataConfig(review_status=False, message="Файл не найден или недоступен.")
@@ -679,19 +674,28 @@ def get_sheets_dict_for_big_excel(file_path: str, skip_hidden: bool = False,) ->
 # только для форматов ().xlsx и .xlsm)      #
 #############################################
 def get_xlsx_sheet_names_fast(file_path: str) -> tuple[dict[str, tuple[str, str]], bool]:
-    sheets_dict = {}
+    sheets_dict: dict[str, tuple[str, str]] = {}
     vba_macros = False
-    with zipfile.ZipFile(file_path, "r") as zf:
-        vba_macros = "xl/vbaProject.bin" in zf.namelist()
-        with zf.open("xl/workbook.xml") as f:
-            tree = ET.parse(f)
-            root = tree.getroot()
-            for elem in root.iter():
-                if elem.tag.endswith("sheet"):
-                    name = elem.attrib.get("name")
-                    if name:
-                        sheets_dict[name] = ('не определено', 'не определено')
+    try:
+        with zipfile.ZipFile(file_path, "r") as zf:
+            vba_macros = any(name.lower() == "xl/vbaproject.bin" for name in zf.namelist())
+            with zf.open("xl/workbook.xml") as f:
+                tree = ET.parse(f)
+                root = tree.getroot()
+                for elem in root.iter():
+                    if elem.tag == "sheet" or elem.tag.endswith("}sheet"):
+                        name = elem.attrib.get("name")
+                        if name:
+                            sheets_dict[name] = ("не определено", "не определено")
+    except (zipfile.BadZipFile, KeyError, ET.ParseError):
+        pass
+    # Если архив битый
+    if not sheets_dict:
+        with pd.ExcelFile(file_path) as xl:
+            sheets_dict = {str(sheet): ("не определено", "не определено") for sheet in xl.sheet_names}
+
     return sheets_dict, vba_macros
+
 
 ##########################################
 # Объединение словаря в единый датафрейм #
@@ -711,7 +715,7 @@ def save_data(sheets_dict: dict, save_config: SaveConfig) -> dict [str, Any]:
     result = {}
     result['file_path'] = file_path
     try:
-        ext = get_extension(file_path)
+        ext = Path(file_path).suffix.lower()
         if ext in (".xlsx", ".ods"):
             if engine == "xlsxwriter":
                 save_to_excel_xlsxwriter(sheets_dict, save_config)
