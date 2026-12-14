@@ -1,6 +1,8 @@
 import os
 from pathlib import Path
 from typing import cast, Any
+import io
+import csv
 
 import pandas as pd
 from PySide6.QtCore import QObject, Qt, QTimer, Slot, QSignalBlocker
@@ -306,7 +308,9 @@ class MainController(QObject):
 
             # Если ЕСТЬ БИТЫЕ СТРОКИ в файле CSV или ОШИБКИ в любом файле
             if bad_lines_list:
-                parse_dict = parse_bad_lines_list(bad_lines_list)
+                if cur_table is not None:
+                    cols_count = cur_table.horizontalHeader().count()
+                parse_dict = parse_bad_lines_list(bad_lines_list, cols_count)
                 msg = parse_dict['msg']
                 bad_lines = parse_dict['bad_lines']
 
@@ -320,10 +324,10 @@ class MainController(QObject):
                     msd = create_dialog_question(self.view, 'При импорте данных обнаружены битые строки. Попробовать исправить?')
                     result_msd = msd.exec()
                     if result_msd == QMessageBox.StandardButton.Ok:
-                        text = "\n".join(
-                                          self.data_config.csv_separator.join(nested)
-                                          for nested in bad_lines
-                                        )
+                        buf = io.StringIO()
+                        writer = csv.writer(buf, delimiter=self.data_config.csv_separator, lineterminator="\n", quoting=csv.QUOTE_MINIMAL)
+                        writer.writerows(bad_lines)
+                        text = buf.getvalue()
                         # Пробуем ИСПРАВИТЬ БИТЫЕ СТРОКИ (удаляем html-сущности)
                         bad_lines_fixed: dict | None = cleaning_html_text(text, self.data_config)
                         if bad_lines_fixed is None or bad_lines_fixed.get('data') is None:
@@ -525,7 +529,7 @@ class MainController(QObject):
                 else:
                     # Если файл большой
                     speed = self.ENGINE_SPEED_MB_PER_SEC.get(engine, 10.0)
-                    estimated_seconds = int(max(0.4, file_size_mb / speed)) * 10
+                    estimated_seconds = int(max(0.4, file_size_mb / speed)*10)
                     self.view.statusbar.showMessage(f'Примерное время загрузки {estimated_seconds} сек')
                     # ПОКАЗЫВАЕМ ПРОГРЕССБАР И ЗАПУСКАЕМ ПОТОК
                     self.status_load.setVisible(True)

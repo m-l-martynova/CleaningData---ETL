@@ -8,10 +8,9 @@ import re
 import html
 import io
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, cast, TextIO
 
 import pandas as pd
-import numpy as np
 import xlrd
 import xlsxwriter
 from odf.table import Table, TableRow, TableCell
@@ -272,7 +271,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
     usecols: list[int] | None = None
     min_cols_sheet_name: str | None = None
     # Список для битых строк или ошибок
-    bad_lines_list: list[list[Any]] = []
+    bad_lines_list = []
 
     # Если в предпросмотре стоит галочка Одинаковая структура у всех листов или Объединять листы
     if ( (data_config.same_structure or data_config.concat)
@@ -288,7 +287,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
                                          engine=engine, header=None, usecols=usecols, dtype=dtype) # type: ignore
         except Exception as e:
             msg = f'Exception: При чтении файла Excel движком {engine} произошла ошибка: {e}.'
-            bad_lines_list.append([msg])
+            bad_lines_list.append(msg)
 
         # ФОРМИРУЕМ ИТОГОВЫЙ СЛОВАРЬ
         for sheet_name, df in excel_sheets.items():
@@ -351,44 +350,77 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
             except (ValueError, ImportError, pd.errors.ParserError, *PYARROW_ERRORS) as e:
                 msg = (f'Exception: При чтении файла CSV движком pyarrow произошла ошибка:\n{e}.\n'
                       f'Выполнена попытка чтения движком python.')
-                bad_lines_list.append([msg])
+                bad_lines_list.append(msg)
                 engine = 'python'
                 data_config.engine = engine
-        if df is None:
-            # Если передан pyarrow с count_rows или любой другой неизвестный движок — берем 'c'
-            # Или попытка прочитать pyarrow не удалась
-            if engine != 'python':
-                engine = 'c'
+
+        if df is None and engine != 'python':
+            engine = 'c'
             try:
-                # Читаем с менеджером для перехвата ошибок от движка c
                 with warnings.catch_warnings(record=True) as caught_warnings:
                     warnings.simplefilter("always")
-                    df = pd.read_csv(file_path, sep=sep, encoding=encoding, header=None, nrows=count_rows, engine=engine, # type: ignore
-                        on_bad_lines=handle_bad_lines if engine == 'python' else 'warn',
-                        skip_blank_lines=True, # Игнорируем пустые строки (\n)
-                        skipinitialspace=True, # Убираем пробелы сразу после разделителя
-                        na_values=CUSTOM_NA, # Унифицируем пустые значения
+                    df = pd.read_csv(
+                        file_path,
+                        sep=sep,
+                        encoding=encoding,
+                        header=None,
+                        nrows=count_rows,
+                        engine='c',
+                        on_bad_lines='warn',
+                        skip_blank_lines=True,
+                        skipinitialspace=True,
+                        na_values=CUSTOM_NA,
                         keep_default_na=True,
-                        names=names,          # Список названий всех столбцов
-                        )
-                    # Отфильтровываем колонки (если они удалялись в предпросмотре)
-                    if usecols is not None:
-                        df = df[list(usecols)]
-            except Exception as e:
-                msg = f'Exception: При чтении файла CSV движком {engine} произошла ошибка: {e}.'
-                bad_lines_list.append([msg])
-            # Если движок 'c' поймал битые строки
-            if engine == 'c':
+                        names=names,
+                    )
+
                 for w in caught_warnings:
-                    msg = f'{str(w.message)}'
+                    msg = str(w.message)
                     if 'Skipping line' in msg:
-                        # Сохраняем структуру list[list[str]], как в движке python
-                        bad_lines_list.append([msg])
+                        bad_lines_list.append(msg)
+
+            except Exception as e:
+                # При ошибке кавычек или парсинга в 'c' — переключаемся на безопасный 'python'
+                msg = (
+                    f'Exception: При чтении файла CSV движком c произошла ошибка:\n{e}.\n'
+                    f'Выполнена попытка чтения движком python.'
+                )
+                bad_lines_list.append(msg)
+                engine = 'python'
+                data_config.engine = engine
+                df = None
+
+        # Читаем движком 'python' через защищённый поток _CleanQuotesStream
+        if df is None and engine == 'python':
+            try:
+                with open(file_path, encoding=encoding, errors='replace') as f:
+                    stream = cast(TextIO, _CleanQuotesStream(f, sep, bad_lines_list))
+                    df = pd.read_csv(
+                        stream,
+                        sep=sep,
+                        header=None,
+                        nrows=count_rows,
+                        engine='python',
+                        on_bad_lines=handle_bad_lines,
+                        skip_blank_lines=True,
+                        skipinitialspace=True,
+                        na_values=CUSTOM_NA,
+                        keep_default_na=True,
+                        names=names,
+                    )
+            except Exception as e:
+                msg = f'Exception: При чтении файла CSV движком python произошла ошибка: {e}.'
+                bad_lines_list.append(msg)
+
+        if usecols is not None and df is not None:
+            df = df[list(usecols)]
 
         if df is not None:
             df = clear_df(df)
+
         if df is None or df.empty:
             return {'bad_lines_list': bad_lines_list, 'data': {}, 'data_config': data_config}
+
         # Определяем точную размерность df (при загрузке всех данных)
         if count_rows is None:
             data_config.sheets_dict[file_name] = (df.shape[0], df.shape[1])
@@ -402,7 +434,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
 
 # region Разбор bad_lines_list
 # ============================
-def parse_bad_lines_list(bad_lines_list: list[list[Any]]) -> dict:
+def parse_bad_lines_list(bad_lines_list: list[list[Any]], cols_count: int | None = None) -> dict:
     """Разбор bad_lines_list на сообщения об ошибках и битые строки CSV."""
 
     messages: list[str] = []
@@ -415,6 +447,10 @@ def parse_bad_lines_list(bad_lines_list: list[list[Any]]) -> dict:
     for item in bad_lines_list:
         if isinstance(item, list):
             if item:
+                if cols_count and cols_count > 0:
+                    cur_cols_count = len(item)
+                    for _ in range(cur_cols_count):
+                        item.append('')
                 bad_lines.append(item)
             continue
         m = str(item).strip()
@@ -423,74 +459,11 @@ def parse_bad_lines_list(bad_lines_list: list[list[Any]]) -> dict:
         elif m.startswith(SKIP_PREFIX):
             m = (f'Возникла ошибка в строке {m.removeprefix(SKIP_PREFIX).strip()}.'
                     f'Рекомендуется загрузить файл CSV движком «python».\n')
-        messages.append(m)
+            messages.append(m)
     msg = '\n'.join(messages) if messages else ''
 
     return {'msg': msg, 'bad_lines': bad_lines}
 
-# region Очищаем csv
-# ==================
-def cleaning_html_text(text: str, data_config: DataConfig) -> dict | None:
-    """Очищаем csv текст, содержащий html сущности (для редактора битых строк)."""
-
-    if not isinstance(text, str) or not text.strip():
-        return None
-    sep = data_config.csv_separator
-    file_name = data_config.file_name
-
-    # Получаем список колонок в изначальном виде
-    columns_list = data_config.columns.get(data_config.file_name)
-    names=columns_list if columns_list else None
-    # Получаем список колонок при загрузке
-    usecols = None
-    if data_config.columns_load:
-        # Если пользователь в окне предпросмотра удалял колонки
-        _, usecols = next(iter(data_config.columns_load.items()))
-
-    # Убираем HTML-сущности
-    previous_text = None
-    while text != previous_text:
-        previous_text = text
-        text = html.unescape(text)
-    #Заменяем неразрывные пробелы (появляются после &nbsp;) на обычные
-    text = text.replace('\xa0', ' ')
-    # Удаляем HTML-теги
-    text = re.sub(r'<[^>]+>', ' ', text)
-    # Убираем лишние пробелы и табы, но сохраняем переносы строк (\n)
-    text = re.sub(r'[ \t]+', ' ', text)
-    # Убираем пустые строки, если они появились после удаления тегов
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    clean_text = '\n'.join(lines)
-
-    # Перехватываем битые строки
-    bad_lines_list: list[list[str]] = []
-    def handle_bad_lines(bad_line: list) -> None:
-        bad_lines_list.append(bad_line)
-        return None
-
-    # Читаем очищенный текст
-    df = pd.read_csv(
-        io.StringIO(clean_text),
-        sep=sep, header=None,
-        engine='python',
-        on_bad_lines=handle_bad_lines,
-        na_values=CUSTOM_NA, # Унифицируем пустые значения
-        keep_default_na=True,
-        names=names,
-        quoting=3,
-    )
-    # Отфильтровываем колонки (если они удалялись в предпросмотре)
-    if usecols is not None:
-        df = df[list(usecols)]
-    if df is not None:
-        df = clear_df(df)
-        new_header_list = data_config.new_headers.get(file_name)
-        if new_header_list:
-            df.columns = new_header_list
-
-    return {'data': df, 'bad_lines_list': bad_lines_list}
-
-# endregion
 
 # region Сохранение в файл
 # ========================
@@ -525,6 +498,55 @@ def save_data(sheets_dict: dict, save_config: SaveConfig) -> dict [str, Any]:
 
 # region ИИ Google
 # ================
+
+
+class _CleanQuotesStream(io.TextIOBase):
+    """Потоковый файлоподобный объект с методами .read() и .readline() для pd.read_csv,
+    отсеивающий строки с непарными явными кавычками в bad_lines_list."""
+
+    def __init__(self, file_obj, sep: str, bad_lines: list):
+        self._file = file_obj
+        self._sep = sep
+        self._bad_lines = bad_lines
+        self._buffer = ""
+
+    def readable(self) -> bool:
+        return True
+
+    def readline(self, size: int = -1) -> str:
+        if self._buffer:
+            idx = self._buffer.find('\n')
+            if idx != -1:
+                line, self._buffer = self._buffer[:idx + 1], self._buffer[idx + 1:]
+                return line
+            line, self._buffer = self._buffer, ""
+            return line
+
+        while True:
+            line = self._file.readline(size)
+            if not line:
+                return ""
+            # Считаем только неэкранированные кавычки (игнорируем \")
+            unescaped_quotes = line.count('"')
+            if line.strip() and unescaped_quotes % 2 != 0:
+                self._bad_lines.append(line.rstrip('\r\n').split(self._sep))
+                continue
+            return line
+
+    def read(self, size: int | None = -1) -> str:
+        while size is None or size < 0 or len(self._buffer) < size:
+            line = self.readline()
+            if not line:
+                break
+            self._buffer += line
+
+        if size is None or size < 0:
+            res, self._buffer = self._buffer, ""
+            return res
+
+        res, self._buffer = self._buffer[:size], self._buffer[size:]
+        return res
+
 
 # Обзор файла данных CSV
 # ======================
@@ -875,30 +897,115 @@ def convert_string_to_dates(df: pd.DataFrame) -> pd.DataFrame:
 # Очистка DataFrame
 # =================
 def clear_df(df: pd.DataFrame, drop_empty_cols: bool = True) -> pd.DataFrame:
-    df = df.copy()
-
-    for i in range(df.shape[1]):
-        series = df.iloc[:, i]
-        if not (
-            pd.api.types.is_object_dtype(series.dtype)
-            or pd.api.types.is_string_dtype(series.dtype)
-        ):
-            continue
-
-        cleaned = series.map(
-            lambda x: " ".join(x.split()) if isinstance(x, str) else x
-        )
-        cleaned = cleaned.mask(cleaned.isna() | (cleaned == ""), np.nan)
-        df.iloc[:, i] = cleaned
+    for col in df.columns:
+        if not pd.api.types.is_numeric_dtype(df[col].dtype):
+            s = df[col].astype(str).where(df[col].notna(), "")
+            s = s.str.strip().str.replace(r"\s+", " ", regex=True)
+            df[col] = s.mask(s == "", pd.NA)
 
     df = df.dropna(how="all", axis=0)
-    if drop_empty_cols:
+    if drop_empty_cols and not df.empty:
         df = df.dropna(how="all", axis=1)
 
-    for i in range(df.shape[1]):
-        dtype = df.iloc[:, i].dtype
-        if pd.api.types.is_object_dtype(dtype) or pd.api.types.is_string_dtype(dtype):
-            df.iloc[:, i] = df.iloc[:, i].fillna("")
+    for col in df.columns:
+        if not pd.api.types.is_numeric_dtype(df[col].dtype):
+            df[col] = df[col].fillna("")
     # Перегружаем только индексы строк (колонки НЕ ТРОГАТЬ!)
-    df.reset_index(drop=True)
-    return df
+    return df.reset_index(drop=True)
+
+
+# Очищаем csv
+# ==================
+def cleaning_html_text(text: str, data_config: DataConfig) -> dict | None:
+    """Очищаем csv текст, содержащий html сущности (для редактора битых строк)."""
+
+    if not isinstance(text, str) or not text.strip():
+        return None
+    sep = data_config.csv_separator
+    file_name = data_config.file_name
+
+    # Получаем список колонок в изначальном виде
+    columns_list = data_config.columns.get(data_config.file_name)
+    # Получаем список колонок при загрузке
+    usecols = None
+    if data_config.columns_load:
+        # Если пользователь в окне предпросмотра удалял колонки
+        _, usecols = next(iter(data_config.columns_load.items()))
+
+    # Убираем HTML-сущности
+    previous_text = None
+    while text != previous_text:
+        previous_text = text
+        text = html.unescape(text)
+    #Заменяем неразрывные пробелы (появляются после &nbsp;) на обычные
+    text = text.replace('\xa0', ' ')
+    # Удаляем HTML-теги
+    text = re.sub(r'<[^>]+>', ' ', text)
+    # Убираем лишние пробелы и табы, но сохраняем переносы строк (\n)
+    text = re.sub(r'[ \t]+', ' ', text)
+    # Убираем пустые строки, если они появились после удаления тегов
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+
+    new_header_list = data_config.new_headers.get(file_name)
+
+    expected_cols = (
+        len(new_header_list)
+        if new_header_list
+        else (len(columns_list) if columns_list else None)
+    )
+
+    valid_rows: list[list[str]] = []
+    bad_lines_list: list[list[str]] = []
+
+    for line in lines:
+        # 1. Если в строке нечётное число кавычек — кавычки в ней битые!
+        # Не даём csv.reader склеивать колонки, сразу разбиваем по разделителю в bad_lines_list
+        if line.count('"') % 2 != 0:
+            row = line.split(sep)
+            # Убираем пустые хвосты справа, если нужно
+            if expected_cols is not None and len(row) > expected_cols:
+                while len(row) > expected_cols and not row[-1].strip():
+                    row.pop()
+            bad_lines_list.append(row)
+            continue
+        # 2. Если кавычки парные — парсим штатно через csv.reader
+        try:
+            row = next(
+                csv.reader(
+                    [line],
+                    delimiter=sep,
+                    quotechar='"',
+                    doublequote=True,
+                    #escapechar="\\",  # предполагаем, что кавычки экранируются только удвоением ""
+                    quoting=csv.QUOTE_MINIMAL,
+                )
+            )
+        except csv.Error:
+            bad_lines_list.append(line.split(sep))
+            continue
+        # Убираем пустые хвосты справа, если колонок больше ожидаемого (те самые ;;;;;;; в конце)
+        if expected_cols is not None and len(row) > expected_cols:
+            while len(row) > expected_cols and not row[-1].strip():
+                row.pop()
+        # Если после обрезки пустых хвостов колонок всё ещё больше нужного — строка битая
+        if expected_cols is not None and len(row) > expected_cols:
+            bad_lines_list.append(row)
+            continue
+        # Если строка короче нужного — дополняем пустыми строками до expected_cols
+        if expected_cols is not None and len(row) < expected_cols:
+            row.extend([""] * (expected_cols - len(row)))
+
+        valid_rows.append(row)
+
+    df = pd.DataFrame(valid_rows)
+    if not df.empty:
+        # Заменяем CUSTOM_NA на pd.NA перед clear_df
+        df = df.replace(list(CUSTOM_NA), pd.NA)
+        if usecols is not None:
+            df = df[list(usecols)]
+        df = clear_df(df, drop_empty_cols=False)
+        if new_header_list:
+            df.columns = new_header_list
+    return {'data': df, 'bad_lines_list': bad_lines_list}
+
+# endregion

@@ -11,7 +11,12 @@ from ui_settings import Ui_DialogSettings
 from ui_edit_row import Ui_DialogEditRow
 from ui_fixed_bad_lines import Ui_FixedBadLines
 
+
+# GUI из QT Designer
+# ==================
+
 # Главное окно
+# =============
 class MainView(QMainWindow, Ui_MainWindow):
     # Объявляем сигнал закрытия окна
     window_closing = Signal(QCloseEvent)
@@ -26,7 +31,8 @@ class MainView(QMainWindow, Ui_MainWindow):
         self.window_closing.emit(event)
 
 
-# Загрузка файлов Excel и CSV
+# Загрузка файлов
+# ===============
 class DialogPreviewView(QDialog, Ui_DialogPreview):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -36,7 +42,7 @@ class DialogPreviewView(QDialog, Ui_DialogPreview):
 
 
 # Выбор листов для загрузки файла Excel
-# (создается по шаблону, созданному в дизайнере)
+# =====================================
 class DialogChoiceSheets(QDialog, Ui_DialogSimpleTemplate):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -51,6 +57,7 @@ class DialogChoiceSheets(QDialog, Ui_DialogSimpleTemplate):
 
 
 # Настройки
+# =========
 class DialogSettings(QDialog, Ui_DialogSettings):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -62,6 +69,7 @@ class DialogSettings(QDialog, Ui_DialogSettings):
 
 
 # Ручное редактирование строки или битых строк
+# ============================================
 class DialogEditRow(QDialog, Ui_DialogEditRow):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -69,6 +77,7 @@ class DialogEditRow(QDialog, Ui_DialogEditRow):
 
 
 # Редактор битых строк
+# ====================
 class DialogFixedBadLinesView(QDialog, Ui_FixedBadLines):
     def __init__(self, parent=None):
         super().__init__(parent)
