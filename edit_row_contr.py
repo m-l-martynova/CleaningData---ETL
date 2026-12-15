@@ -2,7 +2,7 @@ from collections import defaultdict
 
 import pandas as pd
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt, QObject, Slot
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QMessageBox
+from PySide6.QtWidgets import QLabel, QVBoxLayout, QMessageBox, QHeaderView
 from PySide6.QtGui import QStandardItemModel, QStandardItem, QUndoStack
 
 from views import DialogEditRow
@@ -18,15 +18,14 @@ from undo_redo import UndoRedoEditRow
 class DialogEditRowController(QObject):
     """Редактирование в двух режимах: одна строка или список битых строк CSV."""
 
-    def __init__(self, dialog_view: DialogEditRow, row_index: QModelIndex, parent=None,
+    def __init__(self, dialog_view: DialogEditRow, row_index: QModelIndex | None, header: QHeaderView, parent=None,
                  sep: str | None = None, bad_lines: list [list] | None = None, mode: str = 'edit_row',
-                 undo_stack: QUndoStack | None = None, may_be_empty: bool = True):
+                 undo_stack: QUndoStack | None = None, may_be_empty: bool = True, edit_group: bool = False):
         super().__init__(parent)
         self.view = dialog_view
+        self.header: QHeaderView = header
         # edit_row - для редактирования строки в таблице, bad_lines - для редактирования битых строк
         self.mode: str = mode
-        # Сохраняем постоянный индекс строки (не сломается, если таблица обновится)
-        self.row_index: QPersistentModelIndex = QPersistentModelIndex(row_index)
         # Стек отмены
         self.undo_stack: QUndoStack | None = undo_stack
         # Разделитель для CSV строк из bad_lines_list
@@ -34,6 +33,11 @@ class DialogEditRowController(QObject):
         self.bad_lines_list: list [list] | None = bad_lines
         # Флаг - могут быть пустые поля (на переспективу расширения settings)
         self.may_be_empty: bool = may_be_empty
+        # Флаг - редактирование группы строк
+        self.edit_group: bool = edit_group
+        # Сохраняем постоянный индекс строки (не сломается, если таблица обновится)
+        if row_index is not None:
+            self.row_index: QPersistentModelIndex = QPersistentModelIndex(row_index)
 
         # Модель для данных QListViewTextDrag
         self.lstv_model = QStandardItemModel()
@@ -88,24 +92,27 @@ class DialogEditRowController(QObject):
     # Заполняем данные для разных режимов
     # ===================================
     def fill_data_row(self):
-        if not self.row_index.isValid():
+        if self.header is None:
             return
         self.columns_edits_dict.clear()
         self.source_data_list.clear()
         clear_layout(self.view.LayoutRight)
 
-        # Номер строки
-        row = self.row_index.row()
-        # Модель (данные) строки
-        model_row = self.row_index.model()
+        if self.row_index.isValid() and self.mode == 'edit_row':
+            # Номер строки
+            row = self.row_index.row()
+            # Модель (данные) строки
+            model_row = self.row_index.model()
         layout: QVBoxLayout = self.view.LayoutRight
+        # Модель заголовка
+        model = self.header.model()
 
-        for col in range(model_row.columnCount()):
-            cell_index = model_row.index(row, col)
+        for col in range(self.header.count()):
+            name_col = model.headerData(col, Qt.Orientation.Horizontal)
             if self.mode == 'edit_row':
+                cell_index = model_row.index(row, col)
                 value = str(model_row.data(cell_index, Qt.ItemDataRole.DisplayRole) or "")
-            header = model_row.headerData(col, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole)
-            label = QLabel(str(header))
+            label = QLabel(str(name_col))
             layout.addWidget(label)
             edit_idx = col if self.mode == 'bad_lines' else None
             line_edit = LineEditDropReplace(append_text=True, edit_idx=edit_idx)
@@ -118,6 +125,7 @@ class DialogEditRowController(QObject):
                 item = QStandardItem(value)
                 item.setEditable(False)
                 self.source_data_list.append(item)
+
         if self.mode == 'bad_lines':
             self.fill_bad_line(0)
         # Загружаем клоны в модель через метод Загрузить в список первоначальный вариант
@@ -344,10 +352,17 @@ class DialogEditRowController(QObject):
                         QMessageBox.critical(self.view, 'Ошибка', f'Строка {idx_bad_line+1} заполнена не до конца. '
                                                                   f'Строки должны быть заполнены полностью или пустыми.')
                         return
-            has_fixed = any(self.fixed_lines_dict.values())
-            if not has_fixed:
-                QMessageBox.warning(self.view, 'Предупреждение', 'Не исправлено ни одной строки.\nДля выхода без сохранения нажмите Отмена.')
-                return
+            if self.edit_group:
+                # Если редактируется группа, то нужно отредактировать всю группу
+                has_all_fixed = all(self.fixed_lines_dict.values())
+                if not has_all_fixed:
+                    QMessageBox.critical(self.view, 'Предупреждение', 'Исправлены не все строки.\nДля выхода без сохранения нажмите Отмена.')
+                    return
+            else:
+                has_fixed = any(self.fixed_lines_dict.values())
+                if not has_fixed:
+                    QMessageBox.critical(self.view, 'Предупреждение', 'Исправьте хотя бы одну строку.\nДля выхода без сохранения нажмите Отмена.')
+                    return
         self.view.accept()
 
     # Кнопка Cancel

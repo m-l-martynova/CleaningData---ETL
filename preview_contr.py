@@ -3,7 +3,7 @@ from typing import cast
 from views import DialogPreviewView
 
 import pandas as pd
-from PySide6.QtWidgets import QTableView, QMessageBox, QPlainTextEdit, QFrame, QVBoxLayout, QCheckBox
+from PySide6.QtWidgets import QTableView, QMessageBox, QPlainTextEdit, QFrame, QVBoxLayout, QCheckBox, QApplication
 from PySide6.QtCore import QItemSelectionModel, QObject, QSignalBlocker
 
 from data_to_pandas import DataToPandas
@@ -164,7 +164,7 @@ class DialogPreviewController(QObject):
                 if self.view.tabData.count() > 1:
                     self.view.chbSameStructure.setEnabled(True)
                     self.view.chbConcat.setEnabled(True)
-
+            QApplication.restoreOverrideCursor()
             # Если есть битые строки в файле CSV или ошибки
             if bad_lines_list:
                 parse_dict = parse_bad_lines_list(bad_lines_list)

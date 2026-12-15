@@ -434,7 +434,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
 
 # region Разбор bad_lines_list
 # ============================
-def parse_bad_lines_list(bad_lines_list: list[list[Any]], cols_count: int | None = None) -> dict:
+def parse_bad_lines_list(bad_lines_list: list[list[Any]]) -> dict:
     """Разбор bad_lines_list на сообщения об ошибках и битые строки CSV."""
 
     messages: list[str] = []
@@ -447,10 +447,6 @@ def parse_bad_lines_list(bad_lines_list: list[list[Any]], cols_count: int | None
     for item in bad_lines_list:
         if isinstance(item, list):
             if item:
-                if cols_count and cols_count > 0:
-                    cur_cols_count = len(item)
-                    for _ in range(cur_cols_count):
-                        item.append('')
                 bad_lines.append(item)
             continue
         m = str(item).strip()
@@ -916,11 +912,11 @@ def clear_df(df: pd.DataFrame, drop_empty_cols: bool = True) -> pd.DataFrame:
 
 # Очищаем csv
 # ==================
-def cleaning_html_text(text: str, data_config: DataConfig) -> dict | None:
+def cleaning_html_text(text: str, data_config: DataConfig) -> dict:
     """Очищаем csv текст, содержащий html сущности (для редактора битых строк)."""
 
     if not isinstance(text, str) or not text.strip():
-        return None
+        return {'data': None, 'bad_lines_list': []}
     sep = data_config.csv_separator
     file_name = data_config.file_name
 
@@ -948,11 +944,7 @@ def cleaning_html_text(text: str, data_config: DataConfig) -> dict | None:
 
     new_header_list = data_config.new_headers.get(file_name)
 
-    expected_cols = (
-        len(new_header_list)
-        if new_header_list
-        else (len(columns_list) if columns_list else None)
-    )
+    expected_cols = len(columns_list) if columns_list else None
 
     valid_rows: list[list[str]] = []
     bad_lines_list: list[list[str]] = []
@@ -983,7 +975,7 @@ def cleaning_html_text(text: str, data_config: DataConfig) -> dict | None:
         except csv.Error:
             bad_lines_list.append(line.split(sep))
             continue
-        # Убираем пустые хвосты справа, если колонок больше ожидаемого (те самые ;;;;;;; в конце)
+        # Убираем пустые хвосты справа, если колонок больше ожидаемого
         if expected_cols is not None and len(row) > expected_cols:
             while len(row) > expected_cols and not row[-1].strip():
                 row.pop()
@@ -991,9 +983,6 @@ def cleaning_html_text(text: str, data_config: DataConfig) -> dict | None:
         if expected_cols is not None and len(row) > expected_cols:
             bad_lines_list.append(row)
             continue
-        # Если строка короче нужного — дополняем пустыми строками до expected_cols
-        if expected_cols is not None and len(row) < expected_cols:
-            row.extend([""] * (expected_cols - len(row)))
 
         valid_rows.append(row)
 

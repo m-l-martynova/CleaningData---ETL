@@ -125,7 +125,7 @@ QTabWidget::pane {
             <bool>true</bool>
            </property>
            <property name="plainText">
-            <string>ptxtInfo</string>
+            <string/>
            </property>
           </widget>
          </item>
@@ -164,7 +164,7 @@ QTabWidget::pane {
                  <bool>true</bool>
                 </property>
                 <attribute name="buttonGroup">
-                 <string notr="true">buttonGroup</string>
+                 <string notr="true">rbtnGroup</string>
                 </attribute>
                </widget>
               </item>
@@ -177,7 +177,7 @@ QTabWidget::pane {
                  <bool>false</bool>
                 </property>
                 <attribute name="buttonGroup">
-                 <string notr="true">buttonGroup</string>
+                 <string notr="true">rbtnGroup</string>
                 </attribute>
                </widget>
               </item>
@@ -187,7 +187,7 @@ QTabWidget::pane {
                  <string>Исправленные строки</string>
                 </property>
                 <attribute name="buttonGroup">
-                 <string notr="true">buttonGroup</string>
+                 <string notr="true">rbtnGroup</string>
                 </attribute>
                </widget>
               </item>
@@ -197,7 +197,7 @@ QTabWidget::pane {
                  <string>Все загруженные битые строки</string>
                 </property>
                 <attribute name="buttonGroup">
-                 <string notr="true">buttonGroup</string>
+                 <string notr="true">rbtnGroup</string>
                 </attribute>
                </widget>
               </item>
@@ -207,12 +207,36 @@ QTabWidget::pane {
           </widget>
          </item>
          <item>
+          <widget class="QCheckBox" name="chbGroup">
+           <property name="enabled">
+            <bool>false</bool>
+           </property>
+           <property name="text">
+            <string>Загружать группами по количеству колонок</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QComboBox" name="cbGroup">
+           <property name="enabled">
+            <bool>false</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
           <widget class="QPushButton" name="btnEdit">
            <property name="enabled">
             <bool>true</bool>
            </property>
            <property name="text">
             <string>Редактировать</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="btnLoadSource">
+           <property name="text">
+            <string>Загрузить исходный вариант</string>
            </property>
           </widget>
          </item>
@@ -305,6 +329,6 @@ QTabWidget::pane {
  <resources/>
  <connections/>
  <buttongroups>
-  <buttongroup name="buttonGroup"/>
+  <buttongroup name="rbtnGroup"/>
  </buttongroups>
 </ui>

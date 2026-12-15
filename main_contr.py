@@ -277,6 +277,7 @@ class MainController(QObject):
                 cur_table = set_model_to_table(df, self.width_table, stack)
                 if cur_table is not None:
                     self.view.tabData.addTab(cur_table, str(sheet_name))
+                    cur_table.horizontalHeader
                     # Создание закладок для информации
                     cur_ptxt_info = QPlainTextEdit()
                     cur_ptxt_info.setReadOnly(True)
@@ -308,12 +309,9 @@ class MainController(QObject):
 
             # Если ЕСТЬ БИТЫЕ СТРОКИ в файле CSV или ОШИБКИ в любом файле
             if bad_lines_list:
-                if cur_table is not None:
-                    cols_count = cur_table.horizontalHeader().count()
-                parse_dict = parse_bad_lines_list(bad_lines_list, cols_count)
+                parse_dict = parse_bad_lines_list(bad_lines_list)
                 msg = parse_dict['msg']
                 bad_lines = parse_dict['bad_lines']
-
                 # Если при загрузке были пойманы ошибки
                 if msg:
                     QMessageBox.warning(self.view, 'Предупреждение', msg)
@@ -330,35 +328,17 @@ class MainController(QObject):
                         text = buf.getvalue()
                         # Пробуем ИСПРАВИТЬ БИТЫЕ СТРОКИ (удаляем html-сущности)
                         bad_lines_fixed: dict | None = cleaning_html_text(text, self.data_config)
-                        if bad_lines_fixed is None or bad_lines_fixed.get('data') is None:
-                            # Если НЕ УДАЛОСЬ ИСПРАВИТЬ ни одной битой строки (данный кусок не отлаживался)
-                            msd_raw_edit = create_dialog_question(self.view, ('Битые строки не удалось исправить.\n'
-                                                                              'Перейти в режим просмотра и ручного редактирования?'))
-                            if msd_raw_edit.exec() == QMessageBox.StandardButton.Ok:
-                                # Получаем словарь по результатам ручного исправления
-                                bad_lines_fixed: dict | None = self.show_edit_row(sep=self.data_config.csv_separator,
-                                                                                  bad_lines=bad_lines,
-                                                                                  mode='bad_lines')
-                                # Если в ручном режиме ничего не исправлено, то выходим
-                                if not bad_lines_fixed or not bad_lines_fixed.get('data'):
-                                    cur_ptxt_info.appendPlainText('Битые строки проигнорированы.')
-                                    return
-                        # Если удалось исправить хотя бы одну битую строку (программно или вручную)
                         # Показываем ДИАЛОГ Редактор битых строк
-                        if bad_lines_fixed:
-                            data_fixed: pd.DataFrame = bad_lines_fixed['data']
-                            new_bad_lines_list: list | None = bad_lines_fixed['bad_lines_list']
                         dialog_corrected_bad_lines_view = DialogFixedBadLinesView(parent=self.view)
                         dialog_corrected_bad_lines_contr = DialogFixedBadLinesController(dialog_corrected_bad_lines_view,
                                                                                           parent_width=self.view.width(),
                                                                                           data_config=self.data_config,
-                                                                                          df=data_fixed,
-                                                                                          bad_lines_list=bad_lines,
-                                                                                          new_bad_lines_list=new_bad_lines_list,
+                                                                                          bad_lines_list=bad_lines_list,
+                                                                                          source_data=bad_lines_fixed,
                                                                                           parent=dialog_corrected_bad_lines_view,
                                                                                          )
                         customize_window_size(self.view, dialog_corrected_bad_lines_view, percent_height=60)
-                        dialog_corrected_bad_lines_contr.show_data(len(bad_lines))
+                        dialog_corrected_bad_lines_contr.show_data()
                         result_dialog = dialog_corrected_bad_lines_view.exec()
                         # Если Редактор битых строк закрыт через OK
                         if result_dialog == QDialog.DialogCode.Accepted:
@@ -367,7 +347,6 @@ class MainController(QObject):
                                 # Объединяем основной датафрейм с исправленными строками
                                 cur_model = cast(DataToPandas, cur_table.model())
                                 count_rows_fixed = df_fixed.shape[0]
-                                cur_ptxt_info.appendPlainText(f'После исправления битых добавлено строк: {count_rows_fixed}.')
                                 # Создаем команду добавления строк
                                 cmd = UndoRedoAddRows(
                                                       cur_model,
@@ -379,6 +358,8 @@ class MainController(QObject):
                                 else:
                                     cmd.redo()
                                 df = cur_model._data
+                                cur_ptxt_info.appendPlainText(f'После исправления битых добавлено строк: {count_rows_fixed}.\n'
+                                                              f'Всего строк: {df.shape[0]}.')
                     # Если любой из диалогов закрыт через Cancel
                     if result_msd == QMessageBox.StandardButton.Cancel or result_dialog == QDialog.DialogCode.Rejected:
                         cur_ptxt_info.appendPlainText('Битые строки проигнорированы.')
@@ -473,6 +454,7 @@ class MainController(QObject):
                 # из обзора файла CSV
                 self.data_config = get_csv_info(self.file_path, parser_config=self.app_config.parser)
 
+            QApplication.restoreOverrideCursor()
             # Если файл пустой или не найден или self.data_config не инициализировался
             if self.data_config is not None:
                 if not self.data_config.review_status:
@@ -491,11 +473,9 @@ class MainController(QObject):
                 if not self.view.chbLoadAllSheets.isChecked():
                     dialog_choice_sheets = DialogChoiceSheets(parent=self.view)
                     dialog_choice_sheets_contr = DialogChoiceSheetsController(self.file_path, dialog_choice_sheets, self.data_config.sheets_dict)
-                    QApplication.restoreOverrideCursor()
                     result_dialog = dialog_choice_sheets.exec()
                     # Если РЕЗУЛЬТАТ РАБОТЫ ДИАЛОГА ВЫБОРА ЛИСТОВ = OK
                     if result_dialog == QDialog.DialogCode.Accepted:
-                        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
                         # Обновляем список листов в self.excel_config.sheets_dict
                         # (теперь в нем только выбранные листы, все листы в self.excel_config.all_sheets_dict)
                         self.data_config.sheets_dict = dialog_choice_sheets_contr.get_selected_sheets()
@@ -511,10 +491,13 @@ class MainController(QObject):
                                                           count_rows=self.app_config.parser.count_rows_preview,
                                                           parent=dialog_preview_veiw)
 
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            # Загружаем данные для предпросмотра
             dialog_preview_contr.load_data_preview()
+            QApplication.restoreOverrideCursor()
+
             # Подгонка ширины диалогового окна предпросмотра по ширине главного окна
             customize_window_size(self.view, dialog_preview_veiw)
-            QApplication.restoreOverrideCursor()
             result_dialog = dialog_preview_veiw.exec()
             # Если РЕЗУЛЬТАТ РАБОТЫ ДИАЛОГА ПРЕДПРОСМОТРА = OK
             if result_dialog == QDialog.DialogCode.Accepted:
@@ -725,6 +708,7 @@ class MainController(QObject):
                 dialog_edit_row.setWindowTitle('Редактирование битых строк')
             dialog_edit_row_contr = DialogEditRowController(dialog_edit_row,
                                                             row_index=current_index,
+                                                            header=cur_table.horizontalHeader(),
                                                             parent = dialog_edit_row,
                                                             sep = sep,
                                                             bad_lines = bad_lines,
