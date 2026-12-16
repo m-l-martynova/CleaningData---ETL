@@ -192,9 +192,19 @@ class DialogFixedBadLinesController(QObject):
                         df_fixed: pd.DataFrame = bad_lines_fixed['data']
                         # Список не исправленных в диалоге строк
                         not_fixed_list: list | None = bad_lines_fixed['bad_lines_list']
-                        # Переписываем список не исправленных строк (кроме редактирования группы)
+                        # Переопределяем список не исправленных строк (кроме редактирования группы)
                         if not self.view.chbGroup.isChecked():
-                            self.new_bad_lines_list = not_fixed_list if not_fixed_list else None
+                            # Переписываем
+                            if not self.view.rbEditFixed.isChecked():
+                                self.new_bad_lines_list = not_fixed_list if not_fixed_list else None
+                            # Дополняем для режима Исправленные строки
+                            elif self.view.rbEditFixed.isChecked() and not_fixed_list:
+                                self.new_bad_lines_list = (
+                                                           self.new_bad_lines_list+not_fixed_list
+                                                           if self.new_bad_lines_list
+                                                           else not_fixed_list
+                                                           )
+
                             not_fixed_count = len(self.new_bad_lines_list) if self.new_bad_lines_list else 0
 
                         if new_header_list:
@@ -232,7 +242,8 @@ class DialogFixedBadLinesController(QObject):
                                                                 f'исправлено строк: {df_fixed.shape[0]}, '
                                                                 f'осталось не исправленных строк: {not_fixed_count}.'
                                                             )
-                    self.fill_cb_group(self.new_bad_lines_list)
+                    if self.view.rbEditNotFixed.isChecked():
+                        self.fill_cb_group(self.new_bad_lines_list)
                 else:
                     self.view.ptxtInfo.appendPlainText(
                                                         f'Выполнено ручное редактирование строки {current_index.row()}.'

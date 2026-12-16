@@ -81,3 +81,5 @@ def progress_timer(task_name: str = "Загрузка", verbose: bool = True, ou
         result["lead_time"] = round(time.perf_counter() - start_perf, 2)
         if verbose:
             output_func(f"Операция: {task_name}, завершена! Время: {result['lead_time']} сек.")
+
+

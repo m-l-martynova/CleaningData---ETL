@@ -103,6 +103,8 @@ class DataToPandas(QAbstractTableModel):
                 return str(self._data.index[section])
         return super().headerData(section, orientation, role)
 
+    # endregion
+
     # Удаление колонок идущих подряд
     # ==============================
     def removeColumns(self, column: int, count: int, parent: QModelIndex | None = None) -> bool:
@@ -125,7 +127,6 @@ class DataToPandas(QAbstractTableModel):
     # endregion
 
     # region Пользовательские функции
-    # ===============================
 
     # Конвертация данных
     # ===================
@@ -266,5 +267,21 @@ class DataToPandas(QAbstractTableModel):
         self._df: pd.DataFrame = pd.concat([self._df, chunk_df], ignore_index=True)
         # Завершаем добавление строк (Qt обновляет скроллбар и отрисовывает новые строки)
         self.endInsertRows()
+
+    # Вставка строки по индексу
+    # =========================
+    def insert_row(self, idx: int, row_data: list) -> bool:
+        if idx < 0 or idx > self.rowCount():
+            return False
+
+        self.beginInsertRows(QModelIndex(), idx, idx)
+        try:
+            new_row = pd.DataFrame([row_data], columns=self._data.columns)
+            top_data = self._data.iloc[:idx]
+            bottom_data = self._data.iloc[idx:]
+            self._data = pd.concat([top_data, new_row, bottom_data], ignore_index=True)
+        finally:
+            self.endInsertRows()
+        return True
 
     # endregion

@@ -81,7 +81,7 @@ class UndoRedoAddRows(QUndoCommand):
         self,
         model,
         new_rows_df: pd.DataFrame,
-        description: str = "Добавление строк",
+        description: str = "Добавление строк в конец",
     ):
         super().__init__(description)
         self.model = model

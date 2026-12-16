@@ -17,7 +17,7 @@ from setting_contr import DialogSettingsController
 from edit_row_contr import DialogEditRowController
 from fixed_bad_lines_contr import DialogFixedBadLinesController
 from views import (DialogChoiceSheets, DialogPreviewView, MainView, DialogSettings, DialogEditRow,
-                   DialogFixedBadLinesView,)
+                   DialogFixedBadLinesView, DialogInsertRow,)
 from util_data import (get_csv_info, get_data, get_excel_info, get_info_data_config, parse_bad_lines_list,
                        save_data, cleaning_html_text,)
 from util_qt import (customize_window_size, set_model_to_table, clear_tabwidget, clear_table,
@@ -110,6 +110,8 @@ class MainController(QObject):
         self.view.actSaveToFile.triggered.connect(self.save_to_file)
         # Включить режим редактирования отдельной ячейки
         self.view.actModeEditCells.triggered.connect(self.mode_edit_cells)
+        # Вставить строку выше текущей
+        self.view.actInsertRowAbove.triggered.connect(self.insert_row_above)
 
         # Обработчик выбора выпадающего списка Тип файла
         self.view.cbFileType.currentTextChanged.connect(self.on_cb_file_type_changed)
@@ -666,24 +668,7 @@ class MainController(QObject):
 
     # endregion
 
-    # region Остальные виджеты
-    # ========================
-
-    # Чекбоксы Загружать все листы
-    # ============================
-    def on_cb_file_type_changed(self, text: str):
-        if text == 'Excel':
-            self.view.chbLoadAllSheets.setEnabled(True)
-        else:
-            self.view.chbLoadAllSheets.setEnabled(False)
-
-    # Показать диалог Настройки
-    # =========================
-    def show_setting(self):
-        dialog_settings = DialogSettings(parent=self.view)
-        dialog_settings_contr = DialogSettingsController(dialog_settings, self.app_config, dialog_settings)
-        if dialog_settings.exec() == QDialog.DialogCode.Accepted:
-            self.app_config = dialog_settings_contr.get_app_config()
+    # region Редактирование
 
     # Показать диалог Редактировать строку
     # ====================================
@@ -742,5 +727,40 @@ class MainController(QObject):
             triggers = QAbstractItemView.EditTrigger.NoEditTriggers
         for table in self.view.tabData.findChildren(QTableView):
                 table.setEditTriggers(triggers)
+
+    def insert_row_above(self):
+        cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
+        cur_model = cast(DataToPandas, cur_table.model())
+        if cur_model is None:
+            return
+        current_index = cur_table.currentIndex()
+        if not current_index.isValid:
+            return
+        dialog_insert_row = DialogInsertRow(header=cur_table.horizontalHeader(), may_be_empty=True, parent=self.view)
+        if dialog_insert_row.exec() == QDialog.DialogCode.Accepted:
+            row_idx = current_index.row()
+            row_data = list(dialog_insert_row.data_dict.values())
+
+    # endregion
+
+    # region Остальные виджеты
+    # ========================
+
+    # Чекбоксы Загружать все листы
+    # ============================
+    def on_cb_file_type_changed(self, text: str):
+        if text == 'Excel':
+            self.view.chbLoadAllSheets.setEnabled(True)
+        else:
+            self.view.chbLoadAllSheets.setEnabled(False)
+
+    # Показать диалог Настройки
+    # =========================
+    def show_setting(self):
+        dialog_settings = DialogSettings(parent=self.view)
+        dialog_settings_contr = DialogSettingsController(dialog_settings, self.app_config, dialog_settings)
+        if dialog_settings.exec() == QDialog.DialogCode.Accepted:
+            self.app_config = dialog_settings_contr.get_app_config()
+
 
     # endregion

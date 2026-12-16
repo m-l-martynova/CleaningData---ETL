@@ -1,4 +1,5 @@
 import gc
+from typing import cast
 
 import pandas as pd
 from PySide6.QtGui import QPalette, QUndoStack
@@ -83,6 +84,16 @@ def get_current_table(tab_widget: QTabWidget, idx: int) -> QTableView | None:
     if isinstance(tab, QTableView):
         return tab
     return tab.findChild(QTableView)
+
+
+# Получить модель с вкладки
+# ==========================
+def get_current_model(tab_widget: QTabWidget, idx: int) -> DataToPandas | None:
+    cur_table: QTableView | None = get_current_table(tab_widget, idx)
+    if not cur_table:
+        return None
+    model = cur_table.model()
+    return cast(DataToPandas, model) if model is not None else None
 
 # Очистка данных в QTableView (после больших файлов)
 # ==================================================
@@ -198,3 +209,12 @@ def clear_layout(layout: QLayout | None) -> None:
         if child_layout is not None:
             clear_layout(child_layout)
             child_layout.deleteLater()
+
+
+# Определяем для диалога процент по высоте
+# ========================================
+def calc_height_dialog(parent: QWidget, count_col: int, fix_height: int = 100) -> int:
+    height_win = parent.geometry().height()
+    estimated_height = 50*count_col + fix_height
+    percent_height = int((estimated_height/height_win)*100)
+    return min(percent_height, 95)

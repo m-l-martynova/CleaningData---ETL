@@ -601,6 +601,8 @@ QTabWidget::pane {
     <addaction name="actEditRow"/>
     <addaction name="actModeEditCells"/>
     <addaction name="separator"/>
+    <addaction name="actInsertRowAbove"/>
+    <addaction name="separator"/>
     <addaction name="actUndo"/>
     <addaction name="actRedo"/>
    </widget>
@@ -693,6 +695,17 @@ QTabWidget::pane {
    </property>
    <property name="text">
     <string>Загружать все листы Excel</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
+  <action name="actInsertRowAbove">
+   <property name="text">
+    <string>Вставить строку выше текущей</string>
+   </property>
+   <property name="shortcut">
+    <string>Ins</string>
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::NoRole</enum>

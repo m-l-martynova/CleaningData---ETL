@@ -75,14 +75,14 @@ class DialogEditRowController(QObject):
 
         # Обработчики кнопок
         self.view.btnLoadSource.clicked.connect(self.on_load_source_clicked)
-        self.view.btnOK.clicked.connect(self.on_ok_clicked)
-        self.view.btnCancel.clicked.connect(self.on_cancel_clicked)
         self.view.btnClearEdits.clicked.connect(self.on_clear_edits_clicked)
         self.view.btnClearAll.clicked.connect(self.on_clear_all_clicked)
         self.view.btnNext.clicked.connect(self.on_next_clicked)
         self.view.btnPrevious.clicked.connect(self.on_previous_clicked)
         self.view.btnApplyTemplate.clicked.connect(self.on_apply_template_clicked)
         self.view.btnRecordTemplate.toggled.connect(self.on_record_template_toggled)
+        self.view.btnOK.clicked.connect(self.on_ok_clicked)
+        self.view.btnCancel.clicked.connect(self.on_cancel_clicked)
 
 # endregion
 
@@ -215,7 +215,7 @@ class DialogEditRowController(QObject):
             return any(row_dict.values())
         return (
             len(row_dict) == len(self.columns_edits_dict)
-            and all(row_dict.get(col, "") for col in self.columns_edits_dict)
+            and all(row_dict.get(col, "") for col in self.columns_edits_dict) # Не проверялось
         )
 
     # Получаем исправленные битые строки
