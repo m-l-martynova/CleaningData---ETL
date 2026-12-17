@@ -5,7 +5,7 @@ from views import DialogPreviewView
 import pandas as pd
 from PySide6.QtWidgets import (QTableView, QMessageBox, QPlainTextEdit, QFrame, QVBoxLayout,
                                QCheckBox, QApplication, QDialog)
-from PySide6.QtCore import QItemSelectionModel, QObject, QSignalBlocker, QModelIndex
+from PySide6.QtCore import Qt, QItemSelectionModel, QObject, QSignalBlocker, QModelIndex
 
 from data_to_pandas import DataToPandas
 from views import DialogEditRow, DialogInsertRow
@@ -377,7 +377,7 @@ class DialogPreviewController(QObject):
     # ==============================
     def on_edit_header_clicked(self):
         if len(self._selected_rows_dict[self._current_sheet_name]) == 0:
-            QMessageBox.critical(self.view, 'Ошибка', 'Не указаны строки для заголовка.')
+            QMessageBox.warning(self.view, 'Предупреждение', 'Не указаны строки для заголовка.')
             return
         header_row = self._selected_rows_dict[self._current_sheet_name][0]
         cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
@@ -397,13 +397,19 @@ class DialogPreviewController(QObject):
                                     parent = dialog_edit_row,
                                     )
         dialog_edit_row_contr.fill_data_row()
-        percent_height = calc_height_dialog(self.view, count_col=cur_model.columnCount(), fix_height=400)
-        customize_window_size(self.view, dialog_edit_row, percent_height=percent_height)
+        percent_height = calc_height_dialog(self.view, count_col=cur_model.columnCount(), fix_height=300)
+        customize_window_size(self.view, dialog_edit_row, percent_width=50, percent_height=percent_height)
         if dialog_edit_row.exec() == QDialog.DialogCode.Accepted:
-            # Меняем заголовок в словаре (пока из таблицы, но надо поменять логику edit_row_contr)
+            # Обновляем таблицу
+            model_row = header_index.model()
+            for col, line_edit in dialog_edit_row_contr.columns_edits_dict.items():
+                idx = model_row.index(header_row, col)
+                model_row.setData(idx, line_edit.text(), Qt.ItemDataRole.EditRole)
+            # Меняем заголовок в словаре
             row_list = create_rows_list(cur_model, [self._selected_rows_dict[self._current_sheet_name][0]])
             if row_list:
                 self._new_headers_dict[self._current_sheet_name] = row_list[0]
+
             if cur_ptxt is not None:
                 cur_ptxt.appendPlainText('Заголовок отредактирован.')
 
@@ -418,7 +424,7 @@ class DialogPreviewController(QObject):
         dialog_insert = DialogInsertRow(header=cur_table.horizontalHeader(), may_be_empty=True, parent = self.view)
         dialog_insert.lbCaptionMainControl.setText('Введите заголовки для колонок:')
         percent_height = calc_height_dialog(self.view, count_col=cur_model.columnCount())
-        customize_window_size(self.view, dialog_insert, percent_width = 40, percent_height=percent_height)
+        customize_window_size(self.view, dialog_insert, percent_width=50, percent_height=percent_height)
         if dialog_insert.exec() == QDialog.DialogCode.Accepted:
             # Получаем текст эдитов из диалога
             row_data: list = list(dialog_insert.data_dict.values())

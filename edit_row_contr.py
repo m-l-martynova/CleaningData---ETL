@@ -3,13 +3,12 @@ from collections import defaultdict
 import pandas as pd
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt, QObject, Slot
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QMessageBox, QHeaderView
-from PySide6.QtGui import QStandardItemModel, QStandardItem, QUndoStack
+from PySide6.QtGui import QStandardItemModel, QStandardItem
 
 from views import DialogEditRow
 from custom_widgets import LineEditDropReplace
 from util_qt import clear_layout, create_dialog_question
 from util_common import all_values_non_empty
-from undo_redo import UndoRedoEditRow
 
 
 # region Контроллер редактирования строк
@@ -20,14 +19,12 @@ class DialogEditRowController(QObject):
 
     def __init__(self, dialog_view: DialogEditRow, row_index: QModelIndex | None, header: QHeaderView, parent=None,
                  sep: str | None = None, bad_lines: list [list] | None = None, mode: str = 'edit_row',
-                 undo_stack: QUndoStack | None = None, may_be_empty: bool = True, edit_group: bool = False):
+                 may_be_empty: bool = True, edit_group: bool = False):
         super().__init__(parent)
         self.view = dialog_view
         self.header: QHeaderView = header
         # edit_row - для редактирования строки в таблице, bad_lines - для редактирования битых строк
         self.mode: str = mode
-        # Стек отмены
-        self.undo_stack: QUndoStack | None = undo_stack
         # Разделитель для CSV строк из bad_lines_list
         self.sep: str | None = sep
         self.bad_lines_list: list [list] | None = bad_lines
@@ -45,6 +42,10 @@ class DialogEditRowController(QObject):
         self.view.lstvSourceData.setModel(self.lstv_model)
         # Словарь номер колонки: поле ввода
         self.columns_edits_dict: dict[int, LineEditDropReplace] = {}
+        # Список новых значений для режима edit_row
+        self.old_values: list[str] = []
+        # Список новых значений для режима edit_row
+        self.new_values: list[str] = []
         # Список с исходными значениями ячеек строки
         self.source_data_list: list = []
         # Текущий индекс битой строки
@@ -167,32 +168,25 @@ class DialogEditRowController(QObject):
     # region Сохранение
     # =================
 
-    # Сохраняем значения из полей обратно в ту же строку модели
-    # =========================================================
-    def save_row_changes(self):
+    # Получаем значения из полей
+    # ==========================
+    def get_row_changes(self) -> bool:
         if self.mode == 'edit_row' and self.row_index is not None:
             if not self.row_index.isValid():
-                return
+                return False
             model_row = self.row_index.model()
             row = self.row_index.row()
             # Запоминаем старые значения всей строки до изменения
-            old_values = [
+            self.old_values = [
                 model_row.data(model_row.index(row, col), Qt.ItemDataRole.EditRole)
                 for col in range(model_row.columnCount())
             ]
             # Формируем список новых значений
-            new_values = list(old_values)
+            self.new_values = list(self.old_values)
             for col, line_edit in self.columns_edits_dict.items():
-                new_values[col] = line_edit.text()
-            # Если ничего не поменялось — не засоряем историю отмены
-            if old_values != new_values:
-                if self.undo_stack is not None:
-                    cmd = UndoRedoEditRow(model_row, row, old_values, new_values)
-                    self.undo_stack.push(cmd)
-                else:
-                    for col, line_edit in self.columns_edits_dict.items():
-                        idx = model_row.index(row, col)
-                        model_row.setData(idx, line_edit.text(), Qt.ItemDataRole.EditRole)
+                self.new_values[col] = line_edit.text().strip()
+
+        return self.old_values != self.new_values
 
     # Сохранение данных для битой строки
     # ==================================
@@ -209,6 +203,7 @@ class DialogEditRowController(QObject):
     # Проверяем готовность строки к сохранению
     # ========================================
     def is_row_ready(self, row_dict: dict[int, str]) -> bool:
+        # Упрощенный вариант, в дальнейшем проверять по шаблону
         if not row_dict:
             return False
         if self.may_be_empty:
@@ -343,25 +338,37 @@ class DialogEditRowController(QObject):
     # =========
     def on_ok_clicked(self):
         if self.mode == 'edit_row':
-            self.save_row_changes()
+            msg = ''
+            result = self.get_row_changes()
+            if not result:
+                msg = 'Исправьте хотя бы одно поле.'
+            has_fill = any(self.new_values) if self.may_be_empty else all(self.new_values)
+            if not has_fill and self.may_be_empty:
+                msg = 'Хотя бы одна строка должна быть не пустой.'
+            if not has_fill and not self.may_be_empty:
+                msg = 'Введены не все строки.'
+            if msg:
+                    QMessageBox.warning(self.view, 'Предупреждение', f'{msg}\nДля выхода без сохранения нажмите Отмена.')
+                    return
+
         if self.mode == 'bad_lines':
             self.save_changes_bad_line()
             if not self.may_be_empty:
                 for idx_bad_line, row_dict in self.fixed_lines_dict.items():
                     if row_dict and not self.is_row_ready(row_dict):
-                        QMessageBox.critical(self.view, 'Ошибка', f'Строка {idx_bad_line+1} заполнена не до конца. '
+                        QMessageBox.warning(self.view, 'Предупреждение', f'Строка {idx_bad_line+1} заполнена не до конца. '
                                                                   f'Строки должны быть заполнены полностью или пустыми.')
                         return
             if self.edit_group:
                 # Если редактируется группа, то нужно отредактировать всю группу
                 has_all_fixed = all(self.fixed_lines_dict.values())
                 if not has_all_fixed:
-                    QMessageBox.critical(self.view, 'Предупреждение', 'Исправлены не все строки.\nДля выхода без сохранения нажмите Отмена.')
+                    QMessageBox.warning(self.view, 'Предупреждение', 'Исправлены не все строки.\nДля выхода без сохранения нажмите Отмена.')
                     return
             else:
                 has_fixed = any(self.fixed_lines_dict.values())
                 if not has_fixed:
-                    QMessageBox.critical(self.view, 'Предупреждение', 'Исправьте хотя бы одну строку.\nДля выхода без сохранения нажмите Отмена.')
+                    QMessageBox.warning(self.view, 'Предупреждение', 'Исправьте хотя бы одну строку.\nДля выхода без сохранения нажмите Отмена.')
                     return
         self.view.accept()
 

@@ -17,15 +17,18 @@ from setting_contr import DialogSettingsController
 from edit_row_contr import DialogEditRowController
 from fixed_bad_lines_contr import DialogFixedBadLinesController
 from views import (DialogChoiceSheets, DialogPreviewView, MainView, DialogSettings, DialogEditRow,
-                   DialogFixedBadLinesView, DialogInsertRow,)
+                   DialogFixedBadLinesView, DialogInsertRow,
+                   )
 from util_data import (get_csv_info, get_data, get_excel_info, get_info_data_config, parse_bad_lines_list,
-                       save_data, cleaning_html_text,)
+                       save_data, cleaning_html_text,
+                       )
 from util_qt import (customize_window_size, set_model_to_table, clear_tabwidget, clear_table,
-                     create_dialog_question, get_current_table,)
+                     create_dialog_question, get_current_table, calc_height_dialog
+                     )
 from util_common import format_read_error, get_extension
 from configs import DataConfig, AppConfig, SaveConfig
 from custom_widgets import TaskStatusWidget
-from undo_redo import UndoRedoAddRows
+from undo_redo import UndoRedoEditRow, UndoRedoAddRows, UndoRedoInsertRowAbove
 from io_workers import WorkerThread
 
 
@@ -112,6 +115,8 @@ class MainController(QObject):
         self.view.actModeEditCells.triggered.connect(self.mode_edit_cells)
         # Вставить строку выше текущей
         self.view.actInsertRowAbove.triggered.connect(self.insert_row_above)
+        # Вставить строку в конец таблицы
+        self.view.actInsertRowEnd.triggered.connect(self.insert_row_end)
 
         # Обработчик выбора выпадающего списка Тип файла
         self.view.cbFileType.currentTextChanged.connect(self.on_cb_file_type_changed)
@@ -353,7 +358,7 @@ class MainController(QObject):
                                 cmd = UndoRedoAddRows(
                                                       cur_model,
                                                       df_fixed,
-                                                      description=f"Добавление исправленных битых строк ({df_fixed.shape[0]})",
+                                                      description=f"Добавление исправленных битых строк ({df_fixed.shape[0]} стр.)",
                                                       )
                                 if stack is not None:
                                     stack.push(cmd)
@@ -413,7 +418,7 @@ class MainController(QObject):
                 old_data_config = self.data_config
             self.data_config = None
             engine: str = ''
-            # Если расширение файла - это Excel или Ods
+            # Если расширение файла - это Excel или ODS
             if file_ext in (".xlsx", ".xls", ".xlsb", ".xlsm", ".ods"):
                 if file_size_mb > self.app_config.parser.big_excel_size:
                     big_size = True
@@ -673,44 +678,62 @@ class MainController(QObject):
     # Показать диалог Редактировать строку
     # ====================================
     def show_edit_row(self, sep: str | None = None, bad_lines: list [list] | None = None, mode: str = 'edit_row') -> dict | None:
-        cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
-        if cur_table is None:
-            return
-        model = cur_table.model()
-        if model is None:
-            return
-        active_stack = self.undo_group.activeStack()
-        if mode == 'bad_lines' and not cur_table.hasFocus():
-            cur_table.setFocus()
-            index = model.index(0,0)
-            cur_table.setCurrentIndex(index)
+        if not self.view.tabData.findChild(QTableView):
+            return None
+        try:
+            cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
+            if cur_table is None:
+                return None
+            model = cur_table.model()
+            if model is None:
+                return None
+            if mode == 'bad_lines' and not cur_table.hasFocus():
+                cur_table.setFocus()
+                index = model.index(0,0)
+                cur_table.setCurrentIndex(index)
 
-        current_index = cur_table.currentIndex()
-        # Передаем стандартный QModelIndex в контроллер
-        if current_index is not None and current_index.isValid():
-            dialog_edit_row = DialogEditRow(parent=self.view)
-            if mode == 'bad_lines':
-                dialog_edit_row.setWindowTitle('Редактирование битых строк')
-            dialog_edit_row_contr = DialogEditRowController(dialog_edit_row,
-                                                            row_index=current_index,
-                                                            header=cur_table.horizontalHeader(),
-                                                            parent = dialog_edit_row,
-                                                            sep = sep,
-                                                            bad_lines = bad_lines,
-                                                            mode = mode,
-                                                            undo_stack=active_stack if mode=='edit_row' else None,
-                                                            )
-            dialog_edit_row_contr.fill_data_row()
-            if mode == 'bad_lines':
-                customize_window_size(self.view, dialog_edit_row, percent_width=95, percent_height=50)
-            if dialog_edit_row.exec() == QDialog.DialogCode.Accepted and mode == 'bad_lines':
-                return dialog_edit_row_contr.get_fixed_data()
-        else:
-            return
+            current_index = cur_table.currentIndex()
+            # Передаем стандартный QModelIndex в контроллер
+            if current_index is not None and current_index.isValid():
+                dialog_edit_row = DialogEditRow(parent=self.view)
+                if mode == 'bad_lines':
+                    dialog_edit_row.setWindowTitle('Редактирование битых строк')
+                dialog_edit_row_contr = DialogEditRowController(dialog_edit_row,
+                                                                row_index=current_index,
+                                                                header=cur_table.horizontalHeader(),
+                                                                parent = dialog_edit_row,
+                                                                sep = sep,
+                                                                bad_lines = bad_lines,
+                                                                mode = mode,
+                                                                )
+                dialog_edit_row_contr.fill_data_row()
+
+                percent_height = calc_height_dialog(self.view, model.columnCount(), fix_height=300)
+                customize_window_size(self.view, dialog_edit_row, percent_width=95, percent_height=percent_height)
+
+                if dialog_edit_row.exec() == QDialog.DialogCode.Accepted:
+                    if mode == 'bad_lines':
+                        return dialog_edit_row_contr.get_fixed_data()
+                    else:
+                        stack = self.undo_group.activeStack()
+                        old_values = dialog_edit_row_contr.old_values
+                        new_values = dialog_edit_row_contr.new_values
+                        # Создаем команду редактирования строки
+                        cmd = UndoRedoEditRow(current_index.model(), current_index.row(), old_values, new_values)
+                        if stack is not None:
+                            stack.push(cmd)
+                        else:
+                            cmd.redo()
+                else:
+                    return None
+        except Exception as e:
+            QMessageBox.critical(self.view, 'Ошибка', f'При редактировании строки произошла ошибка:\n{e}')
 
     # Режим редактирования отдельных ячеек
     # ====================================
     def mode_edit_cells(self, checked: bool):
+        if not self.view.tabData.findChild(QTableView):
+            return
         # Проверяем что вообще есть данные
         cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
         if cur_table is None:
@@ -728,18 +751,68 @@ class MainController(QObject):
         for table in self.view.tabData.findChildren(QTableView):
                 table.setEditTriggers(triggers)
 
+    # Вставить строку выше текущей
+    # ============================
     def insert_row_above(self):
-        cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
-        cur_model = cast(DataToPandas, cur_table.model())
-        if cur_model is None:
+        if not self.view.tabData.findChild(QTableView):
             return
-        current_index = cur_table.currentIndex()
-        if not current_index.isValid:
-            return
-        dialog_insert_row = DialogInsertRow(header=cur_table.horizontalHeader(), may_be_empty=True, parent=self.view)
-        if dialog_insert_row.exec() == QDialog.DialogCode.Accepted:
+        try:
+            cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
+            cur_model = cast(DataToPandas, cur_table.model())
+            if cur_model is None:
+                return
+            current_index = cur_table.currentIndex()
+            if not current_index.isValid():
+                QMessageBox.warning(self.view, 'Предупреждение', 'Укажите строку выше которой необходимо добавить новую строку.')
+                return
             row_idx = current_index.row()
-            row_data = list(dialog_insert_row.data_dict.values())
+            dialog_insert_row = DialogInsertRow(header=cur_table.horizontalHeader(), may_be_empty=True, parent=self.view)
+            if dialog_insert_row.exec() == QDialog.DialogCode.Accepted:
+                row_data = list(dialog_insert_row.data_dict.values())
+                # Создаем команду добавления строки
+                cmd = UndoRedoInsertRowAbove(
+                                        cur_model,
+                                        row_idx,
+                                        row_data,
+                                        description=f"Вставка строки на позицию ({row_idx})",
+                                        )
+                stack = self.undo_stacks_dict[self._current_sheet_name]
+                if stack is not None:
+                    stack.push(cmd)
+                else:
+                    cmd.redo()
+        except Exception as e:
+            QMessageBox.critical(self.view, 'Ошибка', f'При добавлении строки выше текущей произошла ошибка:\n{e}')
+
+    # Вставить строку в конец
+    # =======================
+    def insert_row_end(self):
+        if not self.view.tabData.findChild(QTableView):
+            return
+        try:
+            cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
+            cur_model = cast(DataToPandas, cur_table.model())
+            if cur_model is None:
+                return
+            dialog_insert_row = DialogInsertRow(header=cur_table.horizontalHeader(), may_be_empty=True, parent=self.view)
+            if dialog_insert_row.exec() == QDialog.DialogCode.Accepted:
+                row_data = list(dialog_insert_row.data_dict.values())
+                row_df = pd.DataFrame([row_data])
+                row = {cur_model.rowCount}
+                # Создаем команду добавления строки
+                cmd = UndoRedoAddRows(
+                                        cur_model,
+                                        row_df,
+                                        description=f"Добавление строки на позицию({row})",
+                                        )
+                stack = self.undo_stacks_dict[self._current_sheet_name]
+                if stack is not None:
+                    stack.push(cmd)
+                else:
+                    cmd.redo()
+        except Exception as e:
+            QMessageBox.critical(self.view, 'Ошибка', f'При добавлении строки в конец таблицы произошла ошибка:\n{e}')
+
 
     # endregion
 
@@ -749,7 +822,7 @@ class MainController(QObject):
     # Чекбоксы Загружать все листы
     # ============================
     def on_cb_file_type_changed(self, text: str):
-        if text == 'Excel':
+        if text in ('Excel', 'ODS'):
             self.view.chbLoadAllSheets.setEnabled(True)
         else:
             self.view.chbLoadAllSheets.setEnabled(False)

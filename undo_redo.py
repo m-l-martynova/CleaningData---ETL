@@ -6,8 +6,8 @@ from PySide6.QtCore import Qt, QModelIndex
 # Классы для очереди undo-redo (ИИ Google)
 # ========================================
 
-# region Отмена для строки
-# ========================
+# region Редактирование для строки
+# ================================
 
 class UndoRedoEditRow(QUndoCommand):
     """ Отмена редактирования строки в таблице QTableView."""
@@ -43,8 +43,8 @@ class UndoRedoEditRow(QUndoCommand):
 # endregion
 
 
-# region Отмена для ячейки
-# ========================
+# region Редактирование для ячейки
+# ================================
 class UndoRedoEditCell(QUndoCommand):
     """Отмена редактирования ячейки в таблице QTableView."""
 
@@ -71,8 +71,8 @@ class UndoRedoEditCell(QUndoCommand):
 
 # endregion
 
-# region Для нескольких строк
-# ===========================
+# region Добавление нескольких строк в конец
+# ==========================================
 
 class UndoRedoAddRows(QUndoCommand):
     """Отмена добавления строк в таблицу QTableView через pd.concat."""
@@ -95,5 +95,32 @@ class UndoRedoAddRows(QUndoCommand):
 
     def undo(self) -> None:
         self.model.remove_rows_from(self.start_row, self.old_dtypes)
+
+
+# region Вставка строки выше предыдущей
+# =====================================
+
+class UndoRedoInsertRowAbove(QUndoCommand):
+    """Отмена добавления строки выше предыдущей в таблицу QTableView."""
+
+    def __init__(
+        self,
+        model,
+        row_idx: int,
+        new_rows: list,
+        description: str = "Добавление строки",
+    ):
+        super().__init__(description)
+        self.model = model
+        self.row_idx = row_idx
+        self.new_rows = new_rows.copy()
+        self.idx_list = [row_idx]
+
+    def redo(self) -> None:
+        self.model.insert_row(self.row_idx, self.new_rows)
+
+    def undo(self) -> None:
+        self.model.remove_rows(self.idx_list)
+
 
 # endregion

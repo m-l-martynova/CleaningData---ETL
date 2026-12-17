@@ -78,6 +78,8 @@ def set_model_to_table(df: pd.DataFrame, width_table: int, undo_stack: QUndoStac
 # Получить таблицу с вкладки
 # ==========================
 def get_current_table(tab_widget: QTabWidget, idx: int) -> QTableView | None:
+    if not tab_widget.findChild(QTableView):
+        return None
     tab = tab_widget.widget(idx)
     if tab is None:
         return None

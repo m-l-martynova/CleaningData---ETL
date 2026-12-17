@@ -2,14 +2,16 @@ from typing import cast
 from collections import defaultdict
 
 import pandas as pd
-from PySide6.QtCore import QObject
+from PySide6.QtCore import Qt, QObject
 from PySide6.QtWidgets import QTableView, QDialog, QMessageBox, QRadioButton
 
 from views import DialogFixedBadLinesView, DialogEditRow
 from data_to_pandas import DataToPandas
 from edit_row_contr import DialogEditRowController
 from util_data import create_rows_list
-from util_qt import customize_window_size, set_equal_interactive_columns, create_dialog_question, clear_table
+from util_qt import (customize_window_size, set_equal_interactive_columns, create_dialog_question, clear_table,
+                     calc_height_dialog,
+                     )
 from configs import DataConfig
 
 
@@ -181,7 +183,8 @@ class DialogFixedBadLinesController(QObject):
                                         edit_group=self.view.chbGroup.isChecked()
                                         )
             dialog_edit_row_contr.fill_data_row()
-            customize_window_size(self.view, dialog_edit_row, percent_width=95, percent_height=90)
+            percent_height = calc_height_dialog(self.view, cur_model.columnCount(), fix_height=300)
+            customize_window_size(self.view, dialog_edit_row, percent_width=95, percent_height=percent_height)
             if dialog_edit_row.exec() == QDialog.DialogCode.Accepted:
                 if not self.view.rbEditRow.isChecked():
                     new_header_list = self.data_config.new_headers.get(self.data_config.file_name)
@@ -245,9 +248,13 @@ class DialogFixedBadLinesController(QObject):
                     if self.view.rbEditNotFixed.isChecked():
                         self.fill_cb_group(self.new_bad_lines_list)
                 else:
-                    self.view.ptxtInfo.appendPlainText(
-                                                        f'Выполнено ручное редактирование строки {current_index.row()}.'
-                                                    )
+                    model_row = current_index.model()
+                    row = current_index.row()
+                    for col, line_edit in dialog_edit_row_contr.columns_edits_dict.items():
+                        idx = model_row.index(row, col)
+                        model_row.setData(idx, line_edit.text(), Qt.ItemDataRole.EditRole)
+
+                    self.view.ptxtInfo.appendPlainText(f'Выполнено ручное редактирование строки {row}.')
 
     # Кнопка Загрузить исходный вариант
     # =================================

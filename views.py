@@ -121,7 +121,7 @@ class DialogInsertRow(QDialog, Ui_DialogSimpleTemplate):
     # =========
     def on_ok_clicked(self):
         for col_name, edit in self.columns_edits_dict.items():
-            self.data_dict[col_name] = edit.text()
+            self.data_dict[col_name] = edit.text().strip()
         has_data = any(self.data_dict.values()) if self.may_be_empty else all(self.data_dict.values())
         if not has_data:
             QMessageBox.critical(self, 'Ошибка', self.msg_error)

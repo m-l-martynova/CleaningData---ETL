@@ -169,6 +169,7 @@ class DataToPandas(QAbstractTableModel):
     # ========================================
     def append_dataframe(self, new_rows_df: pd.DataFrame) -> None:
         """Добавляет строки в конец DataFrame без сброса всей модели."""
+
         if new_rows_df.empty:
             return
 
@@ -188,6 +189,7 @@ class DataToPandas(QAbstractTableModel):
     # ==================================
     def remove_rows_from(self, start_row: int, old_dtypes: dict | None = None) -> None:
         """Удаляет все строки начиная с start_row до конца таблицы."""
+
         total_rows = len(self._data)
         if start_row >= total_rows:
             return
@@ -210,9 +212,16 @@ class DataToPandas(QAbstractTableModel):
     # Пользовательское удаление строк из таблицы
     # ==========================================
     def remove_rows(self, rows_indices: list) -> bool:
-        self.beginResetModel()
-        self._data = self._data.drop(self._data.index[rows_indices]).reset_index(drop=True)
-        self.endResetModel()
+
+        first = rows_indices[0]
+        last = rows_indices[-1]
+
+        # Сообщаем представлению, какие строки будут удалены
+        self.beginRemoveRows(QModelIndex(), first, last)
+        try:
+            self._data = self._data.drop(self._data.index[rows_indices]).reset_index(drop=True)
+        finally:
+            self.endRemoveRows()
         return True
 
     # Пользовательское удаление колонок из таблицы
@@ -263,15 +272,16 @@ class DataToPandas(QAbstractTableModel):
         end_row = start_row + len(chunk_df) - 1
         # Оповещаем представление (QTableView), что сейчас будут добавлены строки
         self.beginInsertRows(self.index(start_row, 0).parent(), start_row, end_row)
-        # Объединяем старый DataFrame с новым чанком
-        self._df: pd.DataFrame = pd.concat([self._df, chunk_df], ignore_index=True)
-        # Завершаем добавление строк (Qt обновляет скроллбар и отрисовывает новые строки)
-        self.endInsertRows()
+        try:
+            # Объединяем старый DataFrame с новым чанком
+            self._df: pd.DataFrame = pd.concat([self._df, chunk_df], ignore_index=True)
+        finally:
+            self.endInsertRows()
 
     # Вставка строки по индексу
     # =========================
     def insert_row(self, idx: int, row_data: list) -> bool:
-        if idx < 0 or idx > self.rowCount():
+        if idx < 0 or idx > self.rowCount() or not row_data:
             return False
 
         self.beginInsertRows(QModelIndex(), idx, idx)

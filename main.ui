@@ -157,7 +157,7 @@
                </item>
                <item>
                 <property name="text">
-                 <string>Ods</string>
+                 <string>ODS</string>
                 </property>
                </item>
               </widget>
@@ -602,6 +602,7 @@ QTabWidget::pane {
     <addaction name="actModeEditCells"/>
     <addaction name="separator"/>
     <addaction name="actInsertRowAbove"/>
+    <addaction name="actInsertRowEnd"/>
     <addaction name="separator"/>
     <addaction name="actUndo"/>
     <addaction name="actRedo"/>
@@ -706,6 +707,14 @@ QTabWidget::pane {
    </property>
    <property name="shortcut">
     <string>Ins</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
+  <action name="actInsertRowEnd">
+   <property name="text">
+    <string>Добавить строку в конец таблицы</string>
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::NoRole</enum>
