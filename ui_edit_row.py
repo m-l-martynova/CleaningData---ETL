@@ -318,6 +318,9 @@ class Ui_DialogEditRow(object):
 
         self.retranslateUi(DialogEditRow)
 
+        self.btnOK.setDefault(True)
+
+
         QMetaObject.connectSlotsByName(DialogEditRow)
     # setupUi
 

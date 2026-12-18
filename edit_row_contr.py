@@ -3,12 +3,13 @@ from collections import defaultdict
 import pandas as pd
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt, QObject, Slot
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QMessageBox, QHeaderView
-from PySide6.QtGui import QStandardItemModel, QStandardItem
+from PySide6.QtGui import QStandardItemModel, QStandardItem, QUndoStack
 
 from views import DialogEditRow
 from custom_widgets import LineEditDropReplace
 from util_qt import clear_layout, create_dialog_question
 from util_common import all_values_non_empty
+from undo_redo import UndoRedoEditRow
 
 
 # region Контроллер редактирования строк
@@ -17,9 +18,17 @@ from util_common import all_values_non_empty
 class DialogEditRowController(QObject):
     """Редактирование в двух режимах: одна строка или список битых строк CSV."""
 
-    def __init__(self, dialog_view: DialogEditRow, row_index: QModelIndex | None, header: QHeaderView, parent=None,
-                 sep: str | None = None, bad_lines: list [list] | None = None, mode: str = 'edit_row',
-                 may_be_empty: bool = True, edit_group: bool = False):
+    def __init__(self, dialog_view: DialogEditRow,
+                 row_index: QModelIndex | None,
+                 header: QHeaderView,
+                 sep: str | None = None,
+                 bad_lines: list [list] | None = None,
+                 mode: str = 'edit_row',
+                 may_be_empty: bool = True,
+                 edit_group: bool = False,
+                 undo_stack: QUndoStack | None = None,
+                 parent=None,
+                 ):
         super().__init__(parent)
         self.view = dialog_view
         self.header: QHeaderView = header
@@ -32,10 +41,12 @@ class DialogEditRowController(QObject):
         self.may_be_empty: bool = may_be_empty
         # Флаг - редактирование группы строк
         self.edit_group: bool = edit_group
+        # Стек отмены для режима edit_row
+        self.undo_stack: QUndoStack | None = undo_stack
+
         # Сохраняем постоянный индекс строки (не сломается, если таблица обновится)
         if row_index is not None:
             self.row_index: QPersistentModelIndex = QPersistentModelIndex(row_index)
-
         # Модель для данных QListViewTextDrag
         self.lstv_model = QStandardItemModel()
         # Присваиваем в ListViewTextDrag данные из строки
@@ -341,7 +352,7 @@ class DialogEditRowController(QObject):
             msg = ''
             result = self.get_row_changes()
             if not result:
-                msg = 'Исправьте хотя бы одно поле.'
+                msg = 'Измените хотя бы одно поле.'
             has_fill = any(self.new_values) if self.may_be_empty else all(self.new_values)
             if not has_fill and self.may_be_empty:
                 msg = 'Хотя бы одна строка должна быть не пустой.'
@@ -350,6 +361,15 @@ class DialogEditRowController(QObject):
             if msg:
                     QMessageBox.warning(self.view, 'Предупреждение', f'{msg}\nДля выхода без сохранения нажмите Отмена.')
                     return
+            if self.undo_stack is not None:
+                # Создаем команду редактирования строки для undo-redo
+                cmd = UndoRedoEditRow(self.row_index.model(), self.row_index.row(), self.old_values, self.new_values)
+                self.undo_stack.push(cmd)
+            else:
+                # Обновляем таблицу напрямую
+                for col, line_edit in self.columns_edits_dict.items():
+                    idx = self.row_index.model().index(self.row_index.row(), col)
+                    self.row_index.model().setData(idx, line_edit.text(), Qt.ItemDataRole.EditRole)
 
         if self.mode == 'bad_lines':
             self.save_changes_bad_line()

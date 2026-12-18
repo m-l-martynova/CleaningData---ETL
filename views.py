@@ -1,7 +1,7 @@
 from typing import cast
 
-from PySide6.QtWidgets import (QMainWindow, QDialog, QListView, QVBoxLayout, QAbstractItemView, QHeaderView,
-                               QLabel, QLineEdit, QMessageBox)
+from PySide6.QtWidgets import (QMainWindow, QDialog, QListView, QVBoxLayout, QAbstractItemView, QHeaderView, QMessageBox,
+                               QLabel, QLineEdit)
 from PySide6.QtCore import Signal, QRegularExpression, Qt
 from PySide6.QtGui import QRegularExpressionValidator, QCloseEvent
 

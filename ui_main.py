@@ -268,6 +268,32 @@ class Ui_MainWindow(object):
 
         self.verticalLayout_4.addWidget(self.lbMacros)
 
+        self.frDimensionTable = QFrame(self.frRight)
+        self.frDimensionTable.setObjectName(u"frDimensionTable")
+        self.frDimensionTable.setMinimumSize(QSize(0, 0))
+        self.frDimensionTable.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frDimensionTable.setFrameShadow(QFrame.Shadow.Raised)
+        self.horizontalLayout_9 = QHBoxLayout(self.frDimensionTable)
+        self.horizontalLayout_9.setObjectName(u"horizontalLayout_9")
+        self.horizontalLayout_9.setContentsMargins(0, 0, 0, 0)
+        self.horizontalLayout_8 = QHBoxLayout()
+        self.horizontalLayout_8.setObjectName(u"horizontalLayout_8")
+        self.lbRowCount = QLabel(self.frDimensionTable)
+        self.lbRowCount.setObjectName(u"lbRowCount")
+
+        self.horizontalLayout_8.addWidget(self.lbRowCount)
+
+        self.lbColumnCount = QLabel(self.frDimensionTable)
+        self.lbColumnCount.setObjectName(u"lbColumnCount")
+
+        self.horizontalLayout_8.addWidget(self.lbColumnCount)
+
+
+        self.horizontalLayout_9.addLayout(self.horizontalLayout_8)
+
+
+        self.verticalLayout_4.addWidget(self.frDimensionTable)
+
         self.tabInfo = QTabWidget(self.frRight)
         self.tabInfo.setObjectName(u"tabInfo")
         self.tabInfo.setMinimumSize(QSize(0, 400))
@@ -442,6 +468,8 @@ class Ui_MainWindow(object):
         self.label_8.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700; color:#00aa00;\">  \u0418\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u044f \u043e \u0444\u0430\u0439\u043b\u0435</span></p></body></html>", None))
         self.ptxtFileInfo.setPlainText(QCoreApplication.translate("MainWindow", u"ptxtFileInfo", None))
         self.lbMacros.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700;\">lbMacros</span></p></body></html>", None))
+        self.lbRowCount.setText(QCoreApplication.translate("MainWindow", u"\u041a\u043e\u043b\u0438\u0447\u0435\u0441\u0442\u0432\u043e \u0441\u0442\u0440\u043e\u043a:", None))
+        self.lbColumnCount.setText(QCoreApplication.translate("MainWindow", u"\u041a\u043e\u043b\u0438\u0447\u0435\u0441\u0442\u0432\u043e \u043a\u043e\u043b\u043e\u043d\u043e\u043a:", None))
         self.tabInfo.setTabText(self.tabInfo.indexOf(self.tab_1), QCoreApplication.translate("MainWindow", u"\u0417\u0434\u0435\u0441\u044c \u0431\u0443\u0434\u0435\u0442 \u0438\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u044f", None))
         self.btnSaveToFile.setText(QCoreApplication.translate("MainWindow", u"\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c \u0432 \u0444\u0430\u0439\u043b", None))
         self.menuFile.setTitle(QCoreApplication.translate("MainWindow", u"\u0424\u0430\u0439\u043b", None))

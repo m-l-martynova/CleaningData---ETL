@@ -784,7 +784,7 @@ QTabWidget::pane {
              <item>
               <widget class="QCheckBox" name="auto_save">
                <property name="text">
-                <string>Предлагать сохранить данные в файл перед закрытием программы</string>
+                <string>Автосохранение перед загрузкой</string>
                </property>
               </widget>
              </item>
@@ -878,6 +878,9 @@ QTabWidget::pane {
           <widget class="QPushButton" name="btnOK">
            <property name="text">
             <string>OK</string>
+           </property>
+           <property name="default">
+            <bool>true</bool>
            </property>
           </widget>
          </item>

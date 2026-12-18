@@ -391,11 +391,12 @@ class DialogPreviewController(QObject):
             return
         dialog_edit_row = DialogEditRow(parent=self.view)
         dialog_edit_row_contr = DialogEditRowController(
-                                    dialog_edit_row,
-                                    row_index=header_index,
-                                    header=cur_table.horizontalHeader(),
-                                    parent = dialog_edit_row,
-                                    )
+                                                        dialog_edit_row,
+                                                        row_index=header_index,
+                                                        header=cur_table.horizontalHeader(),
+                                                        may_be_empty = False,
+                                                        parent = dialog_edit_row,
+                                                        )
         dialog_edit_row_contr.fill_data_row()
         percent_height = calc_height_dialog(self.view, count_col=cur_model.columnCount(), fix_height=300)
         customize_window_size(self.view, dialog_edit_row, percent_width=50, percent_height=percent_height)
@@ -421,7 +422,11 @@ class DialogPreviewController(QObject):
         cur_ptxt = self.get_current_ptxt_edit(self._current_idx_tabs)
         if cur_model is None:
             return
-        dialog_insert = DialogInsertRow(header=cur_table.horizontalHeader(), may_be_empty=True, parent = self.view)
+        dialog_insert = DialogInsertRow(
+                                        header=cur_table.horizontalHeader(),
+                                        may_be_empty=False,
+                                        parent = self.view,
+                                        )
         dialog_insert.lbCaptionMainControl.setText('Введите заголовки для колонок:')
         percent_height = calc_height_dialog(self.view, count_col=cur_model.columnCount())
         customize_window_size(self.view, dialog_insert, percent_width=50, percent_height=percent_height)

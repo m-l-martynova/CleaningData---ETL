@@ -108,6 +108,9 @@ class Ui_DialogSimpleTemplate(object):
 
         self.retranslateUi(DialogSimpleTemplate)
 
+        self.btnOK.setDefault(True)
+
+
         QMetaObject.connectSlotsByName(DialogSimpleTemplate)
     # setupUi
 

@@ -8,6 +8,8 @@ from collections.abc import Mapping
 from typing import Any
 
 
+EXCEL_EXTENSIONS = {".xls", ".xlsx", ".xlsm", ".xlsb", ".xlt", ".xltx", ".xltm"}
+
 # Определяем расширение файла
 # ===========================
 def get_extension(file_path: str) -> str:
@@ -82,4 +84,49 @@ def progress_timer(task_name: str = "Загрузка", verbose: bool = True, ou
         if verbose:
             output_func(f"Операция: {task_name}, завершена! Время: {result['lead_time']} сек.")
 
+# Получаем уникальное имя файла
+# =============================
+def get_unique_path(file_path: str | Path) -> str:
+    path = Path(file_path)
+    if not path.exists():
+        return path.as_posix()
+    counter = 1
+    while True:
+        # path.stem — имя без расширения, path.suffix — расширение (например, '.txt')
+        new_path = path.with_name(f"{path.stem}_{counter}{path.suffix}")
+        if not new_path.exists():
+            return new_path.as_posix()
+        counter = counter + 1
 
+
+# Заменяем расширения файла Excel на .xlsx
+def normalize_excel_path(file_path: str | Path) -> str:
+    path = Path(file_path)
+    # Проверяем расширение в нижнем регистре (на случай .XLS или .Xlsx)
+    if path.suffix.lower() in EXCEL_EXTENSIONS:
+        path = path.with_suffix(".xlsx")
+    return path.as_posix()
+
+
+# Заменяем расширение файла на правильное
+# =======================================
+def normalize_save_path(file_path: str | Path, ext: str, overwrite: bool = True) -> str:
+    path = Path(file_path)
+    clean_ext = f".{ext.lstrip('.').lower()}"
+
+    # Проверяем, было ли расширение изначально правильным
+    ext_was_valid = (path.suffix.lower() == clean_ext)
+    if not ext_was_valid:
+        path = path.with_suffix(clean_ext)
+
+    # Если файл не существует ИЛИ пользователь уже подтвердил перезапись именно этого файла:
+    if not path.exists() or (overwrite and ext_was_valid):
+        return path.as_posix()
+
+    # Иначе подбираем уникальное имя (_1, _2...)
+    counter = 1
+    while True:
+        new_path = path.with_name(f"{path.stem}_{counter}{path.suffix}")
+        if not new_path.exists():
+            return new_path.as_posix()
+        counter = counter + 1

@@ -25,10 +25,10 @@ from util_data import (get_csv_info, get_data, get_excel_info, get_info_data_con
 from util_qt import (customize_window_size, set_model_to_table, clear_tabwidget, clear_table,
                      create_dialog_question, get_current_table, calc_height_dialog
                      )
-from util_common import format_read_error, get_extension
+from util_common import format_read_error, get_extension, get_unique_path, normalize_excel_path, normalize_save_path
 from configs import DataConfig, AppConfig, SaveConfig
 from custom_widgets import TaskStatusWidget
-from undo_redo import UndoRedoEditRow, UndoRedoAddRows, UndoRedoInsertRowAbove
+from undo_redo import UndoRedoAddRows, UndoRedoInsertRowAbove
 from io_workers import WorkerThread
 
 
@@ -69,6 +69,8 @@ class MainController(QObject):
         self.width_table: int = 0
         # Текущий индекс вкладок с данными и информацией
         self._current_idx_tabs = 0
+        # Файл большой (для сохранения)
+        self.big_size = False
 
         # Отмена действий
         # Создаём единую группу стеков отмены для главного окна
@@ -160,8 +162,8 @@ class MainController(QObject):
 
 # endregion
 
-    # region Вкладки tabData, tabInfo
-    # ===============================
+    # region Вкладки, изменение размерности
+    # =====================================
 
     # Смена вкладки tabData
     # =====================
@@ -202,6 +204,27 @@ class MainController(QObject):
         clear_table(cur_table)
         self.view.tabData.removeTab(index)
 
+    # Подключаем сигналы для моделей на изменение размерности
+    # =======================================================
+    def _connect_model_change_size(self, model: DataToPandas):
+        for sig in (
+                    model.rowsInserted,
+                    model.rowsRemoved,
+                    model.columnsInserted,
+                    model.columnsRemoved,
+                    model.modelReset,
+                    model.layoutChanged,
+                ):
+            sig.connect(self.on_change_table_size)
+            self.update_model_size_info(model)
+
+    # Ручное обновление информации о размерности таблицы
+    # ==================================================
+    def update_model_size_info(self, model):
+        model = cast(DataToPandas, model)
+        self.view.lbRowCount.setText(f'Количество строк: {model.rowCount()}')
+        self.view.lbColumnCount.setText(f'Количество колонок: {model.columnCount()}')
+
     # endregion
 
     # region Сигналы
@@ -226,37 +249,30 @@ class MainController(QObject):
     @Slot(dict)
     def on_save_finished(self, result: dict) -> None:
         self.status_save.setVisible(False)
-        result_save: bool = result['result_save']
-        file_path: str = result['file_path']
-        error: Exception = result['error']
-        file_name = os.path.basename(file_path)
-        msg = f"Файл {file_name} успешно сохранен." if result_save else f"Не удалось сохранить файл {file_name}."
-        self.view.statusBar().showMessage(msg, 10000)
-        if not result_save and error is not None:
-            msg = format_read_error(error, file_path, '')
-            QMessageBox.critical(self.view, 'Ошибка', msg)
+        self.save_finished(result)
+
+    # Сигналы об изменении размерности таблицы
+    # ========================================
+    @Slot(int)
+    def on_change_table_size(self) -> None:
+        model = self.sender()
+        model = cast(DataToPandas, model)
+        self.view.lbRowCount.setText(f'Количество строк: {model.rowCount()}')
+        self.view.lbColumnCount.setText(f'Количество колонок: {model.columnCount()}')
 
     # endregion
 
     # region Вывод данных на закладки
     # ===============================
     def output_data_tab_widget(self, all_data: dict):
+        QApplication.restoreOverrideCursor()
         try:
-            QApplication.restoreOverrideCursor()
             # Делаем прогрессбар невидимым
             self.status_load.setVisible(False)
 
             if not all_data or not all_data.get('data') or not all_data.get('data_config'):
                 QMessageBox.critical(self.view, 'Ошибка', f'Не удалось загрузить данные из файла:\n{self.file_path}')
                 return
-
-            # Если данные в tabData уже есть предлагаем сохранить
-            cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
-            if cur_table is not None:
-                msb = create_dialog_question(self.view, ('При выгрузке данных в таблицу, все текущие данные будут потеряны.\n'
-                                                         'Запустить процесс сохранения?'))
-                if msb.exec() == QMessageBox.StandardButton.Ok:
-                    self.save_to_file()
 
             bad_lines_list: list[list[Any]] = [[]]
             if all_data.get('bad_lines_list'):
@@ -283,6 +299,9 @@ class MainController(QObject):
                 self.undo_stacks_dict[sheet_name] = stack
                 cur_table = set_model_to_table(df, self.width_table, stack)
                 if cur_table is not None:
+                    cur_model = cast(DataToPandas, cur_table.model())
+                    # Подключаем сигналы к каждой модели для отображения размерности (количество строк, колонок)
+                    self._connect_model_change_size(cur_model)
                     self.view.tabData.addTab(cur_table, str(sheet_name))
                     cur_table.horizontalHeader
                     # Создание закладок для информации
@@ -352,7 +371,6 @@ class MainController(QObject):
                             df_fixed = dialog_corrected_bad_lines_contr.get_fixed_data()
                             if df_fixed is not None and not df_fixed.empty and cur_table is not None:
                                 # Объединяем основной датафрейм с исправленными строками
-                                cur_model = cast(DataToPandas, cur_table.model())
                                 count_rows_fixed = df_fixed.shape[0]
                                 # Создаем команду добавления строк
                                 cmd = UndoRedoAddRows(
@@ -365,8 +383,8 @@ class MainController(QObject):
                                 else:
                                     cmd.redo()
                                 df = cur_model._data
-                                cur_ptxt_info.appendPlainText(f'После исправления битых добавлено строк: {count_rows_fixed}.\n'
-                                                              f'Всего строк: {df.shape[0]}.')
+                                cur_ptxt_info.appendPlainText(f'После исправления битых добавлено строк: {count_rows_fixed}.')
+
                     # Если любой из диалогов закрыт через Cancel
                     if result_msd == QMessageBox.StandardButton.Cancel or result_dialog == QDialog.DialogCode.Rejected:
                         cur_ptxt_info.appendPlainText('Битые строки проигнорированы.')
@@ -383,22 +401,41 @@ class MainController(QObject):
     # region Загрузка данных
     # ======================
     def load_data(self):
+        if self.thread_load is not None and self.thread_load.isRunning():
+            QMessageBox.warning(self.view, 'Предупреждение', 'Идет загрузка большого файла. Дождитесь окончания процесса.')
+            return
+        # Проверяем что есть данные
+        cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
+        if cur_table is not None:
+            cur_model = cur_table.model()
+        # Пробуем сохранить данные, если в настройках стоит auto_save, в противном случае перезатираем данные (потом сделать отдельную настройку)
+        if (cur_table is not None and cur_model is not None
+            and cur_model.rowCount() > 0
+            and self.app_config.common.auto_save):
+            try:
+                if not self.auto_save():
+                    msd = create_dialog_question(self.view, 'Существующие данные не сохранены. Продолжить загрузку?')
+                    if msd.exec() == QMessageBox.StandardButton.Cancel:
+                        return
+            except Exception as e:
+                print({e})
+
         # Определяем ширину для таблиц
         self.width_table = self.view.width() - self.view.frRight.width() - 20
 
         extension: str = self.LOAD_FILE_DICT[self.view.cbFileType.currentText()]
-        if self.app_config.common.open_last_dir:
+        default_dir = self.app_config.common.default_load_dir
+        if default_dir == '':
             default_dir = self.app_config.common.last_dir
-        else:
-            default_dir = self.app_config.common.default_load_dir
         if not Path(default_dir).is_dir() and not Path(default_dir).is_symlink():
             default_dir = ''
         # Диалог выбора файла
         self.file_path, _ = QFileDialog.getOpenFileName(self.view, f"Открыть {self.view.cbFileType.currentText()}", default_dir, extension)
         if not self.file_path:
             return
+
         if self.file_path:
-            self.app_config.common.last_dir = str(Path(self.file_path).parent)
+            self.app_config.common.last_dir = Path(self.file_path).parent.as_posix()
             self.app_config.save_to_json
 
         # Определяем расширение файла
@@ -448,8 +485,15 @@ class MainController(QObject):
                     engine = 'pyarrow' if big_size else 'python'
                     self.app_config.parser.csv_engine = engine
 
+            big_size_save = self.app_config.save.big_excel_size_save
+            if file_ext == '.csv':
+                big_size_save = 5*big_size_save
+            self.big_size = file_size_mb > big_size_save
+
             # Меняем курсор на ожидание
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            self.view.statusbar.showMessage('Идет предварительный анализ файла ожидайте', 50000)
+            QApplication.processEvents()
 
             # ПОЛУЧАЕМ self.DATA_CONFIG
             if file_ext in (".xlsx", ".xls", ".xlsb", ".xlsm", ".ods"):
@@ -462,6 +506,7 @@ class MainController(QObject):
                 self.data_config = get_csv_info(self.file_path, parser_config=self.app_config.parser)
 
             QApplication.restoreOverrideCursor()
+            self.view.statusbar.showMessage('')
             # Если файл пустой или не найден или self.data_config не инициализировался
             if self.data_config is not None:
                 if not self.data_config.review_status:
@@ -556,37 +601,68 @@ class MainController(QObject):
 
     # region Сохранение в файл
     # ========================
-    def save_to_file(self):
+
+    # Автосохранение
+    # ==============
+    def auto_save(self) -> bool:
+        result = False
+        file_name_save = None
+        if self.app_config.common.auto_save:
+            default_dir = self.app_config.common.default_save_dir
+            if default_dir != '' and Path(default_dir).is_dir():
+                file_name_save = self.data_config.file_name if self.data_config is not None and self.data_config.file_name else None
+            if file_name_save:
+                file_path_save = rf'{default_dir}/{file_name_save}'
+                file_path_save = normalize_excel_path(file_path_save)
+                result = self.save_to_file(get_unique_path(file_path_save))
+        if not file_name_save:
+            msb = create_dialog_question(self.view, ('При выгрузке данных в таблицу, все текущие данные будут потеряны.\n'
+                                                     'Запустить процесс сохранения?'))
+            if msb.exec() == QMessageBox.StandardButton.Ok:
+                result =self.save_to_file()
+        return result
+
+    # Сохранение в файл
+    # =================
+    def save_to_file(self, file_path_save: str | None = None) -> bool:
         # Проверяем что вообще есть данные
         cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
         if cur_table is None:
-            return
+            return False
 
-        if self.thread_save is not None and self.thread_save.isRunning():
-            msb = create_dialog_question(self.view, 'Текущий процесс сохранения не завершен. Продолжить?')
-            msb.setDefaultButton(QMessageBox.StandardButton.Cancel)
-            if  msb.exec() == QMessageBox.StandardButton.Cancel:
-                return
+        if self.big_size and self.thread_save is not None and self.thread_save.isRunning():
+            QMessageBox.information(self.view, 'Сообщение', 'Текущий процесс сохранения не завершен. Новое сохранение не возможно.')
+            return False
 
-        file_filter = ";;".join(f"{name} {ext}" for name, ext in self.SAVE_FILE_DICT.items())
+        if not file_path_save:
+            file_filter = ";;".join(f"{name} {ext}" for name, ext in self.SAVE_FILE_DICT.items())
 
-        if self.app_config.common.open_last_dir:
-            default_dir = self.app_config.common.last_dir
-        else:
             default_dir = self.app_config.common.default_save_dir
-        if not Path(default_dir) and not Path(default_dir).is_symlink():
-            default_dir = ''
+            if default_dir == '':
+                default_dir = self.app_config.common.last_dir
+            if not Path(default_dir).is_dir() and not Path(default_dir).is_symlink():
+                default_dir = ''
 
-        # Вызываем диалог сохранения
-        file_path, selected_filter = QFileDialog.getSaveFileName(self.view,"Сохранить файл", default_dir,
-                                                                file_filter)
-        if not file_path:
-            return
-        if self.file_path:
-            self.app_config.common.last_dir = str(Path(self.file_path).parent)
+            # Вызываем диалог сохранения
+            path_save, selected_filter = QFileDialog.getSaveFileName(self.view,"Сохранить файл", default_dir,
+                                                                    file_filter)
+            if not path_save:
+                return False
+            if selected_filter.startswith('Excel'):
+                ext_save = '.xlsx'
+            if selected_filter.startswith('CSV'):
+                ext_save = '.csv'
+            if selected_filter.startswith('ODS'):
+                ext_save = '.ods'
+            path_save = normalize_save_path(path_save, ext_save)
+        else:
+            path_save = file_path_save
+
+        if path_save:
+            self.app_config.common.last_dir = Path(path_save).parent.as_posix()
             self.app_config.save_to_json
 
-        file_ext = get_extension(file_path)
+        file_ext = get_extension(path_save)
 
         sheets_dict: dict[str, pd.DataFrame] = {}
         CHUNK_SIZE = 1048500
@@ -596,6 +672,8 @@ class MainController(QObject):
                 cur_table = cast(QTableView, self.view.tabData.widget(i))
                 if cur_table is not None and cur_table.model() is not None:
                     cur_model = cast(DataToPandas, cur_table.model())
+                    if cur_model.rowCount() == 0:
+                        continue
                     if cur_model.rowCount() < CHUNK_SIZE:
                         sheets_dict[sheet_name] = cur_model._data
                     else:
@@ -611,17 +689,19 @@ class MainController(QObject):
             for i in range(self.view.tabData.count()):
                 cur_table = cast(QTableView, self.view.tabData.widget(i))
                 cur_model = cast(DataToPandas, cur_table.model())
+                if cur_model.rowCount() == 0:
+                    continue
                 current_df = cur_model._data
                 df = pd.concat([df, current_df], ignore_index = True)
             if df is not None:
                 sheets_dict[sheet_name] = df
         if not sheets_dict:
             QMessageBox.critical(self.view, 'Ошибка', 'Не удалось сформировать данные для сохранения.')
-            return
+            return False
 
         # Готовим save_config
         save_config: SaveConfig = self.app_config.save
-        save_config.file_path = file_path
+        save_config.file_path = path_save
         if file_ext == '.xlsx':
             key_engine = file_ext.strip('.')
             key_engine = f'{key_engine}_engine_save'
@@ -643,7 +723,7 @@ class MainController(QObject):
                 # Меняем курсор на ожидание
                 QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
                 result_save = save_data(sheets_dict, save_config,)
-                self.on_save_finished(result_save)
+                self.save_finished(result_save)
             else:
                 # Если файл большой
                 speed = speed = self.ENGINE_SPEED_MB_PER_SEC.get(engine, 20.0)
@@ -670,6 +750,20 @@ class MainController(QObject):
             QMessageBox.critical(self.view, "Ошибка сохранения", f"Не удалось сохранить файл:\n{e}")
         finally:
             QApplication.restoreOverrideCursor()
+        return True
+
+    # Завершаем сохранение
+    # ====================
+    def save_finished(self, result):
+        result_save: bool = result['result_save']
+        file_path: str = result['file_path']
+        error: Exception = result['error']
+        file_name = os.path.basename(file_path)
+        msg = f"Файл {file_name} успешно сохранен." if result_save else f"Не удалось сохранить файл {file_name}."
+        self.view.statusBar().showMessage(msg, 10000)
+        if not result_save and error is not None:
+            msg = format_read_error(error, file_path, '')
+            QMessageBox.critical(self.view, 'Ошибка', msg)
 
     # endregion
 
@@ -687,45 +781,41 @@ class MainController(QObject):
             model = cur_table.model()
             if model is None:
                 return None
-            if mode == 'bad_lines' and not cur_table.hasFocus():
+
+            if mode == 'edit_row':
                 cur_table.setFocus()
-                index = model.index(0,0)
-                cur_table.setCurrentIndex(index)
+                current_index = cur_table.currentIndex()
+                stack = self.undo_group.activeStack()
+                if not current_index.isValid():
+                    QMessageBox.warning(self.view, 'Предупреждение', 'Выделите строку для редактирования.')
+                    return
+            else:
+                current_index = None
+                stack = None
 
-            current_index = cur_table.currentIndex()
             # Передаем стандартный QModelIndex в контроллер
-            if current_index is not None and current_index.isValid():
-                dialog_edit_row = DialogEditRow(parent=self.view)
+            dialog_edit_row = DialogEditRow(parent=self.view)
+            if mode == 'bad_lines':
+                dialog_edit_row.setWindowTitle('Редактирование битых строк')
+            dialog_edit_row_contr = DialogEditRowController(dialog_edit_row,
+                                                            row_index=current_index,
+                                                            header=cur_table.horizontalHeader(),
+                                                            parent = dialog_edit_row,
+                                                            sep = sep,
+                                                            bad_lines = bad_lines,
+                                                            mode = mode,
+                                                            undo_stack=stack
+                                                            )
+            dialog_edit_row_contr.fill_data_row()
+
+            percent_height = calc_height_dialog(self.view, model.columnCount(), fix_height=300)
+            customize_window_size(self.view, dialog_edit_row, percent_width=95, percent_height=percent_height)
+
+            if dialog_edit_row.exec() == QDialog.DialogCode.Accepted:
                 if mode == 'bad_lines':
-                    dialog_edit_row.setWindowTitle('Редактирование битых строк')
-                dialog_edit_row_contr = DialogEditRowController(dialog_edit_row,
-                                                                row_index=current_index,
-                                                                header=cur_table.horizontalHeader(),
-                                                                parent = dialog_edit_row,
-                                                                sep = sep,
-                                                                bad_lines = bad_lines,
-                                                                mode = mode,
-                                                                )
-                dialog_edit_row_contr.fill_data_row()
-
-                percent_height = calc_height_dialog(self.view, model.columnCount(), fix_height=300)
-                customize_window_size(self.view, dialog_edit_row, percent_width=95, percent_height=percent_height)
-
-                if dialog_edit_row.exec() == QDialog.DialogCode.Accepted:
-                    if mode == 'bad_lines':
-                        return dialog_edit_row_contr.get_fixed_data()
-                    else:
-                        stack = self.undo_group.activeStack()
-                        old_values = dialog_edit_row_contr.old_values
-                        new_values = dialog_edit_row_contr.new_values
-                        # Создаем команду редактирования строки
-                        cmd = UndoRedoEditRow(current_index.model(), current_index.row(), old_values, new_values)
-                        if stack is not None:
-                            stack.push(cmd)
-                        else:
-                            cmd.redo()
-                else:
-                    return None
+                    return dialog_edit_row_contr.get_fixed_data()
+            else:
+                return None
         except Exception as e:
             QMessageBox.critical(self.view, 'Ошибка', f'При редактировании строки произошла ошибка:\n{e}')
 
