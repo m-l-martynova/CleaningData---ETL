@@ -40,15 +40,18 @@ class DataConfig:
     # Новый заголовок
     # {имя_листа | file_name: [список имен колонок]}
     new_headers: dict[str, list | None] = field(default_factory=dict)
-    # Список колонок для загрузки (если пользователь выделил и удалил колонки)
+    # Словарь со списками колонок для загрузки (если пользователь выделил и удалил колонки)
     # {имя_листа | file_name: [список индексов колонок]}
     columns_load: dict[str, list | None] = field(default_factory=dict)
-    # Список исходных колонок до удаления (для редактора битых строк CSV)
+    # Словарь со списками исходных колонок до удаления (для редактора битых строк CSV)
     # {имя_листа | file_name: [список индексов колонок]}
     columns: dict[str, list | None] = field(default_factory=dict)
+    # Словарь со списками на удаление:
+    # {имя_листа | file_name: [список значений на удаление]}
+    del_dict: dict[str, list[str]] = field(default_factory=dict)
 
     # Возвращает копию словаря с информацией о листах
-    # (написано для получения all_sheets_dict)
+    # (написано для получения old_sheets_dict)
     def copy_sheets_list(self) -> dict[str, tuple[Any, Any]]:
         return self.sheets_dict.copy()
 

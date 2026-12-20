@@ -10,7 +10,9 @@ from PySide6.QtCore import Qt, QItemSelectionModel, QObject, QSignalBlocker, QMo
 from data_to_pandas import DataToPandas
 from views import DialogEditRow, DialogInsertRow
 from edit_row_contr import DialogEditRowController
-from util_data import clear_df, DataConfig, get_data, get_info_sheet_text, create_rows_list, parse_bad_lines_list
+from util_data import (clear_df, DataConfig, get_data, get_info_sheet_text, create_rows_list,
+                       parse_bad_lines_list, create_del_list,
+                       )
 from util_qt import (set_model_to_table, get_selected_cols, get_selected_rows, create_dialog_question,
                      customize_window_size, calc_height_dialog,
                      )
@@ -521,6 +523,9 @@ class DialogPreviewController(QObject):
                 for name in self.data_config.sheets_dict:
                     self._selected_rows_dict[name] = rows_old_header
                     self._new_headers_dict[name] = new_header
+
+        # Если стоит галочка После загрузки искать дубли шапки
+
 
         self.data_config.same_structure = self.view.chbSameStructure.isChecked()
         self.data_config.concat = self.view.chbConcat.isChecked()

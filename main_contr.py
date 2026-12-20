@@ -96,7 +96,6 @@ class MainController(QObject):
         )
 
         # Следим за переключением и закрытием вкладки tabData
-        self.view.tabData.currentChanged.connect(self.on_tab_data_changed)
         self.view.tabData.tabCloseRequested.connect(self.close_tab)
         self.view.tabData.currentChanged.connect(self._sync_tab_info)
         self.view.tabInfo.currentChanged.connect(self._sync_tab_data)
@@ -169,6 +168,10 @@ class MainController(QObject):
     # =====================
     def on_tab_data_changed(self, index: int):
         sheet_name = self.view.tabData.tabText(index)
+        table = get_current_table(self.view.tabData, index)
+        if table is not None:
+            model = table.model()
+            self.update_model_size_info(model)
         # При смене вкладки переключаем активный стек в QUndoGroup
         stack = self.undo_stacks_dict.get(sheet_name)
         # Если вкладок нет (index == -1), передастся None, и кнопки Undo/Redo сами станут серыми
@@ -184,12 +187,14 @@ class MainController(QObject):
         # Блокируем сигналы второго таба, чтобы он не вызывал обратное переключение
         with QSignalBlocker(self.view.tabInfo):
             self.view.tabInfo.setCurrentIndex(index)
+        self.on_tab_data_changed(index)
 
     def _sync_tab_data(self, index: int):
         self._current_idx_tabs = index
         # Блокируем сигналы первого таба, чтобы избежать рекурсии
         with QSignalBlocker(self.view.tabData):
             self.view.tabData.setCurrentIndex(index)
+        self.on_tab_data_changed(index)
 
     # Закрытие вкладки tabData
     # ========================

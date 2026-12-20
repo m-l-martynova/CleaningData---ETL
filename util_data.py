@@ -158,7 +158,7 @@ def get_excel_info(file_path: str, engine: str, search_dimension: bool) -> DataC
 
 # Создание матрицы выделенных ячеек
 # =================================
-def create_rows_list(model: DataToPandas, rows: list[int])-> list[list]:
+def create_rows_list(model: DataToPandas, rows: list[int]) -> list[list]:
     columns_count = model.columnCount()
     result_list = []
     for r in rows:
