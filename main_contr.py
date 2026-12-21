@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import cast, Any
 import io
 import csv
+from collections import defaultdict
 
 import pandas as pd
 from PySide6.QtCore import QObject, Qt, QTimer, Slot, QSignalBlocker
@@ -20,7 +21,7 @@ from views import (DialogChoiceSheets, DialogPreviewView, MainView, DialogSettin
                    DialogFixedBadLinesView, DialogInsertRow,
                    )
 from util_data import (get_csv_info, get_data, get_excel_info, get_info_data_config, parse_bad_lines_list,
-                       save_data, cleaning_html_text,
+                       save_data, cleaning_html_text, create_mask,
                        )
 from util_qt import (customize_window_size, set_model_to_table, clear_tabwidget, clear_table,
                      create_dialog_question, get_current_table, calc_height_dialog
@@ -71,6 +72,10 @@ class MainController(QObject):
         self._current_idx_tabs = 0
         # Файл большой (для сохранения)
         self.big_size = False
+        # Словарь датафреймов {имя_листа | file_name: df}
+        self.df_dict: defaultdict[str, pd.DataFrame] = defaultdict(pd.DataFrame)
+        # Словарь масок {имя_листа | file_name: pd.Series}
+        self.mask_dict: defaultdict[str, pd.Series] = defaultdict(pd.Series)
 
         # Отмена действий
         # Создаём единую группу стеков отмены для главного окна
@@ -112,15 +117,22 @@ class MainController(QObject):
         self.view.actEditRow.triggered.connect(self.show_edit_row)
         # Сохранить в файл
         self.view.actSaveToFile.triggered.connect(self.save_to_file)
-        # Включить режим редактирования отдельной ячейки
-        self.view.actModeEditCells.triggered.connect(self.mode_edit_cells)
+        # Включить режим ручного редактирования
+        self.view.actModeHandEdit.triggered.connect(self.mode_hand_edit)
         # Вставить строку выше текущей
         self.view.actInsertRowAbove.triggered.connect(self.insert_row_above)
         # Вставить строку в конец таблицы
         self.view.actInsertRowEnd.triggered.connect(self.insert_row_end)
+        # Сохранить текущую таблицу в память
+        self.view.actSaveDf.triggered.connect(self.save_df)
+        # Загрузить текущую таблицу из памяти
+        self.view.actLoadDf.triggered.connect(self.load_df)
 
         # Обработчик выбора выпадающего списка Тип файла
         self.view.cbFileType.currentTextChanged.connect(self.on_cb_file_type_changed)
+
+        # Виджеты ручного редактирования
+        self.HAND_EDIT_WIDGETS = (self.view.actEditRow, self.view.actInsertRowAbove, self.view.actInsertRowEnd, self.view.cbSelectMode)
 
     # Имя текущей вкладки
     # ===================
@@ -298,11 +310,18 @@ class MainController(QObject):
             for sheet_name, df in data.items():
                 if df.empty:
                     continue
+                # Создание масок для удаления дублей шапок
+                mask = None
+                header_words = self.data_config.headers_words.get(sheet_name, None)
+                if header_words is not None:
+                    mask = create_mask(df, header_words)
+                    self.view.ptxtFileInfo.setPlainText(str(mask))
+
                 # Создаём личный стек отмены для этой вкладки
                 stack = QUndoStack(self.undo_group)
                 stack.setUndoLimit(self.UNDO_LIMIT)
                 self.undo_stacks_dict[sheet_name] = stack
-                cur_table = set_model_to_table(df, self.width_table, stack)
+                cur_table = set_model_to_table(df, self.width_table, stack, mask)
                 if cur_table is not None:
                     cur_model = cast(DataToPandas, cur_table.model())
                     # Подключаем сигналы к каждой модели для отображения размерности (количество строк, колонок)
@@ -429,7 +448,10 @@ class MainController(QObject):
         self.width_table = self.view.width() - self.view.frRight.width() - 20
 
         extension: str = self.LOAD_FILE_DICT[self.view.cbFileType.currentText()]
-        default_dir = self.app_config.common.default_load_dir
+        if self.app_config.common.open_last_dir:
+            default_dir = self.app_config.common.last_dir
+        else:
+            default_dir = self.app_config.common.default_load_dir
         if default_dir == '':
             default_dir = self.app_config.common.last_dir
         if not Path(default_dir).is_dir() and not Path(default_dir).is_symlink():
@@ -602,18 +624,43 @@ class MainController(QObject):
         finally:
             QApplication.restoreOverrideCursor()
 
+    # Загрузить текущую таблицу из памяти
+    # ===================================
+    def load_current_df(self, idx: int):
+        cur_table = get_current_table(self.view.tabData, idx)
+        if cur_table is None:
+            return
+        cur_model = cast(DataToPandas, cur_table.model())
+        sheet_name = self.view.tabData.tabText(idx)
+        df: pd.DataFrame | None = self.df_dict.get(sheet_name)
+        if df is not None:
+            cur_model.update_data(df)
+            self.update_model_size_info(cur_model)
+
+    # Загрузить таблицы из памяти
+    # ===========================
+    def load_df(self):
+        if not self.view.actModeSaveLoadAllTabs.isChecked():
+            self.load_current_df(self._current_idx_tabs)
+        else:
+            for i in range(self.view.tabData.count()):
+                self.load_current_df(i)
+
     # endregion
 
-    # region Сохранение в файл
-    # ========================
+    # region Сохранение
+    # =================
 
-    # Автосохранение
-    # ==============
+    # Автосохранение в файл
+    # =====================
     def auto_save(self) -> bool:
         result = False
         file_name_save = None
         if self.app_config.common.auto_save:
-            default_dir = self.app_config.common.default_save_dir
+            if self.app_config.common.open_last_dir:
+                default_dir = self.app_config.common.last_dir
+            else:
+                default_dir = self.app_config.common.default_save_dir
             if default_dir != '' and Path(default_dir).is_dir():
                 file_name_save = self.data_config.file_name if self.data_config is not None and self.data_config.file_name else None
             if file_name_save:
@@ -642,9 +689,10 @@ class MainController(QObject):
         if not file_path_save:
             file_filter = ";;".join(f"{name} {ext}" for name, ext in self.SAVE_FILE_DICT.items())
 
-            default_dir = self.app_config.common.default_save_dir
-            if default_dir == '':
+            if self.app_config.common.open_last_dir:
                 default_dir = self.app_config.common.last_dir
+            else:
+                default_dir = self.app_config.common.default_save_dir
             if not Path(default_dir).is_dir() and not Path(default_dir).is_symlink():
                 default_dir = ''
 
@@ -770,6 +818,28 @@ class MainController(QObject):
             msg = format_read_error(error, file_path, '')
             QMessageBox.critical(self.view, 'Ошибка', msg)
 
+    # Сохранить текущую таблицу в память
+    # ==================================
+    def save_current_df(self, idx: int):
+        cur_table = get_current_table(self.view.tabData, idx)
+        if cur_table is None:
+            return
+        cur_model = cast(DataToPandas, cur_table.model())
+        if cur_model is None or cur_model.rowCount() == 0:
+            return
+        df = cur_model._data
+        sheet_name = self.view.tabData.tabText(idx)
+        self.df_dict[sheet_name] = df.copy()
+
+    # Сохранить таблицы в память
+    # ==========================
+    def save_df(self):
+        if not self.view.actModeSaveLoadAllTabs.isChecked():
+            self.save_current_df(self._current_idx_tabs)
+        else:
+            for i in range(self.view.tabData.count()):
+                self.save_current_df(i)
+
     # endregion
 
     # region Редактирование
@@ -824,15 +894,14 @@ class MainController(QObject):
         except Exception as e:
             QMessageBox.critical(self.view, 'Ошибка', f'При редактировании строки произошла ошибка:\n{e}')
 
-    # Режим редактирования отдельных ячеек
-    # ====================================
-    def mode_edit_cells(self, checked: bool):
-        if not self.view.tabData.findChild(QTableView):
-            return
+    # Режим ручного редактирования
+    # ============================
+    def mode_hand_edit(self, checked: bool):
         # Проверяем что вообще есть данные
         cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
         if cur_table is None:
-            self.view.actModeEditCells.setChecked(False)
+            self.view.actModeHandEdit.setChecked(False)
+            QMessageBox.information(self.view, 'Сообщение', 'Режим ручного редактирования не включен, т.к. нет данных.')
             return
         if checked:
             # Включаем редактирование по двойному клику, клавише Enter/F2 и т.д.
@@ -845,6 +914,8 @@ class MainController(QObject):
             triggers = QAbstractItemView.EditTrigger.NoEditTriggers
         for table in self.view.tabData.findChildren(QTableView):
                 table.setEditTriggers(triggers)
+        for widget in self.HAND_EDIT_WIDGETS:
+            widget.setEnabled(checked)
 
     # Вставить строку выше текущей
     # ============================
@@ -907,7 +978,6 @@ class MainController(QObject):
                     cmd.redo()
         except Exception as e:
             QMessageBox.critical(self.view, 'Ошибка', f'При добавлении строки в конец таблицы произошла ошибка:\n{e}')
-
 
     # endregion
 

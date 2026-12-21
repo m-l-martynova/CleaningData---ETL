@@ -383,13 +383,6 @@ QTabWidget::pane {
            </property>
           </widget>
          </item>
-         <item>
-          <widget class="QCheckBox" name="chbFindRepetHeader">
-           <property name="text">
-            <string>После загрузки искать дубли шапки (строки выше заголовка)</string>
-           </property>
-          </widget>
-         </item>
         </layout>
        </widget>
       </item>

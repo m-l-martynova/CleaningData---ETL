@@ -49,8 +49,12 @@ def customize_window_size(parent: QWidget, dialog_view: QDialog, percent_width: 
 
 # Передача данных в QTableView
 # ============================
-def set_model_to_table(df: pd.DataFrame, width_table: int, undo_stack: QUndoStack | None = None) -> QTableView | None:
-    cur_model = DataToPandas(df, undo_stack=undo_stack)
+def set_model_to_table(df: pd.DataFrame,
+                       width_table: int,
+                       undo_stack: QUndoStack | None = None,
+                       mask: pd.Series | None = None,
+                       ) -> QTableView | None:
+    cur_model = DataToPandas(df, undo_stack=undo_stack, mask=mask)
     cur_table = QTableView()
     cur_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
 

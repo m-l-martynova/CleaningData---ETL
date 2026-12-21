@@ -59,7 +59,7 @@ QTabWidget::pane {
       <item>
        <widget class="QTabWidget" name="tabData">
         <property name="currentIndex">
-         <number>0</number>
+         <number>2</number>
         </property>
         <widget class="QWidget" name="sheetParsing">
          <attribute name="title">
@@ -784,7 +784,14 @@ QTabWidget::pane {
              <item>
               <widget class="QCheckBox" name="auto_save">
                <property name="text">
-                <string>Автосохранение перед загрузкой</string>
+                <string>Автосохранение таблиц в файл перед загрузкой нового файла</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QCheckBox" name="auto_save_df">
+               <property name="text">
+                <string>Автосохранение таблиц в память после загрузки файла</string>
                </property>
               </widget>
              </item>

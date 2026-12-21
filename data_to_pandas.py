@@ -2,7 +2,7 @@ import pandas as pd
 import numpy as np
 
 from PySide6.QtCore import QAbstractTableModel, Qt, QModelIndex
-from PySide6.QtGui import QUndoStack
+from PySide6.QtGui import QUndoStack, QColor
 
 from undo_redo import UndoRedoEditCell
 
@@ -11,10 +11,15 @@ from undo_redo import UndoRedoEditCell
 # ========================================
 
 class DataToPandas(QAbstractTableModel):
-    def __init__(self, data: pd.DataFrame, undo_stack: QUndoStack | None = None, parent=None):
+    def __init__(self,
+                 data: pd.DataFrame,
+                 undo_stack: QUndoStack | None = None,
+                 mask: pd.Series | None = None,
+                 parent=None):
         super().__init__(parent)
         self._data = data
         self.undo_stack = undo_stack
+        self._mask: pd.Series | None = mask
 
 # endregion
 
@@ -44,6 +49,8 @@ class DataToPandas(QAbstractTableModel):
                     return val.strftime("%d.%m.%Y")
                 return val.strftime("%d.%m.%Y %H:%M:%S")
             return str(val)
+        if role == Qt.ItemDataRole.BackgroundRole and self._mask is not None and self._mask.iloc[index.row()]:
+                return QColor("#F06464")
         return None
 
     # Запись в ячейку
@@ -293,5 +300,14 @@ class DataToPandas(QAbstractTableModel):
         finally:
             self.endInsertRows()
         return True
+
+    # Перерисовка после установки маски
+    # =================================
+    def set_mask(self, mask: pd.Series | None):
+        self._mask = mask
+        if self.rowCount() > 0 and self.columnCount() > 0:
+            top_left = self.index(0,0)
+            bottom_right = self.index(self.rowCount()-1, self.columnCount()-1)
+            self.dataChanged.emit(top_left, bottom_right, [Qt.ItemDataRole.BackgroundRole])
 
     # endregion

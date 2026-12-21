@@ -199,7 +199,6 @@ def set_new_header(df: pd.DataFrame, data_config: DataConfig, sheet_name: str, o
     if row_skip > 0:
         # Удаляем шапку
         df = clear_row_skip_df(df, row_skip)
-
     if only_skip:
         return df
 
@@ -492,9 +491,26 @@ def save_data(sheets_dict: dict, save_config: SaveConfig) -> dict [str, Any]:
 
 # endregion
 
+# region Фильтрация
+# =================
+
+def create_mask(df_source: pd.DataFrame, header_words: set[str]) -> pd.Series:
+    mask_list = []
+    for row in df_source.itertuples(index=False, name=None):
+        cells = [(cell).lower() for cell in row if cell != '']
+        if not cells:
+            mask_list.append(False)
+            continue
+        matches = sum(1 for cell in cells if cell in header_words)
+        is_duplicate = (matches == len(cells)) or (matches>=2)
+        mask_list.append(is_duplicate)
+    print(mask_list.count(True))
+    return pd.Series(mask_list, index = df_source.index, dtype=bool)
+
+# endregion
+
 # region ИИ Google
 # ================
-
 
 class _CleanQuotesStream(io.TextIOBase):
     """Потоковый файлоподобный объект с методами .read() и .readline() для pd.read_csv,

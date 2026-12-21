@@ -216,11 +216,6 @@ class Ui_DialogPreview(object):
 
         self.verticalLayout_3.addWidget(self.chbConcat)
 
-        self.chbFindRepetHeader = QCheckBox(self.frRight)
-        self.chbFindRepetHeader.setObjectName(u"chbFindRepetHeader")
-
-        self.verticalLayout_3.addWidget(self.chbFindRepetHeader)
-
 
         self.horizontalLayout.addWidget(self.frRight)
 
@@ -310,7 +305,6 @@ class Ui_DialogPreview(object):
 #endif // QT_CONFIG(tooltip)
         self.chbSameStructure.setText(QCoreApplication.translate("DialogPreview", u"\u041e\u0434\u0438\u043d\u0430\u043a\u043e\u0432\u0430\u044f \u0441\u0442\u0440\u0443\u043a\u0442\u0443\u0440\u0430 \u0443 \u0432\u0441\u0435\u0445 \u043b\u0438\u0441\u0442\u043e\u0432", None))
         self.chbConcat.setText(QCoreApplication.translate("DialogPreview", u"\u041e\u0431\u044a\u0435\u0434\u0438\u043d\u044f\u0442\u044c \u043b\u0438\u0441\u0442\u044b", None))
-        self.chbFindRepetHeader.setText(QCoreApplication.translate("DialogPreview", u"\u041f\u043e\u0441\u043b\u0435 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438 \u0438\u0441\u043a\u0430\u0442\u044c \u0434\u0443\u0431\u043b\u0438 \u0448\u0430\u043f\u043a\u0438 (\u0441\u0442\u0440\u043e\u043a\u0438 \u0432\u044b\u0448\u0435 \u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0430)", None))
         self.btnOK.setText(QCoreApplication.translate("DialogPreview", u"OK", None))
         self.btnCancel.setText(QCoreApplication.translate("DialogPreview", u"\u041e\u0442\u043c\u0435\u043d\u0430", None))
     # retranslateUi

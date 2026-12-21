@@ -11,9 +11,9 @@ from data_to_pandas import DataToPandas
 from views import DialogEditRow, DialogInsertRow
 from edit_row_contr import DialogEditRowController
 from util_data import (clear_df, DataConfig, get_data, get_info_sheet_text, create_rows_list,
-                       parse_bad_lines_list, create_del_list,
+                       parse_bad_lines_list,
                        )
-from util_qt import (set_model_to_table, get_selected_cols, get_selected_rows, create_dialog_question,
+from util_qt import (set_model_to_table, get_selected_cols, get_selected_rows,
                      customize_window_size, calc_height_dialog,
                      )
 from util_common import format_read_error
@@ -460,23 +460,6 @@ class DialogPreviewController(QObject):
                                                         'Хотя бы для одного листа снимите галочку Не загружать данный лист.'))
             return
 
-        # Если задано Одинаковая структура листов или Объединять листы
-        # (чекбоксы доступны только, если закладок больше 1 для Excel)
-        if self.data_config.file_type == 'Excel' and self.view.chbSameStructure.isChecked() or self.view.chbConcat.isChecked():
-            # Делаем проверку, что изначальное количество колонок на загружаемых листах было одинаковым
-            not_load_list = list(not_load_dict.values()) if not_load_dict else []
-            warn_list = []
-            load_cols_same = len(set(x for x in self._count_cols_list if x not in not_load_list))
-            if load_cols_same != 1:
-                warn_list.append('Количество колонок после очистки данных на листах было различным.')
-            if warn_list:
-                txt = '\n'.join(warn_list)
-                msb = create_dialog_question(self.view, (f"{txt}\nВы уверены, что нужно продолжить?") )
-                msb.setDefaultButton(QMessageBox.StandardButton.Cancel)
-                reply = msb.exec()
-                if  reply == QMessageBox.StandardButton.Cancel:
-                    return
-
         # Удаляем из словарей листы, которые не надо загружать
         if not_load_dict:
             for sheet_name in not_load_dict:
@@ -485,17 +468,23 @@ class DialogPreviewController(QObject):
                 self.data_config.new_headers.pop(sheet_name, None)
                 self.data_config.columns_load.pop(sheet_name, None)
 
-        # Если стоит галочка Не указанные заголовки таблиц принимать по нулевой строке
-        if self.view.chbHeaderInZeroRow.isChecked():
-            for i in range(self.view.tabData.count()):
-                sheet_name = self.view.tabData.tabText(i)
-                if sheet_name in self.data_config.sheets_dict:
-                    cur_table = cast(QTableView, self.view.tabData.widget(i))
-                    cur_model = cast(DataToPandas, cur_table.model())
-                    if not self._new_headers_dict.get(sheet_name):
-                        row_list = cur_model._data.iloc[0].tolist()
-                        self._new_headers_dict[sheet_name] = row_list
-                        self._selected_rows_dict[sheet_name] = [0]
+        # Создаем множества для дублей шапки (если создан заголовок)
+        # и формируем заголовки, если стоит галочка Не указанные заголовки таблиц принимать по нулевой строке
+        for i in range(self.view.tabData.count()):
+            if i in not_load_dict.values():
+                continue
+            cur_table = cast(QTableView, self.view.tabData.widget(i))
+            cur_model = cast(DataToPandas, cur_table.model())
+            rows_header = self._selected_rows_dict.get(sheet_name) if self._selected_rows_dict else None
+            if rows_header:
+                r = rows_header[-1]
+                df_headers = cur_model._data[:r]
+                words = {cell.lower() for row in df_headers.itertuples(index=False, name=None) for cell in row if cell}
+                self.data_config.headers_words[sheet_name] = words
+            if self.view.chbHeaderInZeroRow.isChecked() and not self._new_headers_dict.get(sheet_name):
+                row_list = cur_model._data.iloc[0].tolist()
+                self._new_headers_dict[sheet_name] = row_list
+                self._selected_rows_dict[sheet_name] = [0]
 
         # Если стоят галочкм Одинаковая структура листов и Объединять листы
         if self.view.chbSameStructure.isChecked() or self.view.chbConcat.isChecked():
@@ -505,6 +494,8 @@ class DialogPreviewController(QObject):
                 # Определяем на какой закладке меньше всего колонок и по ней формируем словарь колонок
                 count_cols_list = []
                 for i in range(self.view.tabData.count()):
+                    if i in not_load_dict.values():
+                        continue
                     cur_table = cast(QTableView, self.view.tabData.widget(i))
                     cur_model = cast(DataToPandas, cur_table.model())
                     count_cols_list.append(cur_model.columnCount())
@@ -523,9 +514,6 @@ class DialogPreviewController(QObject):
                 for name in self.data_config.sheets_dict:
                     self._selected_rows_dict[name] = rows_old_header
                     self._new_headers_dict[name] = new_header
-
-        # Если стоит галочка После загрузки искать дубли шапки
-
 
         self.data_config.same_structure = self.view.chbSameStructure.isChecked()
         self.data_config.concat = self.view.chbConcat.isChecked()

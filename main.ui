@@ -268,7 +268,7 @@
             <property name="frameShadow">
              <enum>QFrame::Shadow::Raised</enum>
             </property>
-            <layout class="QHBoxLayout" name="horizontalLayout_3" stretch="0,0,0,0,1">
+            <layout class="QHBoxLayout" name="horizontalLayout_3" stretch="0,0,0,1">
              <property name="leftMargin">
               <number>0</number>
              </property>
@@ -282,7 +282,10 @@
               <number>0</number>
              </property>
              <item>
-              <widget class="QComboBox" name="comboBox">
+              <widget class="QComboBox" name="cbSelectMode">
+               <property name="enabled">
+                <bool>false</bool>
+               </property>
                <property name="minimumSize">
                 <size>
                  <width>125</width>
@@ -302,7 +305,7 @@
               </widget>
              </item>
              <item>
-              <widget class="QPushButton" name="pushButton">
+              <widget class="QPushButton" name="btnClearSelect">
                <property name="minimumSize">
                 <size>
                  <width>125</width>
@@ -315,7 +318,7 @@
               </widget>
              </item>
              <item>
-              <widget class="QPushButton" name="pushButton_2">
+              <widget class="QPushButton" name="btnDeleteSelect">
                <property name="minimumSize">
                 <size>
                  <width>125</width>
@@ -324,19 +327,6 @@
                </property>
                <property name="text">
                 <string>Удалить выделенное</string>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QPushButton" name="btnEditRow">
-               <property name="minimumSize">
-                <size>
-                 <width>125</width>
-                 <height>0</height>
-                </size>
-               </property>
-               <property name="text">
-                <string>Редактировать строку</string>
                </property>
               </widget>
              </item>
@@ -635,6 +625,10 @@ QTabWidget::pane {
     <addaction name="actModeLoadAllSheets"/>
     <addaction name="separator"/>
     <addaction name="actSaveToFile"/>
+    <addaction name="separator"/>
+    <addaction name="actModeSaveLoadAllTabs"/>
+    <addaction name="actSaveDf"/>
+    <addaction name="actLoadDf"/>
    </widget>
    <widget class="QMenu" name="menuSettings">
     <property name="title">
@@ -646,8 +640,8 @@ QTabWidget::pane {
     <property name="title">
      <string>Правка</string>
     </property>
+    <addaction name="actModeHandEdit"/>
     <addaction name="actEditRow"/>
-    <addaction name="actModeEditCells"/>
     <addaction name="separator"/>
     <addaction name="actInsertRowAbove"/>
     <addaction name="actInsertRowEnd"/>
@@ -684,6 +678,9 @@ QTabWidget::pane {
    </property>
   </action>
   <action name="actEditRow">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
     <string>Редактировать строку</string>
    </property>
@@ -724,12 +721,12 @@ QTabWidget::pane {
     <enum>QAction::MenuRole::NoRole</enum>
    </property>
   </action>
-  <action name="actModeEditCells">
+  <action name="actModeHandEdit">
    <property name="checkable">
     <bool>true</bool>
    </property>
    <property name="text">
-    <string>Включить режим редактирования отдельной ячейки</string>
+    <string>Включить режим ручного редактирования</string>
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::NoRole</enum>
@@ -750,19 +747,49 @@ QTabWidget::pane {
    </property>
   </action>
   <action name="actInsertRowAbove">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
     <string>Вставить строку выше текущей</string>
-   </property>
-   <property name="shortcut">
-    <string>Ins</string>
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::NoRole</enum>
    </property>
   </action>
   <action name="actInsertRowEnd">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
     <string>Добавить строку в конец таблицы</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
+  <action name="actSaveDf">
+   <property name="text">
+    <string>Сохранить текущую таблицу в память</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
+  <action name="actLoadDf">
+   <property name="text">
+    <string>Загрузить текущую таблицу из памяти</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
+  <action name="actModeSaveLoadAllTabs">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Применять ко всем вкладкам</string>
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::NoRole</enum>
@@ -780,22 +807,6 @@ QTabWidget::pane {
     <hint type="sourcelabel">
      <x>349</x>
      <y>88</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>-1</x>
-     <y>-1</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>btnEditRow</sender>
-   <signal>clicked()</signal>
-   <receiver>actEditRow</receiver>
-   <slot>trigger()</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>470</x>
-     <y>136</y>
     </hint>
     <hint type="destinationlabel">
      <x>-1</x>

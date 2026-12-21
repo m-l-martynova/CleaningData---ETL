@@ -36,7 +36,7 @@ class DataConfig:
     old_sheets_dict: dict[str, tuple[Any, Any]] = field(default_factory=dict)
     # Строки выделенные пользователем как изначальный заголовок
     # {имя листа | file_name: [список строк]}
-    rows_old_headers: dict[str, list | None] = field(default_factory=dict)
+    rows_old_headers: dict[str, list[int] | None] = field(default_factory=dict)
     # Новый заголовок
     # {имя_листа | file_name: [список имен колонок]}
     new_headers: dict[str, list | None] = field(default_factory=dict)
@@ -46,9 +46,9 @@ class DataConfig:
     # Словарь со списками исходных колонок до удаления (для редактора битых строк CSV)
     # {имя_листа | file_name: [список индексов колонок]}
     columns: dict[str, list | None] = field(default_factory=dict)
-    # Словарь со списками на удаление:
-    # {имя_листа | file_name: [список значений на удаление]}
-    del_dict: dict[str, list[str]] = field(default_factory=dict)
+    # Словарь со словами из шапок (для поиска дублей)
+    # {имя_листа | file_name: set(str)}
+    headers_words: dict[str, set[str] | None] = field(default_factory=dict)
 
     # Возвращает копию словаря с информацией о листах
     # (написано для получения old_sheets_dict)
@@ -113,8 +113,11 @@ class SaveConfig:
 #=======================
 @dataclass
 class CommonConfig:
-    auto_save: bool = False  # Резерв под автосохранение
+    # Автосохранение перед загрузкой нового файла
+    auto_save: bool = False
     open_last_dir: bool = False
+    # Автосохранение исходных датафреймов после загрузки
+    auto_save_df: bool = False
     config_dir: str = ""
     default_load_dir: str = ""
     default_save_dir: str = ""
