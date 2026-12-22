@@ -409,6 +409,11 @@ class Ui_DialogSettings(object):
 
         self.verticalLayout_7.addWidget(self.auto_save)
 
+        self.auto_save_df = QCheckBox(self.frCheckBoxCommon)
+        self.auto_save_df.setObjectName(u"auto_save_df")
+
+        self.verticalLayout_7.addWidget(self.auto_save_df)
+
 
         self.verticalLayout_6.addWidget(self.frCheckBoxCommon)
 
@@ -483,7 +488,7 @@ class Ui_DialogSettings(object):
 
         self.retranslateUi(DialogSettings)
 
-        self.tabData.setCurrentIndex(0)
+        self.tabData.setCurrentIndex(2)
         self.btnOK.setDefault(True)
 
 
@@ -529,7 +534,8 @@ class Ui_DialogSettings(object):
         self.label_15.setText(QCoreApplication.translate("DialogSettings", u"\u041f\u0430\u043f\u043a\u0430 \u043f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e \u0434\u043b\u044f \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438 \u0444\u0430\u0439\u043b\u043e\u0432", None))
         self.label_15.setProperty(u"tag", QCoreApplication.translate("DialogSettings", u"load", None))
         self.open_last_dir.setText(QCoreApplication.translate("DialogSettings", u"\u041e\u0442\u043a\u0440\u044b\u0432\u0430\u0442\u044c \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u044e\u044e \u0443\u043a\u0430\u0437\u0430\u043d\u043d\u0443\u044e \u043f\u0430\u043f\u043a\u0443", None))
-        self.auto_save.setText(QCoreApplication.translate("DialogSettings", u"\u0410\u0432\u0442\u043e\u0441\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u0438\u0435 \u043f\u0435\u0440\u0435\u0434 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u043e\u0439", None))
+        self.auto_save.setText(QCoreApplication.translate("DialogSettings", u"\u0410\u0432\u0442\u043e\u0441\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u0438\u0435 \u0442\u0430\u0431\u043b\u0438\u0446 \u0432 \u0444\u0430\u0439\u043b \u043f\u0435\u0440\u0435\u0434 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u043e\u0439 \u043d\u043e\u0432\u043e\u0433\u043e \u0444\u0430\u0439\u043b\u0430", None))
+        self.auto_save_df.setText(QCoreApplication.translate("DialogSettings", u"\u0410\u0432\u0442\u043e\u0441\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u0438\u0435 \u0442\u0430\u0431\u043b\u0438\u0446 \u0432 \u043f\u0430\u043c\u044f\u0442\u044c \u043f\u043e\u0441\u043b\u0435 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438 \u0444\u0430\u0439\u043b\u0430", None))
         self.tabData.setTabText(self.tabData.indexOf(self.sheetCommon), QCoreApplication.translate("DialogSettings", u"\u041e\u0431\u0449\u0438\u0435", None))
         self.btnOK.setText(QCoreApplication.translate("DialogSettings", u"OK", None))
         self.btnCancel.setText(QCoreApplication.translate("DialogSettings", u"\u041e\u0442\u043c\u0435\u043d\u0430", None))

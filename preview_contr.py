@@ -13,7 +13,7 @@ from edit_row_contr import DialogEditRowController
 from util_data import (clear_df, DataConfig, get_data, get_info_sheet_text, create_rows_list,
                        parse_bad_lines_list,
                        )
-from util_qt import (set_model_to_table, get_selected_cols, get_selected_rows,
+from util_qt import (set_model_to_table, get_selected_cols, get_selected_rows, get_current_table,
                      customize_window_size, calc_height_dialog,
                      )
 from util_common import format_read_error
@@ -138,7 +138,7 @@ class DialogPreviewController(QObject):
                 # Сохраняем в data_config исходный список колонок (до возможного удаления пользователем)
                 self.data_config.columns[sheet_name] = df.columns.tolist()
                 # Создаем таблицу
-                cur_table = set_model_to_table(df, width_table)
+                cur_table = set_model_to_table(df, width_table, select_row=True)
                 if cur_table is not None:
                     self.view.tabData.addTab(cur_table, str(sheet_name))
                     # Создание закладок для информации tabInfo (имя закладки обязательно sheet_name или file_name)
@@ -360,20 +360,21 @@ class DialogPreviewController(QObject):
     # Комбобокс Режим выбора
     # ======================
     def on_cb_select_mode_changed(self, index: int):
-        cur_table = cast(QTableView, self.view.tabData.widget(self._current_idx_tabs))
-        if cur_table is None:
-            return
-        cur_table.selectionModel().clear()
-        if index == 0:
-            self.view.btnDelCols.setEnabled(False)
-            self.view.btnInversionSelection.setEnabled(False)
-            cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
-            cur_table.setSelectionMode(QTableView.SelectionMode.ExtendedSelection)
-        else:
-            self.view.btnDelCols.setEnabled(True)
-            self.view.btnInversionSelection.setEnabled(True)
-            cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectColumns)
-            cur_table.setSelectionMode(QTableView.SelectionMode.MultiSelection)
+        for i in range(self.view.tabData.count()):
+            cur_table = get_current_table(self.view.tabData, i)
+            if cur_table is None:
+                return
+            cur_table.selectionModel().clear()
+            if index == 0:
+                self.view.btnDelCols.setEnabled(False)
+                self.view.btnInversionSelection.setEnabled(False)
+                cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+                cur_table.setSelectionMode(QTableView.SelectionMode.ExtendedSelection)
+            else:
+                self.view.btnDelCols.setEnabled(True)
+                self.view.btnInversionSelection.setEnabled(True)
+                cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectColumns)
+                cur_table.setSelectionMode(QTableView.SelectionMode.MultiSelection)
 
     # Кнопка Редактировать заголовок
     # ==============================
@@ -468,23 +469,18 @@ class DialogPreviewController(QObject):
                 self.data_config.new_headers.pop(sheet_name, None)
                 self.data_config.columns_load.pop(sheet_name, None)
 
-        # Создаем множества для дублей шапки (если создан заголовок)
-        # и формируем заголовки, если стоит галочка Не указанные заголовки таблиц принимать по нулевой строке
-        for i in range(self.view.tabData.count()):
-            if i in not_load_dict.values():
-                continue
-            cur_table = cast(QTableView, self.view.tabData.widget(i))
-            cur_model = cast(DataToPandas, cur_table.model())
-            rows_header = self._selected_rows_dict.get(sheet_name) if self._selected_rows_dict else None
-            if rows_header:
-                r = rows_header[-1]
-                df_headers = cur_model._data[:r]
-                words = {cell.lower() for row in df_headers.itertuples(index=False, name=None) for cell in row if cell}
-                self.data_config.headers_words[sheet_name] = words
-            if self.view.chbHeaderInZeroRow.isChecked() and not self._new_headers_dict.get(sheet_name):
-                row_list = cur_model._data.iloc[0].tolist()
-                self._new_headers_dict[sheet_name] = row_list
-                self._selected_rows_dict[sheet_name] = [0]
+        # Формируем заголовки, если стоит галочка Не указанные заголовки таблиц принимать по нулевой строке
+        if self.view.chbHeaderInZeroRow.isChecked():
+            for i in range(self.view.tabData.count()):
+                if i in not_load_dict.values():
+                    continue
+                sheet_name = self.view.tabData.tabText(i)
+                cur_table = cast(QTableView, self.view.tabData.widget(i))
+                cur_model = cast(DataToPandas, cur_table.model())
+                if not self._new_headers_dict.get(sheet_name):
+                    row_list = cur_model._data.iloc[0].tolist()
+                    self._new_headers_dict[sheet_name] = row_list
+                    self._selected_rows_dict[sheet_name] = [0]
 
         # Если стоят галочкм Одинаковая структура листов и Объединять листы
         if self.view.chbSameStructure.isChecked() or self.view.chbConcat.isChecked():

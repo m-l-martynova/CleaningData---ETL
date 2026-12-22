@@ -11,6 +11,8 @@ from undo_redo import UndoRedoEditCell
 # ========================================
 
 class DataToPandas(QAbstractTableModel):
+     # Сигнал для интерфейса: True — маска установлена, False — сброшена
+     #maskChanged = Signal(bool)
     def __init__(self,
                  data: pd.DataFrame,
                  undo_stack: QUndoStack | None = None,
@@ -20,6 +22,17 @@ class DataToPandas(QAbstractTableModel):
         self._data = data
         self.undo_stack = undo_stack
         self._mask: pd.Series | None = mask
+
+        # Сигналы
+        # Сбрасываем маску при любом редактировании
+        self.modelReset.connect(self._clear_mask)
+        self.rowsRemoved.connect(self._clear_mask)
+        self.rowsInserted.connect(self._clear_mask)
+        #self.dataChanged.connect(self._clear_mask)
+
+    @property
+    def has_mask(self):
+        return self._mask is not None and bool(self._mask.any())
 
 # endregion
 
@@ -166,7 +179,7 @@ class DataToPandas(QAbstractTableModel):
 
     # Перерисовка таблицы при изменении DataFrame
     # ===========================================
-    def update_data(self, new_df: pd.DataFrame) -> None:
+    def update_data(self, new_df: pd.DataFrame, mask: pd.Series | None = None) -> None:
         """Полностью заменяет DataFrame модели и обновляет представление."""
         self.beginResetModel()
         self._data = new_df
@@ -256,34 +269,11 @@ class DataToPandas(QAbstractTableModel):
     # Очистка модели
     # ==============
     def clear_data(self):
+        if self.undo_stack is not None:
+            self.undo_stack.clear()
         self.beginResetModel()
         self._data = pd.DataFrame()
         self.endResetModel()
-
-    # Перерисовка таблицы для больших файлов
-    # ======================================
-    def update_data_chunk(self, chunk_df):
-        """Добавляет порцию данных (DataFrame) в конец существующей структуры (архив)."""
-
-        # Если прилетел пустой чанк, ничего не делаем
-        if chunk_df is None or chunk_df.empty:
-            return
-        # Если модель еще пустая, инициализируем ее структуру
-        if self._df.empty:
-            self.beginResetModel()
-            self._df = chunk_df.copy()
-            self.endResetModel()
-            return
-        # Вычисляем индексы строк для Qt (индексация с 0)
-        start_row = len(self._df)
-        end_row = start_row + len(chunk_df) - 1
-        # Оповещаем представление (QTableView), что сейчас будут добавлены строки
-        self.beginInsertRows(self.index(start_row, 0).parent(), start_row, end_row)
-        try:
-            # Объединяем старый DataFrame с новым чанком
-            self._df: pd.DataFrame = pd.concat([self._df, chunk_df], ignore_index=True)
-        finally:
-            self.endInsertRows()
 
     # Вставка строки по индексу
     # =========================
@@ -306,8 +296,43 @@ class DataToPandas(QAbstractTableModel):
     def set_mask(self, mask: pd.Series | None):
         self._mask = mask
         if self.rowCount() > 0 and self.columnCount() > 0:
-            top_left = self.index(0,0)
-            bottom_right = self.index(self.rowCount()-1, self.columnCount()-1)
-            self.dataChanged.emit(top_left, bottom_right, [Qt.ItemDataRole.BackgroundRole])
+            self.dataChanged.emit(
+                self.index(0, 0),
+                self.index(self.rowCount() - 1, self.columnCount() - 1),
+                [Qt.ItemDataRole.BackgroundRole]
+            )
+        # Уведомляем интерфейс о новом состоянии флага
+        #self.maskChanged.emit(self.has_mask)
+
+    # Очистка маски и возврат
+    # =======================
+    def _clear_mask(self):
+        if self._mask is not None:
+            self._mask = None
+            if self.rowCount() > 0 and self.columnCount() > 0:
+                self.dataChanged.emit(
+                    self.index(0, 0),
+                    self.index(self.rowCount() - 1, self.columnCount() - 1),
+                    [Qt.ItemDataRole.BackgroundRole]
+                )
+            # Уведомляем интерфейс, что подсветка исчезла
+            #self.maskChanged.emit(False)
+
+    # Обновление маски
+    # ================
+    def update_mask(self, added_rows: set[int], removed_rows: set[int]):
+        changed_rows = added_rows | removed_rows
+        if self._mask is None or not changed_rows:
+            return
+        if added_rows:
+            self._mask.iloc[list(added_rows)] = True
+        if removed_rows:
+            self._mask.iloc[list(removed_rows)] = False
+
+        min_row, max_row = min(changed_rows), max(changed_rows)
+        top_left = self.index(min_row, 0)
+        bottom_right = self.index(max_row, self.columnCount() - 1)
+        self.dataChanged.emit(top_left, bottom_right, [Qt.ItemDataRole.BackgroundRole])
+
 
     # endregion

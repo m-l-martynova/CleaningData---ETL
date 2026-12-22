@@ -790,6 +790,9 @@ QTabWidget::pane {
              </item>
              <item>
               <widget class="QCheckBox" name="auto_save_df">
+               <property name="enabled">
+                <bool>false</bool>
+               </property>
                <property name="text">
                 <string>Автосохранение таблиц в память после загрузки файла</string>
                </property>

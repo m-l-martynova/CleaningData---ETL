@@ -6,7 +6,7 @@ import csv
 from collections import defaultdict
 
 import pandas as pd
-from PySide6.QtCore import QObject, Qt, QTimer, Slot, QSignalBlocker
+from PySide6.QtCore import QObject, Qt, QTimer, Slot, QSignalBlocker, QItemSelection
 from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QMessageBox, QPlainTextEdit,
                                QTableView, QAbstractItemView)
 from PySide6.QtGui import QUndoStack, QKeySequence, QUndoGroup, QCloseEvent
@@ -24,7 +24,7 @@ from util_data import (get_csv_info, get_data, get_excel_info, get_info_data_con
                        save_data, cleaning_html_text, create_mask,
                        )
 from util_qt import (customize_window_size, set_model_to_table, clear_tabwidget, clear_table,
-                     create_dialog_question, get_current_table, calc_height_dialog
+                     create_dialog_question, get_current_table, calc_height_dialog, get_current_ptxt,
                      )
 from util_common import format_read_error, get_extension, get_unique_path, normalize_excel_path, normalize_save_path
 from configs import DataConfig, AppConfig, SaveConfig
@@ -74,14 +74,10 @@ class MainController(QObject):
         self.big_size = False
         # Словарь датафреймов {имя_листа | file_name: df}
         self.df_dict: defaultdict[str, pd.DataFrame] = defaultdict(pd.DataFrame)
-        # Словарь масок {имя_листа | file_name: pd.Series}
-        self.mask_dict: defaultdict[str, pd.Series] = defaultdict(pd.Series)
 
         # Отмена действий
         # Создаём единую группу стеков отмены для главного окна
         self.undo_group = QUndoGroup(self.view)
-        # Словарь стеков отмены: {имя листа: его личный QUndoStack}
-        self.undo_stacks_dict: dict[str, QUndoStack] = {}
         # Привязываем actUndo и actRedo из Qt Designer к undo_group
         self.view.actUndo.triggered.connect(self.undo_group.undo)
         self.view.actUndo.setShortcuts(QKeySequence.StandardKey.Undo)
@@ -108,28 +104,25 @@ class MainController(QObject):
         # Подключаем сигнал закрытия окна к методу контроллера
         self.view.window_closing.connect(self.on_app_closing)
 
-        # Обработчики кнопок
-        # Загрузить файл
+        # Обработчики action
+        # I/O
         self.view.actLoadFile.triggered.connect(self.load_data)
+        self.view.actSaveToFile.triggered.connect(self.save_to_file)
+        self.view.actLoadDf.triggered.connect(self.load_df)
+        self.view.actSaveDf.triggered.connect(self.save_df)
         # Настройки
         self.view.actShowSettings.triggered.connect(self.show_setting)
-        # Редактировать строку
-        self.view.actEditRow.triggered.connect(self.show_edit_row)
-        # Сохранить в файл
-        self.view.actSaveToFile.triggered.connect(self.save_to_file)
-        # Включить режим ручного редактирования
+        # Ручное редактирование
         self.view.actModeHandEdit.triggered.connect(self.mode_hand_edit)
-        # Вставить строку выше текущей
+        self.view.actEditRow.triggered.connect(self.show_edit_row)
         self.view.actInsertRowAbove.triggered.connect(self.insert_row_above)
-        # Вставить строку в конец таблицы
         self.view.actInsertRowEnd.triggered.connect(self.insert_row_end)
-        # Сохранить текущую таблицу в память
-        self.view.actSaveDf.triggered.connect(self.save_df)
-        # Загрузить текущую таблицу из памяти
-        self.view.actLoadDf.triggered.connect(self.load_df)
+        self.view.actUnselect.triggered.connect(self.unselect)
 
-        # Обработчик выбора выпадающего списка Тип файла
+        # Обработчик комбобокса Тип файла
         self.view.cbFileType.currentTextChanged.connect(self.on_cb_file_type_changed)
+        # Обработчик комбобокса выделения
+        self.view.cbSelectMode.currentIndexChanged.connect(self.on_cb_select_mode_changed)
 
         # Виджеты ручного редактирования
         self.HAND_EDIT_WIDGETS = (self.view.actEditRow, self.view.actInsertRowAbove, self.view.actInsertRowEnd, self.view.cbSelectMode)
@@ -141,6 +134,18 @@ class MainController(QObject):
         if self.view.tabData.count() == 0:
             return ""
         return self.view.tabData.tabText(self._current_idx_tabs)
+
+    # Текущая модель
+    # ==============
+    @property
+    def _current_model(self) -> DataToPandas | None:
+        if self._current_table is None:
+            return None
+        return cast(DataToPandas, self._current_table.model())
+
+    @property
+    def _current_table(self) -> QTableView | None:
+        return get_current_table(self.view.tabData, self._current_idx_tabs)
 
     # Закрываем главное окно
     # ======================
@@ -179,18 +184,17 @@ class MainController(QObject):
     # Смена вкладки tabData
     # =====================
     def on_tab_data_changed(self, index: int):
-        sheet_name = self.view.tabData.tabText(index)
         table = get_current_table(self.view.tabData, index)
         if table is not None:
-            model = table.model()
+            model = cast(DataToPandas, table.model())
             self.update_model_size_info(model)
-        # При смене вкладки переключаем активный стек в QUndoGroup
-        stack = self.undo_stacks_dict.get(sheet_name)
-        # Если вкладок нет (index == -1), передастся None, и кнопки Undo/Redo сами станут серыми
-        if stack is not None:
-            self.undo_group.setActiveStack(stack)
-        else:
-            self.undo_group.setActiveStack(None)  # type: ignore[arg-type]
+            # При смене вкладки переключаем активный стек в QUndoGroup
+            stack = model.undo_stack
+            # Если вкладок нет (index == -1), передастся None, и кнопки Undo/Redo сами станут серыми
+            if stack is not None:
+                self.undo_group.setActiveStack(stack)
+            else:
+                self.undo_group.setActiveStack(None)  # type: ignore[arg-type]
 
     # Синхронизация вкладок
     # =====================
@@ -213,13 +217,12 @@ class MainController(QObject):
     def close_tab(self, index: int):
         # На переспективу. В дальнейшем сделать вопрос о закрытии (и галочку в настройках: спрашивать)
         # Очистка памяти при закрытии вкладки
-        sheet_name = self.view.tabData.tabText(index)
-        cur_table = cast(QTableView, self.view.tabData.widget(index))
-        # Удаляем стек из группы и словаря (он удалится сам вместе с cur_table, так как cur_table — его parent)
-        if stack := self.undo_stacks_dict.pop(sheet_name, None):
-            self.undo_group.removeStack(stack)
+        cur_table = get_current_table(self.view.tabData, index)
+        if cur_table is None:
+            return
         clear_table(cur_table)
         self.view.tabData.removeTab(index)
+        self.view.tabInfo.removeTab(index)
 
     # Подключаем сигналы для моделей на изменение размерности
     # =======================================================
@@ -277,6 +280,23 @@ class MainController(QObject):
         self.view.lbRowCount.setText(f'Количество строк: {model.rowCount()}')
         self.view.lbColumnCount.setText(f'Количество колонок: {model.columnCount()}')
 
+    @Slot(QItemSelection)
+    def on_selection_changed(self, selected: QItemSelection):
+        if self._current_table is None or self._current_model is None or self._current_model._mask is None:
+            return
+        mask = self._current_model._mask
+        clicked_rows = {index.row() for index in selected.indexes()}
+
+        added_rows = {row for row in clicked_rows if not mask.iloc[row]}
+        removed_rows = {row for row in clicked_rows if mask.iloc[row]}
+
+        self._current_model.update_mask(added_rows, removed_rows)
+
+        # Сбрасываем системное выделение, чтобы следующий клик по этой же строке снова попал в selected
+        self._current_table.selectionModel().blockSignals(True)
+        self._current_table.clearSelection()
+        self._current_table.selectionModel().blockSignals(False)
+
     # endregion
 
     # region Вывод данных на закладки
@@ -320,12 +340,17 @@ class MainController(QObject):
                 # Создаём личный стек отмены для этой вкладки
                 stack = QUndoStack(self.undo_group)
                 stack.setUndoLimit(self.UNDO_LIMIT)
-                self.undo_stacks_dict[sheet_name] = stack
-                cur_table = set_model_to_table(df, self.width_table, stack, mask)
+                cur_table = set_model_to_table(df,
+                                               self.width_table,
+                                               undo_stack=stack,
+                                               mask=mask,
+                                               )
                 if cur_table is not None:
                     cur_model = cast(DataToPandas, cur_table.model())
                     # Подключаем сигналы к каждой модели для отображения размерности (количество строк, колонок)
                     self._connect_model_change_size(cur_model)
+                    # Подписываем таблицу на сигнал изменения выделения в модели
+                    cur_table.selectionModel().selectionChanged.connect(self.on_selection_changed)
                     self.view.tabData.addTab(cur_table, str(sheet_name))
                     cur_table.horizontalHeader
                     # Создание закладок для информации
@@ -349,7 +374,8 @@ class MainController(QObject):
             if self.view.tabInfo.count() > 0:
                 self.view.tabInfo.setCurrentIndex(0)
             # Активируем стек отмены
-            stack = self.undo_stacks_dict.get(self._current_sheet_name)
+            if self._current_model is not None:
+                stack = self._current_model.undo_stack
             if stack:
                 self.undo_group.setActiveStack(stack)
 
@@ -634,15 +660,23 @@ class MainController(QObject):
         sheet_name = self.view.tabData.tabText(idx)
         df: pd.DataFrame | None = self.df_dict.get(sheet_name)
         if df is not None:
-            cur_model.update_data(df)
+            cur_model.clear_data()
+            df_copy = df.copy()
+            cur_model.update_data(df_copy)
             self.update_model_size_info(cur_model)
+            cur_ptxt = get_current_ptxt(self.view.tabInfo, idx)
+            if cur_ptxt is not None:
+                cur_ptxt.appendPlainText('Загружена ранее сохраненная копия таблицы.')
 
     # Загрузить таблицы из памяти
     # ===========================
     def load_df(self):
-        if not self.view.actModeSaveLoadAllTabs.isChecked():
+        if not self.view.chbApplyAll.isChecked():
             self.load_current_df(self._current_idx_tabs)
         else:
+            msd = create_dialog_question(self.view, 'Будут обновлены таблицы на всех вкладках. Продолжить?')
+            if msd.exec() == QMessageBox.StandardButton.Cancel:
+                return
             for i in range(self.view.tabData.count()):
                 self.load_current_df(i)
 
@@ -834,7 +868,7 @@ class MainController(QObject):
     # Сохранить таблицы в память
     # ==========================
     def save_df(self):
-        if not self.view.actModeSaveLoadAllTabs.isChecked():
+        if not self.view.chbApplyAll.isChecked():
             self.save_current_df(self._current_idx_tabs)
         else:
             for i in range(self.view.tabData.count()):
@@ -942,7 +976,7 @@ class MainController(QObject):
                                         row_data,
                                         description=f"Вставка строки на позицию ({row_idx})",
                                         )
-                stack = self.undo_stacks_dict[self._current_sheet_name]
+                stack = cur_model.undo_stack
                 if stack is not None:
                     stack.push(cmd)
                 else:
@@ -971,7 +1005,7 @@ class MainController(QObject):
                                         row_df,
                                         description=f"Добавление строки на позицию({row})",
                                         )
-                stack = self.undo_stacks_dict[self._current_sheet_name]
+                stack = cur_model.undo_stack
                 if stack is not None:
                     stack.push(cmd)
                 else:
@@ -999,6 +1033,41 @@ class MainController(QObject):
         dialog_settings_contr = DialogSettingsController(dialog_settings, self.app_config, dialog_settings)
         if dialog_settings.exec() == QDialog.DialogCode.Accepted:
             self.app_config = dialog_settings_contr.get_app_config()
+
+    # Выбор режима редактирования
+    # ===========================
+    def on_cb_select_mode_changed(self, index: int):
+        for i in range(self.view.tabData.count()):
+            cur_table = get_current_table(self.view.tabData, i)
+            if cur_table is None:
+                return
+            cur_table.selectionModel().clear()
+            if index == 0:
+                cur_table.setSelectionMode(QTableView.SelectionMode.NoSelection)
+            elif index == 1:
+                cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+                cur_table.setSelectionMode(QTableView.SelectionMode.MultiSelection)
+            elif index == 2:
+                cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectColumns)
+                cur_table.setSelectionMode(QTableView.SelectionMode.MultiSelection)
+
+    # Снять выделение
+    # ===============
+    def unselect(self):
+        if not self.view.chbApplyAll.isChecked():
+            if self._current_table is not None:
+                self._current_table.clearSelection()
+            if self._current_model is not None and self._current_model._mask is not None:
+                self._current_model.set_mask(None)
+        else:
+            for i in range(self.view.tabData.count()):
+                cur_table = get_current_table(self.view.tabData, i)
+                if cur_table is None:
+                    continue
+                cur_table.clearSelection()
+                cur_model = cast(DataToPandas, cur_table.model())
+                if cur_model is not None and cur_model._mask is not None:
+                    cur_model.set_mask(None)
 
 
     # endregion

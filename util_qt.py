@@ -6,7 +6,8 @@ from PySide6.QtGui import QPalette, QUndoStack
 from PySide6.QtCore import QAbstractProxyModel
 from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QLayout, QApplication,
                                QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit, QMessageBox,
-                               QAbstractItemView)
+                               QAbstractItemView, QPlainTextEdit
+                               )
 
 from data_to_pandas import DataToPandas
 
@@ -53,15 +54,20 @@ def set_model_to_table(df: pd.DataFrame,
                        width_table: int,
                        undo_stack: QUndoStack | None = None,
                        mask: pd.Series | None = None,
+                       select_row: bool = False,
                        ) -> QTableView | None:
     cur_model = DataToPandas(df, undo_stack=undo_stack, mask=mask)
     cur_table = QTableView()
     cur_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
 
-    cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
-    cur_table.setSelectionMode(QTableView.SelectionMode.ExtendedSelection)
+    # Настраиваем выделение строк в модели
+    if select_row:
+        cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+        cur_table.setSelectionMode(QTableView.SelectionMode.ExtendedSelection)
+    else:
+        cur_table.setSelectionMode(QTableView.SelectionMode.NoSelection)
 
-    # Устанавливаем стиль, чтобы выделенные ячейки всегда оставались желтыми
+    # Устанавливаем стиль в таблице, чтобы выделенные ячейки всегда оставались желтыми
     palette = cur_table.palette()
     # Берем текущий цвет выделения и текста из активного состояния
     active_highlight = palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.Highlight)
@@ -72,7 +78,6 @@ def set_model_to_table(df: pd.DataFrame,
     cur_table.setPalette(palette)
 
     cur_table.setModel(cur_model)
-    cur_model.update_data(df)
     # Настройка отображения колонок (равные столбцы)
     set_equal_interactive_columns(cur_table, df.shape[1], width_table)
     cur_table.setStyleSheet("QHeaderView::section { font-weight: bold; }")
@@ -91,15 +96,18 @@ def get_current_table(tab_widget: QTabWidget, idx: int) -> QTableView | None:
         return tab
     return tab.findChild(QTableView)
 
-
-# Получить модель с вкладки
-# ==========================
-def get_current_model(tab_widget: QTabWidget, idx: int) -> DataToPandas | None:
-    cur_table: QTableView | None = get_current_table(tab_widget, idx)
-    if not cur_table:
+# Получить QPlainTextEdit с вкладки
+# =================================
+def get_current_ptxt(tab_widget: QTabWidget, idx: int) -> QPlainTextEdit | None:
+    if not tab_widget.findChild(QPlainTextEdit):
         return None
-    model = cur_table.model()
-    return cast(DataToPandas, model) if model is not None else None
+    tab = tab_widget.widget(idx)
+    if tab is None:
+        return None
+    if isinstance(tab, QPlainTextEdit):
+        return tab
+    return tab.findChild(QPlainTextEdit)
+
 
 # Очистка данных в QTableView (после больших файлов)
 # ==================================================
@@ -109,7 +117,9 @@ def clear_table(table: QTableView | None) -> None:
         return
 
     sel_model = table.selectionModel()
-    model = table.model()
+    model = cast(DataToPandas, table.model())
+    if model is not None and model.undo_stack is not None:
+        model.undo_stack.clear()
     table.setModel(None)
 
     if sel_model is not None:

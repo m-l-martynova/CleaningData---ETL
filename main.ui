@@ -268,7 +268,7 @@
             <property name="frameShadow">
              <enum>QFrame::Shadow::Raised</enum>
             </property>
-            <layout class="QHBoxLayout" name="horizontalLayout_3" stretch="0,0,0,1">
+            <layout class="QHBoxLayout" name="horizontalLayout_3" stretch="0,0,0,0,1">
              <property name="leftMargin">
               <number>0</number>
              </property>
@@ -294,6 +294,11 @@
                </property>
                <item>
                 <property name="text">
+                 <string>Не выделять</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
                  <string>Выделять строки</string>
                 </property>
                </item>
@@ -305,7 +310,7 @@
               </widget>
              </item>
              <item>
-              <widget class="QPushButton" name="btnClearSelect">
+              <widget class="QPushButton" name="btnUnselect">
                <property name="minimumSize">
                 <size>
                  <width>125</width>
@@ -318,7 +323,7 @@
               </widget>
              </item>
              <item>
-              <widget class="QPushButton" name="btnDeleteSelect">
+              <widget class="QPushButton" name="btnDeleteSelected">
                <property name="minimumSize">
                 <size>
                  <width>125</width>
@@ -327,6 +332,13 @@
                </property>
                <property name="text">
                 <string>Удалить выделенное</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QCheckBox" name="chbApplyAll">
+               <property name="text">
+                <string>Применять ко всем вкладкам</string>
                </property>
               </widget>
              </item>
@@ -626,7 +638,6 @@ QTabWidget::pane {
     <addaction name="separator"/>
     <addaction name="actSaveToFile"/>
     <addaction name="separator"/>
-    <addaction name="actModeSaveLoadAllTabs"/>
     <addaction name="actSaveDf"/>
     <addaction name="actLoadDf"/>
    </widget>
@@ -642,9 +653,12 @@ QTabWidget::pane {
     </property>
     <addaction name="actModeHandEdit"/>
     <addaction name="actEditRow"/>
-    <addaction name="separator"/>
     <addaction name="actInsertRowAbove"/>
     <addaction name="actInsertRowEnd"/>
+    <addaction name="separator"/>
+    <addaction name="actDeleteSelected"/>
+    <addaction name="separator"/>
+    <addaction name="actUnselect"/>
     <addaction name="separator"/>
     <addaction name="actUndo"/>
     <addaction name="actRedo"/>
@@ -654,14 +668,6 @@ QTabWidget::pane {
    <addaction name="menuSettings"/>
   </widget>
   <widget class="QStatusBar" name="statusbar"/>
-  <action name="actSelectRows">
-   <property name="text">
-    <string>Выделить строки</string>
-   </property>
-   <property name="menuRole">
-    <enum>QAction::MenuRole::NoRole</enum>
-   </property>
-  </action>
   <action name="actLoadFile">
    <property name="text">
     <string>Загрузить один файл</string>
@@ -770,7 +776,7 @@ QTabWidget::pane {
   </action>
   <action name="actSaveDf">
    <property name="text">
-    <string>Сохранить текущую таблицу в память</string>
+    <string>Сохранить таблицу в память</string>
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::NoRole</enum>
@@ -778,18 +784,26 @@ QTabWidget::pane {
   </action>
   <action name="actLoadDf">
    <property name="text">
-    <string>Загрузить текущую таблицу из памяти</string>
+    <string>Загрузить таблицу из памяти</string>
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::NoRole</enum>
    </property>
   </action>
-  <action name="actModeSaveLoadAllTabs">
-   <property name="checkable">
-    <bool>true</bool>
-   </property>
+  <action name="actUnselect">
    <property name="text">
-    <string>Применять ко всем вкладкам</string>
+    <string>Снять выделение</string>
+   </property>
+   <property name="shortcut">
+    <string>Ctrl+U</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
+  <action name="actDeleteSelected">
+   <property name="text">
+    <string>Удалить выделенное</string>
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::NoRole</enum>
@@ -859,6 +873,38 @@ QTabWidget::pane {
     <hint type="destinationlabel">
      <x>644</x>
      <y>88</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>btnUnselect</sender>
+   <signal>clicked()</signal>
+   <receiver>actUnselect</receiver>
+   <slot>trigger()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>207</x>
+     <y>136</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>-1</x>
+     <y>-1</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>btnDeleteSelected</sender>
+   <signal>clicked()</signal>
+   <receiver>actDeleteSelected</receiver>
+   <slot>trigger()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>338</x>
+     <y>136</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>-1</x>
+     <y>-1</y>
     </hint>
    </hints>
   </connection>

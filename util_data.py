@@ -295,6 +295,15 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
                 # Если на листе нет данных, то удаляем из словаря
                 data_config.sheets_dict.pop(sheet_name, None)
                 continue
+
+            # Создаем словарь слов из шапки
+            rows_header = data_config.rows_old_headers.get(sheet_name) if data_config.rows_old_headers else None
+            if rows_header:
+                r = rows_header[-1]
+                df_headers = df[:r+1]
+                words = {cell.lower() for row in df_headers.itertuples(index=False, name=None) for cell in row if cell}
+                data_config.headers_words[sheet_name] = words
+
             # Если в предпросмотре были удалены колонки
             if not data_config.same_structure and data_config.columns_load and data_config.columns_load.get(sheet_name):
                 cols = cast(list, data_config.columns_load[sheet_name])
@@ -317,7 +326,6 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
             rows_old_header = []
             new_header = []
             if min_cols_sheet_name:
-                #rows_old_header = data_config.rows_old_headers.get(min_cols_sheet_name)
                 new_header = data_config.new_headers.get(min_cols_sheet_name)
             else:
                 # Берем заголовок по первому в списке листу
@@ -494,17 +502,16 @@ def save_data(sheets_dict: dict, save_config: SaveConfig) -> dict [str, Any]:
 # region Фильтрация
 # =================
 
-def create_mask(df_source: pd.DataFrame, header_words: set[str]) -> pd.Series:
+def create_mask(df_source: pd.DataFrame, words: set[str]) -> pd.Series:
     mask_list = []
     for row in df_source.itertuples(index=False, name=None):
         cells = [(cell).lower() for cell in row if cell != '']
         if not cells:
             mask_list.append(False)
             continue
-        matches = sum(1 for cell in cells if cell in header_words)
+        matches = sum(1 for cell in cells if cell in words)
         is_duplicate = (matches == len(cells)) or (matches>=2)
         mask_list.append(is_duplicate)
-    print(mask_list.count(True))
     return pd.Series(mask_list, index = df_source.index, dtype=bool)
 
 # endregion
