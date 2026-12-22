@@ -2,8 +2,9 @@ import gc
 from typing import cast
 
 import pandas as pd
+import numpy as np
 from PySide6.QtGui import QPalette, QUndoStack
-from PySide6.QtCore import QAbstractProxyModel
+from PySide6.QtCore import QAbstractProxyModel, QItemSelection, QItemSelectionModel
 from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QLayout, QApplication,
                                QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit, QMessageBox,
                                QAbstractItemView, QPlainTextEdit
@@ -48,8 +49,59 @@ def customize_window_size(parent: QWidget, dialog_view: QDialog, percent_width: 
     dialog_view.setGeometry(x, y, w, h)
 
 
-# Передача данных в QTableView
-# ============================
+# Применение маски для выделения строк в таблице
+# ==============================================
+def apply_mask_to_table(table: QTableView, mask: pd.Series):
+    """Вариант через объединение непрерывно идущих выделенных строк в диапазоны (через np.diff)."""
+    selection_model = table.selectionModel()
+    selection_model.clearSelection()
+    if mask.empty:
+        return
+    model = cast(DataToPandas, table.model())
+    last_col = model.columnCount() - 1
+    if last_col < 0:
+        return
+
+    mask_arr = mask.to_numpy(dtype=bool)
+    # Если в маске нет True
+    if not(mask_arr.any()):
+        return
+
+    # Добавляем False по краям, чтобы поймать границы на 0-й и последней строках
+    added = np.r_[False, mask_arr, False]
+    # Устанавливаем границы блоков выделения (где False изменяется на True и наоборот),
+    # для этого переводим bool в 0 и 1 и считаем разницу. 1-старт блока, -1-конец блока
+    borders = np.diff(added.astype(np.int8))
+    # Выбираем начало и конец диапазонов выделения
+    starts = np.flatnonzero(borders == 1).tolist()
+    ends = (np.flatnonzero(borders == -1)  - 1 ).tolist()  # -1, так как end включительно
+
+    # Формируем объекты QItemSelection по диапазонам
+    selection = QItemSelection()
+    for start_row, end_row in zip(starts, ends):
+        top_left = model.index(start_row, 0)
+        bottom_right = model.index(end_row, last_col)
+        selection.select(top_left, bottom_right)
+
+    selection_model.select(selection, QItemSelectionModel.SelectionFlag.Select)
+
+
+# Получаем маску из выделенных строк
+# ==================================
+def get_mask_from_table(table: QTableView) -> pd.Series:
+    model = cast(DataToPandas, table.model())
+    row_count =model.rowCount()
+    mask = pd.Series(False, index=range(row_count))
+
+    # selectedRows() вернет список QModelIndex для всех выделенных строк
+    selected_rows = [index.row() for index in table.selectionModel().selectedRows()]
+    if selected_rows:
+        mask.iloc[selected_rows] = True
+    return mask
+
+
+# Установка модели в QTableView
+# =============================
 def set_model_to_table(df: pd.DataFrame,
                        width_table: int,
                        undo_stack: QUndoStack | None = None,
@@ -63,7 +115,7 @@ def set_model_to_table(df: pd.DataFrame,
     # Настраиваем выделение строк в модели
     if select_row:
         cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
-        cur_table.setSelectionMode(QTableView.SelectionMode.ExtendedSelection)
+        cur_table.setSelectionMode(QTableView.SelectionMode.MultiSelection)
     else:
         cur_table.setSelectionMode(QTableView.SelectionMode.NoSelection)
 

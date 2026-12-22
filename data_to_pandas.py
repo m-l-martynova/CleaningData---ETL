@@ -2,7 +2,7 @@ import pandas as pd
 import numpy as np
 
 from PySide6.QtCore import QAbstractTableModel, Qt, QModelIndex
-from PySide6.QtGui import QUndoStack, QColor
+from PySide6.QtGui import QUndoStack
 
 from undo_redo import UndoRedoEditCell
 
@@ -21,18 +21,6 @@ class DataToPandas(QAbstractTableModel):
         super().__init__(parent)
         self._data = data
         self.undo_stack = undo_stack
-        self._mask: pd.Series | None = mask
-
-        # Сигналы
-        # Сбрасываем маску при любом редактировании
-        self.modelReset.connect(self._clear_mask)
-        self.rowsRemoved.connect(self._clear_mask)
-        self.rowsInserted.connect(self._clear_mask)
-        #self.dataChanged.connect(self._clear_mask)
-
-    @property
-    def has_mask(self):
-        return self._mask is not None and bool(self._mask.any())
 
 # endregion
 
@@ -62,8 +50,6 @@ class DataToPandas(QAbstractTableModel):
                     return val.strftime("%d.%m.%Y")
                 return val.strftime("%d.%m.%Y %H:%M:%S")
             return str(val)
-        if role == Qt.ItemDataRole.BackgroundRole and self._mask is not None and self._mask.iloc[index.row()]:
-                return QColor("#F06464")
         return None
 
     # Запись в ячейку
@@ -290,49 +276,5 @@ class DataToPandas(QAbstractTableModel):
         finally:
             self.endInsertRows()
         return True
-
-    # Перерисовка после установки маски
-    # =================================
-    def set_mask(self, mask: pd.Series | None):
-        self._mask = mask
-        if self.rowCount() > 0 and self.columnCount() > 0:
-            self.dataChanged.emit(
-                self.index(0, 0),
-                self.index(self.rowCount() - 1, self.columnCount() - 1),
-                [Qt.ItemDataRole.BackgroundRole]
-            )
-        # Уведомляем интерфейс о новом состоянии флага
-        #self.maskChanged.emit(self.has_mask)
-
-    # Очистка маски и возврат
-    # =======================
-    def _clear_mask(self):
-        if self._mask is not None:
-            self._mask = None
-            if self.rowCount() > 0 and self.columnCount() > 0:
-                self.dataChanged.emit(
-                    self.index(0, 0),
-                    self.index(self.rowCount() - 1, self.columnCount() - 1),
-                    [Qt.ItemDataRole.BackgroundRole]
-                )
-            # Уведомляем интерфейс, что подсветка исчезла
-            #self.maskChanged.emit(False)
-
-    # Обновление маски
-    # ================
-    def update_mask(self, added_rows: set[int], removed_rows: set[int]):
-        changed_rows = added_rows | removed_rows
-        if self._mask is None or not changed_rows:
-            return
-        if added_rows:
-            self._mask.iloc[list(added_rows)] = True
-        if removed_rows:
-            self._mask.iloc[list(removed_rows)] = False
-
-        min_row, max_row = min(changed_rows), max(changed_rows)
-        top_left = self.index(min_row, 0)
-        bottom_right = self.index(max_row, self.columnCount() - 1)
-        self.dataChanged.emit(top_left, bottom_right, [Qt.ItemDataRole.BackgroundRole])
-
 
     # endregion

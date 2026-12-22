@@ -6,7 +6,7 @@ import csv
 from collections import defaultdict
 
 import pandas as pd
-from PySide6.QtCore import QObject, Qt, QTimer, Slot, QSignalBlocker, QItemSelection
+from PySide6.QtCore import QObject, Qt, QTimer, Slot, QSignalBlocker
 from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QMessageBox, QPlainTextEdit,
                                QTableView, QAbstractItemView)
 from PySide6.QtGui import QUndoStack, QKeySequence, QUndoGroup, QCloseEvent
@@ -25,6 +25,7 @@ from util_data import (get_csv_info, get_data, get_excel_info, get_info_data_con
                        )
 from util_qt import (customize_window_size, set_model_to_table, clear_tabwidget, clear_table,
                      create_dialog_question, get_current_table, calc_height_dialog, get_current_ptxt,
+                     apply_mask_to_table,
                      )
 from util_common import format_read_error, get_extension, get_unique_path, normalize_excel_path, normalize_save_path
 from configs import DataConfig, AppConfig, SaveConfig
@@ -280,23 +281,6 @@ class MainController(QObject):
         self.view.lbRowCount.setText(f'Количество строк: {model.rowCount()}')
         self.view.lbColumnCount.setText(f'Количество колонок: {model.columnCount()}')
 
-    @Slot(QItemSelection)
-    def on_selection_changed(self, selected: QItemSelection):
-        if self._current_table is None or self._current_model is None or self._current_model._mask is None:
-            return
-        mask = self._current_model._mask
-        clicked_rows = {index.row() for index in selected.indexes()}
-
-        added_rows = {row for row in clicked_rows if not mask.iloc[row]}
-        removed_rows = {row for row in clicked_rows if mask.iloc[row]}
-
-        self._current_model.update_mask(added_rows, removed_rows)
-
-        # Сбрасываем системное выделение, чтобы следующий клик по этой же строке снова попал в selected
-        self._current_table.selectionModel().blockSignals(True)
-        self._current_table.clearSelection()
-        self._current_table.selectionModel().blockSignals(False)
-
     # endregion
 
     # region Вывод данных на закладки
@@ -344,15 +328,15 @@ class MainController(QObject):
                                                self.width_table,
                                                undo_stack=stack,
                                                mask=mask,
+                                               select_row=True,
                                                )
                 if cur_table is not None:
                     cur_model = cast(DataToPandas, cur_table.model())
+                    if mask is not None:
+                        apply_mask_to_table(cur_table, mask)
                     # Подключаем сигналы к каждой модели для отображения размерности (количество строк, колонок)
                     self._connect_model_change_size(cur_model)
-                    # Подписываем таблицу на сигнал изменения выделения в модели
-                    cur_table.selectionModel().selectionChanged.connect(self.on_selection_changed)
                     self.view.tabData.addTab(cur_table, str(sheet_name))
-                    cur_table.horizontalHeader
                     # Создание закладок для информации
                     cur_ptxt_info = QPlainTextEdit()
                     cur_ptxt_info.setReadOnly(True)
@@ -1041,15 +1025,18 @@ class MainController(QObject):
             cur_table = get_current_table(self.view.tabData, i)
             if cur_table is None:
                 return
-            cur_table.selectionModel().clear()
+            behavior = cur_table.selectionBehavior()
             if index == 0:
-                cur_table.setSelectionMode(QTableView.SelectionMode.NoSelection)
-            elif index == 1:
+                if behavior == QTableView.SelectionBehavior.SelectRows:
+                    return
                 cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
                 cur_table.setSelectionMode(QTableView.SelectionMode.MultiSelection)
-            elif index == 2:
+            elif index == 1:
+                if behavior == QTableView.SelectionBehavior.SelectColumns:
+                    return
                 cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectColumns)
                 cur_table.setSelectionMode(QTableView.SelectionMode.MultiSelection)
+            cur_table.selectionModel().clear()
 
     # Снять выделение
     # ===============
@@ -1057,17 +1044,11 @@ class MainController(QObject):
         if not self.view.chbApplyAll.isChecked():
             if self._current_table is not None:
                 self._current_table.clearSelection()
-            if self._current_model is not None and self._current_model._mask is not None:
-                self._current_model.set_mask(None)
         else:
             for i in range(self.view.tabData.count()):
                 cur_table = get_current_table(self.view.tabData, i)
                 if cur_table is None:
                     continue
                 cur_table.clearSelection()
-                cur_model = cast(DataToPandas, cur_table.model())
-                if cur_model is not None and cur_model._mask is not None:
-                    cur_model.set_mask(None)
-
 
     # endregion
