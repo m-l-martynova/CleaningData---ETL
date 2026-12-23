@@ -1,10 +1,17 @@
+from __future__ import annotations  # Позволяет писать типы без кавычек (Python 3.7+)
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    # Этот блок видит ТОЛЬКО Pylance/mypy, при запуске Python он игнорируется
+    from data_to_pandas import DataToPandas
 import pandas as pd
 from PySide6.QtGui import QUndoCommand
-from PySide6.QtCore import Qt, QModelIndex
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QTableView
 
 
-# Классы для очереди undo-redo (ИИ Google)
-# ========================================
+# Классы для очереди undo-redo (в основном ИИ Google)
+# ===================================================
 
 # region Редактирование для строки
 # ================================
@@ -48,11 +55,11 @@ class UndoRedoEditRow(QUndoCommand):
 class UndoRedoEditCell(QUndoCommand):
     """Отмена редактирования ячейки в таблице QTableView."""
 
-    def __init__(self, model, index: QModelIndex, old_val, new_val):
-        super().__init__(f"Изменение ячейки ({index.row()}, {index.column()})")
+    def __init__(self, model, row, col, old_val, new_val):
+        super().__init__(f"Изменение ячейки ({row}, {col})")
         self.model = model
-        self.row = index.row()
-        self.col = index.column()
+        self.row = row
+        self.col = col
         self.old_val = old_val
         self.new_val = new_val
 
@@ -115,6 +122,7 @@ class UndoRedoInsertRowAbove(QUndoCommand):
         self.row_idx = row_idx
         self.new_rows = new_rows.copy()
         self.idx_list = [row_idx]
+        self.old_dtypes = self.model._data.dtypes.to_dict()
 
     def redo(self) -> None:
         self.model.insert_row(self.row_idx, self.new_rows)
@@ -122,5 +130,47 @@ class UndoRedoInsertRowAbove(QUndoCommand):
     def undo(self) -> None:
         self.model.remove_rows(self.idx_list)
 
+
+# region Удаление строк
+# =====================
+
+class UndoRedoDeleteRows(QUndoCommand):
+    def __init__(self, table: QTableView, rows_idx_list: list[int], description: str = "Удаление строк"):
+        super().__init__(description)
+        self._table = table
+        self._model = cast("DataToPandas", table.model())
+        self._rows_idx_list = sorted(set(rows_idx_list))
+        # Сохраняем данные
+        self._saved_data = self._model._data.iloc[self._rows_idx_list].copy()
+        # Сохраняем типы столбцов
+        self._old_dtypes = self._model._data.dtypes.to_dict()
+
+    def redo(self) -> None:
+        self._model.remove_rows(self._rows_idx_list)
+
+    def undo(self) -> None:
+        self._model.insert_rows(self._rows_idx_list, self._saved_data)
+
+# region Удаление столбцов
+# ========================
+class UndoRedoDeleteColumns(QUndoCommand):
+    def __init__(self, table: QTableView, cols_idx_list: list[int], description: str = "Удаление столбцов"):
+        super().__init__(description)
+        self._table = table
+        self._model = cast("DataToPandas", table.model())
+        self._cols_idx_list = sorted(set(cols_idx_list))
+
+        # Сохраняем для каждого столбца его (позицию, имя, копию Series с родным dtype)
+        self._cols_data_list: list[tuple[int, str, pd.Series]] = []
+        for idx in self._cols_idx_list:
+            col_name = str(self._model._data.columns[idx])
+            col_series = self._model._data.iloc[:, idx].copy()
+            self._cols_data_list.append((idx, col_name, col_series))
+
+    def redo(self) -> None:
+        self._model.remove_cols(self._cols_idx_list)
+
+    def undo(self) -> None:
+        self._model.insert_cols(self._cols_data_list)
 
 # endregion

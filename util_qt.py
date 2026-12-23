@@ -82,23 +82,32 @@ def apply_mask_to_table(table: QTableView, mask: pd.Series):
         top_left = model.index(start_row, 0)
         bottom_right = model.index(end_row, last_col)
         selection.select(top_left, bottom_right)
-
+    # Выделяем строки
     selection_model.select(selection, QItemSelectionModel.SelectionFlag.Select)
 
 
 # Получаем маску из выделенных строк
 # ==================================
 def get_mask_from_table(table: QTableView) -> pd.Series:
+    """Может понадобиться если нужно объединить выделение из таблицы с другим фильтром pandas через побитовые операции."""
     model = cast(DataToPandas, table.model())
+    if model is None:
+        return pd.Series(dtype=bool)
+
     row_count =model.rowCount()
-    mask = pd.Series(False, index=range(row_count))
+    # Создаем массив из 0 (быстрее чем pd.Seies)
+    mask_arr = np.zeros(row_count, dtype=bool)
 
-    # selectedRows() вернет список QModelIndex для всех выделенных строк
-    selected_rows = [index.row() for index in table.selectionModel().selectedRows()]
-    if selected_rows:
-        mask.iloc[selected_rows] = True
-    return mask
+    selection_model = table.selectionModel()
+    if selection_model is not None:
+        # selection() возвращает список прямоугольных диапазонов (QItemSelectionRange)
+        selection = selection_model.selection()
+        for i in range(selection.count()):
+            sel_range = selection.at(i)
+            # Заполняем срез маски от верхней до нижней границы диапазона за одну операцию
+            mask_arr[sel_range.top() : sel_range.bottom() + 1] = True
 
+    return pd.Series(mask_arr, dtype=bool)
 
 # Установка модели в QTableView
 # =============================
@@ -224,21 +233,21 @@ def set_enabled_controls(parent: QWidget, enabled: bool):
 
 # Получаем список выделенных строк QTableView
 # ===========================================
-def get_selected_rows(cur_table:  QTableView) -> list | None:
+def get_selected_rows(cur_table:  QTableView) -> list:
     # специальный контейнер QModelIndexList
     # (типа списка объектов QModelIndex)
     selected_indexes = cur_table.selectionModel().selectedRows()
     if not selected_indexes:
-        return
+        return []
     return sorted({idx.row() for idx in selected_indexes})
 
 
 # Получаем список выделенных колонок QTableView
 # =============================================
-def get_selected_cols(cur_table:  QTableView) -> list | None:
+def get_selected_cols(cur_table:  QTableView) -> list:
     selected_indexes = cur_table.selectionModel().selectedColumns()
     if not selected_indexes:
-        return
+        return []
     return sorted({idx.column() for idx in selected_indexes})
 
 

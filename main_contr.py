@@ -25,12 +25,12 @@ from util_data import (get_csv_info, get_data, get_excel_info, get_info_data_con
                        )
 from util_qt import (customize_window_size, set_model_to_table, clear_tabwidget, clear_table,
                      create_dialog_question, get_current_table, calc_height_dialog, get_current_ptxt,
-                     apply_mask_to_table,
+                     apply_mask_to_table, get_selected_rows, get_selected_cols
                      )
 from util_common import format_read_error, get_extension, get_unique_path, normalize_excel_path, normalize_save_path
 from configs import DataConfig, AppConfig, SaveConfig
 from custom_widgets import TaskStatusWidget
-from undo_redo import UndoRedoAddRows, UndoRedoInsertRowAbove
+from undo_redo import UndoRedoAddRows, UndoRedoInsertRowAbove, UndoRedoDeleteRows, UndoRedoDeleteColumns
 from io_workers import WorkerThread
 
 
@@ -119,6 +119,7 @@ class MainController(QObject):
         self.view.actInsertRowAbove.triggered.connect(self.insert_row_above)
         self.view.actInsertRowEnd.triggered.connect(self.insert_row_end)
         self.view.actUnselect.triggered.connect(self.unselect)
+        self.view.actDeleteSelected.triggered.connect(self.delete_selected)
 
         # Обработчик комбобокса Тип файла
         self.view.cbFileType.currentTextChanged.connect(self.on_cb_file_type_changed)
@@ -320,10 +321,10 @@ class MainController(QObject):
                 if header_words is not None:
                     mask = create_mask(df, header_words)
                     self.view.ptxtFileInfo.setPlainText(str(mask))
-
                 # Создаём личный стек отмены для этой вкладки
                 stack = QUndoStack(self.undo_group)
                 stack.setUndoLimit(self.UNDO_LIMIT)
+                # Создаем таблицу и устанавливаем модель
                 cur_table = set_model_to_table(df,
                                                self.width_table,
                                                undo_stack=stack,
@@ -332,6 +333,7 @@ class MainController(QObject):
                                                )
                 if cur_table is not None:
                     cur_model = cast(DataToPandas, cur_table.model())
+                    # Если есть маска для шапок
                     if mask is not None:
                         apply_mask_to_table(cur_table, mask)
                     # Подключаем сигналы к каждой модели для отображения размерности (количество строк, колонок)
@@ -655,14 +657,17 @@ class MainController(QObject):
     # Загрузить таблицы из памяти
     # ===========================
     def load_df(self):
-        if not self.view.chbApplyAll.isChecked():
-            self.load_current_df(self._current_idx_tabs)
-        else:
-            msd = create_dialog_question(self.view, 'Будут обновлены таблицы на всех вкладках. Продолжить?')
-            if msd.exec() == QMessageBox.StandardButton.Cancel:
-                return
-            for i in range(self.view.tabData.count()):
-                self.load_current_df(i)
+        try:
+            if not self.view.chbApplyAll.isChecked():
+                self.load_current_df(self._current_idx_tabs)
+            else:
+                msd = create_dialog_question(self.view, 'Будут обновлены таблицы на всех вкладках. Продолжить?')
+                if msd.exec() == QMessageBox.StandardButton.Cancel:
+                    return
+                for i in range(self.view.tabData.count()):
+                    self.load_current_df(i)
+        except Exception as e:
+            QMessageBox.critical(self.view, 'Ошибка', f'При загрузке таблиц из памяти произошла ошибка: {e}')
 
     # endregion
 
@@ -922,12 +927,13 @@ class MainController(QObject):
             QMessageBox.information(self.view, 'Сообщение', 'Режим ручного редактирования не включен, т.к. нет данных.')
             return
         if checked:
-            # Включаем редактирование по двойному клику, клавише Enter/F2 и т.д.
+            # Включаем редактирование по двойному клику, клавише F2
             triggers = (
                 QAbstractItemView.EditTrigger.DoubleClicked
                 | QAbstractItemView.EditTrigger.EditKeyPressed
-                | QAbstractItemView.EditTrigger.AnyKeyPressed
+                #| QAbstractItemView.EditTrigger.AnyKeyPressed    # сделать опционально
             )
+            self.view.cbSelectMode.setCurrentIndex(2)
         else:
             triggers = QAbstractItemView.EditTrigger.NoEditTriggers
         for table in self.view.tabData.findChildren(QTableView):
@@ -982,7 +988,7 @@ class MainController(QObject):
             if dialog_insert_row.exec() == QDialog.DialogCode.Accepted:
                 row_data = list(dialog_insert_row.data_dict.values())
                 row_df = pd.DataFrame([row_data])
-                row = {cur_model.rowCount}
+                row = {cur_model.rowCount()}
                 # Создаем команду добавления строки
                 cmd = UndoRedoAddRows(
                                         cur_model,
@@ -996,6 +1002,77 @@ class MainController(QObject):
                     cmd.redo()
         except Exception as e:
             QMessageBox.critical(self.view, 'Ошибка', f'При добавлении строки в конец таблицы произошла ошибка:\n{e}')
+
+    # Удаление строк из текущей таблицы
+    # =================================
+    def delete_rows_from_current_table(self, idx: int):
+        table = get_current_table(self.view.tabData, idx)
+        if table is None:
+            return
+        model = cast(DataToPandas, table.model())
+        if model is None:
+            return
+        selection_model = table.selectionModel()
+        if selection_model is None or not selection_model.hasSelection():
+            return
+        rows_idx_list: list[int] = get_selected_rows(table)
+        if not rows_idx_list:
+            return
+        cmd = UndoRedoDeleteRows(
+                                 table=table,
+                                 rows_idx_list=rows_idx_list,
+                                 description=f'Удаление строк ({len(rows_idx_list)})',
+                                )
+        stack = model.undo_stack
+        if stack is not None:
+            stack.push(cmd)
+        else:
+            cmd.redo()
+
+    # Удаление столбцов из текущей таблицы
+    # ====================================
+    def delete_cols_from_current_table(self, idx: int):
+        table = get_current_table(self.view.tabData, idx)
+        if table is None:
+            return
+        model = cast(DataToPandas, table.model())
+        if model is None:
+            return
+        selection_model = table.selectionModel()
+        if selection_model is None or not selection_model.hasSelection():
+            return
+        cols_idx_list: list[int] = get_selected_cols(table)
+        if not cols_idx_list:
+            return
+        cmd = UndoRedoDeleteColumns(
+                                 table=table,
+                                 cols_idx_list=cols_idx_list,
+                                 description=f'Удаление столбцов ({len(cols_idx_list)})',
+                                )
+        stack = model.undo_stack
+        if stack is not None:
+            stack.push(cmd)
+        else:
+            cmd.redo()
+
+    # Удалить выделенное
+    # ==================
+    def delete_selected(self):
+        if self._current_table is None or self._current_model is None:
+            QMessageBox.information(self.view, 'Сообщение', 'Таблица не создана, удаление не возможно.')
+            return
+        selection_behavior = self._current_table.selectionBehavior()
+        if not self.view.chbApplyAll.isChecked():
+            if selection_behavior == QTableView.SelectionBehavior.SelectRows:
+                self.delete_rows_from_current_table(self._current_idx_tabs)
+            elif selection_behavior == QTableView.SelectionBehavior.SelectColumns:
+                self.delete_cols_from_current_table(self._current_idx_tabs)
+        else:
+            for i in range(self.view.tabData.count()):
+                if selection_behavior == QTableView.SelectionBehavior.SelectRows:
+                    self.delete_rows_from_current_table(i)
+                elif selection_behavior == QTableView.SelectionBehavior.SelectColumns:
+                    self.delete_cols_from_current_table(i)
 
     # endregion
 
@@ -1036,6 +1113,12 @@ class MainController(QObject):
                     return
                 cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectColumns)
                 cur_table.setSelectionMode(QTableView.SelectionMode.MultiSelection)
+            elif index == 2:
+                if behavior == QTableView.SelectionBehavior.SelectItems:
+                    return
+                cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectItems)
+                cur_table.setSelectionMode(QTableView.SelectionMode.SingleSelection)
+
             cur_table.selectionModel().clear()
 
     # Снять выделение

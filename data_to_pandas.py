@@ -1,3 +1,4 @@
+from contextlib import suppress
 import pandas as pd
 import numpy as np
 
@@ -6,6 +7,21 @@ from PySide6.QtGui import QUndoStack
 
 from undo_redo import UndoRedoEditCell
 
+# Группирует список индексов строк по кортежам диапазонов
+def _group_sequence(idx_list: list[int]) -> list[tuple[int, int]]:
+    """Группирует отсортированные индексы в диапазоны (first, last): [1, 2, 5] -> [(1, 2), (5, 5)]."""
+    if not idx_list:
+        return []
+    ranges = []
+    start = end = idx_list[0]
+    for idx in idx_list[1:]:
+        if idx == end + 1:
+            end = idx
+        else:
+            ranges.append((start, end))
+            start = end = idx
+    ranges.append((start, end))
+    return ranges
 
 # region Модель для QTableView (ИИ Google)
 # ========================================
@@ -52,8 +68,8 @@ class DataToPandas(QAbstractTableModel):
             return str(val)
         return None
 
-    # Запись в ячейку
-    # ===============
+    # Запись в ячейку через undo-redo
+    # ===============================
     def setData(self, index: QModelIndex, value, role: int = Qt.ItemDataRole.EditRole) -> bool:
         """Записывает новое значение в ячейку DataFrame и обновляет таблицу."""
         if not index.isValid() or role != Qt.ItemDataRole.EditRole:
@@ -65,27 +81,24 @@ class DataToPandas(QAbstractTableModel):
         try:
             converted = self.convert_cell_value(col, value)
         except (ValueError, TypeError, OverflowError):
-            # Если ввели некорректное значение (например, текст в дату или число), отменяем запись
             return False
 
         old_val = self._data.iat[row, col]
 
-        # Защита от пустых записей в стек (если пользователь открыл ячейку и нажал Enter, ничего не меняя)
-        old_is_na = pd.isna(old_val)
-        new_is_na = pd.isna(converted)
+        # Защита от пустых записей в стек
+        old_is_na = bool(pd.isna(old_val))
+        new_is_na = bool(pd.isna(converted))
         if old_is_na and new_is_na:
             return False
         if not old_is_na and not new_is_na and old_val == converted:
             return False
 
         if self.undo_stack is not None:
-            # push() автоматически вызовет command.redo(), который и запишет данные
-            cmd = UndoRedoEditCell(self, index, old_val, converted)
+            # Передаем row и col (int), а не QModelIndex!
+            cmd = UndoRedoEditCell(self, row, col, old_val, converted)
             self.undo_stack.push(cmd)
         else:
-            # Запасной вариант, если модель создана без стека отмены
-            self._data.iat[row, col] = converted
-            self.dataChanged.emit(index, index, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole])
+            self.set_cell_value_direct(row, col, converted)
 
         return True
 
@@ -133,6 +146,11 @@ class DataToPandas(QAbstractTableModel):
     # endregion
 
     # region Пользовательские функции
+    # ===============================
+    # endregion
+
+    # region Разное
+    # =============
 
     # Конвертация данных
     # ===================
@@ -163,6 +181,22 @@ class DataToPandas(QAbstractTableModel):
 
         return np.nan if is_empty else str(value)
 
+    # Запись в ячейку напрямую для setData
+    # =====================================
+    def set_cell_value_direct(self, row: int, col: int, val) -> None:
+        """Прямая запись значения (используется внутри UndoRedoEditCell.redo/undo)."""
+        try:
+            self._data.iat[row, col] = val
+        except (TypeError, ValueError):
+            # Если тип столбца (например, int64) не принимает новое значение (float или None),
+            # приводим столбец к object и повторяем запись
+            col_name = self._data.columns[col]
+            self._data[col_name] = self._data[col_name].astype(object)
+            self._data.iat[row, col] = val
+
+        idx = self.index(row, col)
+        self.dataChanged.emit(idx, idx, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole])
+
     # Перерисовка таблицы при изменении DataFrame
     # ===========================================
     def update_data(self, new_df: pd.DataFrame, mask: pd.Series | None = None) -> None:
@@ -171,13 +205,110 @@ class DataToPandas(QAbstractTableModel):
         self._data = new_df
         self.endResetModel()
 
+    # Восстановление типов данных столбцов
+    # ====================================
+    def _restore_dtypes(self, old_dtypes: dict) -> None:
+        """Безопасно восстанавливает типы столбцов без падения при некорректных данных."""
+        for col, dtype in old_dtypes.items():
+            if col not in self._data.columns or self._data[col].dtype == dtype:
+                continue
+
+            try:
+                self._data[col] = self._data[col].astype(dtype)
+            except (ValueError, TypeError, pd.errors.IntCastingNaNError):
+                if pd.api.types.is_integer_dtype(dtype):
+                    with suppress(ValueError, TypeError):
+                        self._data[col] = self._data[col].astype("Int64")
+
+    # endregion
+
+    # region Удаление
+    # ===============
+
+    # Удаление строк в конце (undo-redo)
+    # ==================================
+    def remove_rows_from(self, start_row: int, old_dtypes: dict | None = None) -> None:
+        """Удаляет все строки начиная с start_row до конца таблицы."""
+        total_rows = len(self._data)
+        if start_row >= total_rows:
+            return
+
+        first = start_row
+        last = total_rows - 1
+
+        # Сообщаем представлению, какие строки будут удалены
+        self.beginRemoveRows(QModelIndex(), first, last)
+        try:
+            self._data = self._data.iloc[:start_row].copy()
+            if old_dtypes:
+                self._restore_dtypes(old_dtypes)
+        finally:
+            self.endRemoveRows()
+
+    # Удаление строк из таблицы
+    # =========================
+    def remove_rows(self, rows_idx_list: list[int], old_types: dict | None = None) -> bool:
+        """Удаляет произвольные строки по списку их порядковых номеров."""
+        if not rows_idx_list:
+            return False
+        sorted_idx_list = sorted(set(rows_idx_list))
+        idx_list = _group_sequence(sorted_idx_list)
+
+        # Идем с конца, чтобы удаление нижних строк не сдвигало индексы верхних
+        for first, last in idx_list[::-1]:
+            self.beginRemoveRows(QModelIndex(), first, last)
+            try:
+                self._data = self._data.drop(self._data.index[first : last + 1]).reset_index(drop=True)
+            finally:
+                self.endRemoveRows()
+        if old_types:
+            self._restore_dtypes(old_types)
+        return True
+
+    # Удаление колонок из таблицы
+    # ===========================
+    def remove_cols(self, cols_idx_list: list) -> bool:
+        if not cols_idx_list:
+            return False
+        # Фильтруем только существующие индексы (создаем множество {...})
+        valid_del_cols = {c for c in cols_idx_list if 0 <= c < self.columnCount()}
+        if not valid_del_cols:
+            return False
+
+        self.beginResetModel()
+        keep_idx_list = [i for i in range(self.columnCount()) if i not in valid_del_cols]
+        self._data = self._data.iloc[:, keep_idx_list]
+        self.endResetModel()
+        return True
+
+    # endregion
+
+    # region Вставка
+    # ==============
+
+    # Вставка колонок по позициям
+    # ===========================
+    def insert_cols(self, cols_data_list: list[tuple[int, str, pd.Series]]) -> bool:
+        """Восстанавливает столбцы на прежние позиции (для Undo)."""
+        if not cols_data_list:
+            return False
+
+        self.beginResetModel()
+        try:
+            # Сортируем по возрастанию позиции, чтобы вставка левых столбцов не сдвигала правые
+            for col_idx, col_name, col_series in sorted(cols_data_list, key=lambda x: x[0]):
+                # Защита на случай, если в таблице уже есть колонка с таким же именем (allow_duplicates=True)
+                self._data.insert(col_idx, col_name, col_series, allow_duplicates=True)
+        finally:
+            self.endResetModel()
+        return True
+
     # Добавление строк к конец (для undo-redo)
     # ========================================
-    def append_dataframe(self, new_rows_df: pd.DataFrame) -> None:
+    def append_dataframe(self, new_rows_df: pd.DataFrame, old_types: dict | None = None) -> bool:
         """Добавляет строки в конец DataFrame без сброса всей модели."""
-
         if new_rows_df.empty:
-            return
+            return False
 
         first = len(self._data)
         last = first + len(new_rows_df) - 1
@@ -191,59 +322,56 @@ class DataToPandas(QAbstractTableModel):
         finally:
             self.endInsertRows()
 
-    # Удаление строк в конце (undo-redo)
-    # ==================================
-    def remove_rows_from(self, start_row: int, old_dtypes: dict | None = None) -> None:
-        """Удаляет все строки начиная с start_row до конца таблицы."""
-
-        total_rows = len(self._data)
-        if start_row >= total_rows:
-            return
-
-        first = start_row
-        last = total_rows - 1
-
-        # Сообщаем представлению, какие строки будут удалены
-        self.beginRemoveRows(QModelIndex(), first, last)
-        try:
-            reverted_df = self._data.iloc[:start_row].copy()
-            if old_dtypes:
-                for col, dtype in old_dtypes.items():
-                    if col in reverted_df.columns and reverted_df[col].dtype != dtype:
-                        reverted_df[col] = reverted_df[col].astype(dtype)
-            self._data = reverted_df
-        finally:
-            self.endRemoveRows()
-
-    # Пользовательское удаление строк из таблицы
-    # ==========================================
-    def remove_rows(self, rows_indices: list) -> bool:
-
-        first = rows_indices[0]
-        last = rows_indices[-1]
-
-        # Сообщаем представлению, какие строки будут удалены
-        self.beginRemoveRows(QModelIndex(), first, last)
-        try:
-            self._data = self._data.drop(self._data.index[rows_indices]).reset_index(drop=True)
-        finally:
-            self.endRemoveRows()
+        if old_types:
+            self._restore_dtypes(old_types)
         return True
 
-    # Пользовательское удаление колонок из таблицы
-    # ============================================
-    def remove_cols(self, cols_indices: list) -> bool:
-        if not cols_indices:
-            return False
-        # Фильтруем только существующие индексы (создаем множество {...})
-        valid_cols = {c for c in cols_indices if 0 <= c < self.columnCount()}
-        if not valid_cols:
+
+    # Вставка строки по индексу
+    # =========================
+    def insert_row(self, idx: int, row_data: list, old_types: dict | None = None) -> bool:
+        if idx < 0 or idx > self.rowCount() or not row_data:
             return False
 
-        self.beginResetModel()
-        keep_indices = [i for i in range(self.columnCount()) if i not in valid_cols]
-        self._data = self._data.iloc[:, keep_indices]
-        self.endResetModel()
+        self.beginInsertRows(QModelIndex(), idx, idx)
+        try:
+            new_row = pd.DataFrame([row_data], columns=self._data.columns)
+            top_data = self._data.iloc[:idx]
+            bottom_data = self._data.iloc[idx:]
+            self._data = pd.concat([top_data, new_row, bottom_data], ignore_index=True)
+        finally:
+            self.endInsertRows()
+
+        if old_types:
+            self._restore_dtypes(old_types)
+        return True
+
+    # Вставка строк по старым индексам
+    # ================================
+    def insert_rows(self, rows_idx_list: list[int], rows_df: pd.DataFrame, old_types: dict | None = None) -> bool:
+        """Восстанавливает строки на указанные позиции (для Undo)."""
+        if not rows_idx_list or rows_df.empty:
+            return False
+
+        sorted_idx_list = sorted(set(rows_idx_list))
+        offset = 0
+        # Идем с начала, так как после вставки верхних строк нижние позиции сдвигаются на их место
+        for first, last in _group_sequence(sorted_idx_list):
+            count = last - first + 1
+            chunk = rows_df.iloc[offset : offset + count]
+            # Пересчитываем смещение
+            offset = offset + count
+
+            self.beginInsertRows(QModelIndex(), first, last)
+            try:
+                top = self._data.iloc[:first]
+                bottom = self._data.iloc[first:]
+                self._data = pd.concat([top, chunk, bottom], ignore_index=True)
+            finally:
+                self.endInsertRows()
+
+        if old_types:
+            self._restore_dtypes(old_types)
         return True
 
 
@@ -260,21 +388,5 @@ class DataToPandas(QAbstractTableModel):
         self.beginResetModel()
         self._data = pd.DataFrame()
         self.endResetModel()
-
-    # Вставка строки по индексу
-    # =========================
-    def insert_row(self, idx: int, row_data: list) -> bool:
-        if idx < 0 or idx > self.rowCount() or not row_data:
-            return False
-
-        self.beginInsertRows(QModelIndex(), idx, idx)
-        try:
-            new_row = pd.DataFrame([row_data], columns=self._data.columns)
-            top_data = self._data.iloc[:idx]
-            bottom_data = self._data.iloc[idx:]
-            self._data = pd.concat([top_data, new_row, bottom_data], ignore_index=True)
-        finally:
-            self.endInsertRows()
-        return True
 
     # endregion

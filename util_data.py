@@ -183,6 +183,10 @@ def clear_row_skip_df(df: pd.DataFrame, row_skip: int)-> pd.DataFrame:
     return df
 
 
+# Проверка на дубли в заголовке
+# =============================
+
+
 # Установка нового заголовка на df
 # ================================
 def set_new_header(df: pd.DataFrame, data_config: DataConfig, sheet_name: str, only_skip: bool = False) -> pd.DataFrame:
@@ -206,8 +210,9 @@ def set_new_header(df: pd.DataFrame, data_config: DataConfig, sheet_name: str, o
     if new_header_list:
         if len(df.columns) > len(new_header_list):
             difference = len(df.columns) - len(new_header_list)
-            for _ in range(difference):
-                new_header_list.append(None)
+            count = len(new_header_list)
+            for i in range(difference):
+                new_header_list.append(f'Колонка {count+i}')
     else:
         # Если заголовка нет создаем заголовок из номеров колонок,
         # предполагая дальнейшую корректировку

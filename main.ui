@@ -302,6 +302,11 @@
                  <string>Выделять колонки</string>
                 </property>
                </item>
+               <item>
+                <property name="text">
+                 <string>Выделять ячейки</string>
+                </property>
+               </item>
               </widget>
              </item>
              <item>
@@ -799,6 +804,9 @@ QTabWidget::pane {
   <action name="actDeleteSelected">
    <property name="text">
     <string>Удалить выделенное</string>
+   </property>
+   <property name="shortcut">
+    <string>Del</string>
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::NoRole</enum>
