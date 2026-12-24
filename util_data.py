@@ -183,8 +183,10 @@ def clear_row_skip_df(df: pd.DataFrame, row_skip: int)-> pd.DataFrame:
     return df
 
 
-# Проверка на дубли в заголовке
-# =============================
+# Проверка на дубли
+# =================
+def check_unique_string_list(str_list: list[str]) -> bool:
+    return len(set(str_list)) == len(str_list)
 
 
 # Установка нового заголовка на df

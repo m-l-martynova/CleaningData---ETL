@@ -3,7 +3,7 @@ import pandas as pd
 import numpy as np
 
 from PySide6.QtCore import QAbstractTableModel, Qt, QModelIndex
-from PySide6.QtGui import QUndoStack
+from PySide6.QtGui import QUndoStack, QColor, QBrush
 
 from undo_redo import UndoRedoEditCell
 
@@ -37,6 +37,8 @@ class DataToPandas(QAbstractTableModel):
         super().__init__(parent)
         self._data = data
         self.undo_stack = undo_stack
+        self.selected_cols: set[int] = set()
+        self._highlight_brush = QBrush(QColor("#e09a17"))
 
 # endregion
 
@@ -66,7 +68,9 @@ class DataToPandas(QAbstractTableModel):
                     return val.strftime("%d.%m.%Y")
                 return val.strftime("%d.%m.%Y %H:%M:%S")
             return str(val)
-        return None
+
+        if role == Qt.ItemDataRole.BackgroundRole:
+                return self._highlight_brush if index.column() in self.selected_cols else None
 
     # Запись в ячейку через undo-redo
     # ===============================
@@ -388,5 +392,17 @@ class DataToPandas(QAbstractTableModel):
         self.beginResetModel()
         self._data = pd.DataFrame()
         self.endResetModel()
+
+    def toggle_column_selection(self, col: int) -> None:
+        if col in self.selected_cols:
+            self.selected_cols.remove(col)
+        else:
+            self.selected_cols.add(col)
+
+        # Перерисовываем только этот столбец (мгновенно)
+        top_left = self.index(0, col)
+        bottom_right = self.index(self.rowCount() - 1, col)
+        self.dataChanged.emit(top_left, bottom_right, [Qt.ItemDataRole.BackgroundRole])
+
 
     # endregion

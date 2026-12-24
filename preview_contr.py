@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt, QItemSelectionModel, QObject, QSignalBlocker, QMo
 from data_to_pandas import DataToPandas
 from views import DialogEditRow, DialogInsertRow
 from edit_row_contr import DialogEditRowController
+from insert_row_contr import DialogInsertRowController
 from util_data import (clear_df, DataConfig, get_data, get_info_sheet_text, create_rows_list,
                        parse_bad_lines_list,
                        )
@@ -425,17 +426,18 @@ class DialogPreviewController(QObject):
         cur_ptxt = self.get_current_ptxt_edit(self._current_idx_tabs)
         if cur_model is None:
             return
-        dialog_insert = DialogInsertRow(
-                                        header=cur_table.horizontalHeader(),
-                                        may_be_empty=False,
-                                        parent = self.view,
-                                        )
-        dialog_insert.lbCaptionMainControl.setText('Введите заголовки для колонок:')
+        dialog_insert = DialogInsertRow(parent=self.view)
+        dialog_insert_contr = DialogInsertRowController(
+                                                   dialog_view=dialog_insert,
+                                                   header=cur_table.horizontalHeader(),
+                                                   may_be_empty=False,
+                                                   parent = self.view,
+                                                   )
         percent_height = calc_height_dialog(self.view, count_col=cur_model.columnCount())
         customize_window_size(self.view, dialog_insert, percent_width=50, percent_height=percent_height)
         if dialog_insert.exec() == QDialog.DialogCode.Accepted:
             # Получаем текст эдитов из диалога
-            row_data: list = list(dialog_insert.data_dict.values())
+            row_data: list = list(dialog_insert_contr.data_dict.values())
             # Обновляем словари
             self._selected_rows_dict[self._current_sheet_name] = [0]
             self._new_headers_dict[self._current_sheet_name] = row_data

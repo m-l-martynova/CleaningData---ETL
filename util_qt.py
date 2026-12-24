@@ -51,21 +51,21 @@ def customize_window_size(parent: QWidget, dialog_view: QDialog, percent_width: 
 
 # Применение маски для выделения строк в таблице
 # ==============================================
-def apply_mask_to_table(table: QTableView, mask: pd.Series):
+def apply_mask_to_table(table: QTableView, mask: pd.Series) -> int:
     """Вариант через объединение непрерывно идущих выделенных строк в диапазоны (через np.diff)."""
     selection_model = table.selectionModel()
     selection_model.clearSelection()
     if mask.empty:
-        return
+        return 0
     model = cast(DataToPandas, table.model())
     last_col = model.columnCount() - 1
     if last_col < 0:
-        return
+        return 0
 
     mask_arr = mask.to_numpy(dtype=bool)
     # Если в маске нет True
     if not(mask_arr.any()):
-        return
+        return 0
 
     # Добавляем False по краям, чтобы поймать границы на 0-й и последней строках
     added = np.r_[False, mask_arr, False]
@@ -84,6 +84,7 @@ def apply_mask_to_table(table: QTableView, mask: pd.Series):
         selection.select(top_left, bottom_right)
     # Выделяем строки
     selection_model.select(selection, QItemSelectionModel.SelectionFlag.Select)
+    return len(selection_model.selectedRows())
 
 
 # Получаем маску из выделенных строк
@@ -120,6 +121,11 @@ def set_model_to_table(df: pd.DataFrame,
     cur_model = DataToPandas(df, undo_stack=undo_stack, mask=mask)
     cur_table = QTableView()
     cur_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+
+    # Настраиваем высоту строк
+    vert_header = cur_table.verticalHeader()
+    vert_header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+    vert_header.setDefaultSectionSize(24)
 
     # Настраиваем выделение строк в модели
     if select_row:

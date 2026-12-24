@@ -190,6 +190,7 @@ class Ui_MainWindow(object):
         self.cbSelectMode.addItem("")
         self.cbSelectMode.addItem("")
         self.cbSelectMode.addItem("")
+        self.cbSelectMode.addItem("")
         self.cbSelectMode.setObjectName(u"cbSelectMode")
         self.cbSelectMode.setEnabled(True)
         self.cbSelectMode.setMinimumSize(QSize(125, 0))
@@ -484,6 +485,7 @@ class Ui_MainWindow(object):
         self.cbSelectMode.setItemText(0, QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0434\u0435\u043b\u044f\u0442\u044c \u0441\u0442\u0440\u043e\u043a\u0438", None))
         self.cbSelectMode.setItemText(1, QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0434\u0435\u043b\u044f\u0442\u044c \u043a\u043e\u043b\u043e\u043d\u043a\u0438", None))
         self.cbSelectMode.setItemText(2, QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0434\u0435\u043b\u044f\u0442\u044c \u044f\u0447\u0435\u0439\u043a\u0438", None))
+        self.cbSelectMode.setItemText(3, QCoreApplication.translate("MainWindow", u"\u041d\u0438\u0447\u0435\u0433\u043e \u043d\u0435 \u0432\u044b\u0434\u0435\u043b\u044f\u0442\u044c", None))
 
         self.btnUnselect.setText(QCoreApplication.translate("MainWindow", u"\u0421\u043d\u044f\u0442\u044c \u0432\u044b\u0434\u0435\u043b\u0435\u043d\u0438\u0435", None))
         self.btnDeleteSelected.setText(QCoreApplication.translate("MainWindow", u"\u0423\u0434\u0430\u043b\u0438\u0442\u044c \u0432\u044b\u0434\u0435\u043b\u0435\u043d\u043d\u043e\u0435", None))

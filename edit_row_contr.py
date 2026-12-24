@@ -18,7 +18,8 @@ from undo_redo import UndoRedoEditRow
 class DialogEditRowController(QObject):
     """Редактирование в двух режимах: одна строка или список битых строк CSV."""
 
-    def __init__(self, dialog_view: DialogEditRow,
+    def __init__(self,
+                 dialog_view: DialogEditRow,
                  row_index: QModelIndex | None,
                  header: QHeaderView,
                  sep: str | None = None,

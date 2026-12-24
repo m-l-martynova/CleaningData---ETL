@@ -1,13 +1,8 @@
-from __future__ import annotations  # Позволяет писать типы без кавычек (Python 3.7+)
-from typing import TYPE_CHECKING, cast
+from typing import Any
 
-if TYPE_CHECKING:
-    # Этот блок видит ТОЛЬКО Pylance/mypy, при запуске Python он игнорируется
-    from data_to_pandas import DataToPandas
 import pandas as pd
 from PySide6.QtGui import QUndoCommand
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QTableView
 
 
 # Классы для очереди undo-redo (в основном ИИ Google)
@@ -20,7 +15,7 @@ class UndoRedoEditRow(QUndoCommand):
     """ Отмена редактирования строки в таблице QTableView."""
 
     def __init__(self, model, row: int, old_values: list, new_values: list):
-        super().__init__(f"Изменение строки {row}")
+        super().__init__(f"Редактирование строки {row}")
         self.model = model
         self.row = row
         self.old_values = old_values
@@ -56,7 +51,7 @@ class UndoRedoEditCell(QUndoCommand):
     """Отмена редактирования ячейки в таблице QTableView."""
 
     def __init__(self, model, row, col, old_val, new_val):
-        super().__init__(f"Изменение ячейки ({row}, {col})")
+        super().__init__(f"Редактирование ячейки ({row}, {col})")
         self.model = model
         self.row = row
         self.col = col
@@ -135,42 +130,66 @@ class UndoRedoInsertRowAbove(QUndoCommand):
 # =====================
 
 class UndoRedoDeleteRows(QUndoCommand):
-    def __init__(self, table: QTableView, rows_idx_list: list[int], description: str = "Удаление строк"):
+    def __init__(self, model, rows_idx_list: list[int], description: str = "Удаление строк"):
         super().__init__(description)
-        self._table = table
-        self._model = cast("DataToPandas", table.model())
+        self.model = model
         self._rows_idx_list = sorted(set(rows_idx_list))
         # Сохраняем данные
-        self._saved_data = self._model._data.iloc[self._rows_idx_list].copy()
+        self._saved_data = self.model._data.iloc[self._rows_idx_list].copy()
         # Сохраняем типы столбцов
-        self._old_dtypes = self._model._data.dtypes.to_dict()
+        self._old_dtypes = self.model._data.dtypes.to_dict()
 
     def redo(self) -> None:
-        self._model.remove_rows(self._rows_idx_list)
+        self.model.remove_rows(self._rows_idx_list)
 
     def undo(self) -> None:
-        self._model.insert_rows(self._rows_idx_list, self._saved_data)
+        self.model.insert_rows(self._rows_idx_list, self._saved_data)
 
 # region Удаление столбцов
 # ========================
+
 class UndoRedoDeleteColumns(QUndoCommand):
-    def __init__(self, table: QTableView, cols_idx_list: list[int], description: str = "Удаление столбцов"):
+    def __init__(self, model, cols_idx_list: list[int], description: str = "Удаление столбцов"):
         super().__init__(description)
-        self._table = table
-        self._model = cast("DataToPandas", table.model())
+        self.model = model
         self._cols_idx_list = sorted(set(cols_idx_list))
 
         # Сохраняем для каждого столбца его (позицию, имя, копию Series с родным dtype)
         self._cols_data_list: list[tuple[int, str, pd.Series]] = []
         for idx in self._cols_idx_list:
-            col_name = str(self._model._data.columns[idx])
-            col_series = self._model._data.iloc[:, idx].copy()
+            col_name = str(self.model._data.columns[idx])
+            col_series = self.model._data.iloc[:, idx].copy()
             self._cols_data_list.append((idx, col_name, col_series))
 
     def redo(self) -> None:
-        self._model.remove_cols(self._cols_idx_list)
+        self.model.remove_cols(self._cols_idx_list)
 
     def undo(self) -> None:
-        self._model.insert_cols(self._cols_data_list)
+        self.model.insert_cols(self._cols_data_list)
+
+# region Обновление ячеек
+# =======================
+
+class UndoRedoUpdateCellsScalar(QUndoCommand):
+    def __init__(self, model, cells_idx_list: list[tuple[int, int, Any]], new_val, description: str = "Перезапись ячеек"):
+        super().__init__(description)
+        self.model = model
+        self.cells_idx_list = cells_idx_list.copy()
+        self.new_val = new_val
+
+    def redo(self):
+        for row, col, _ in self.cells_idx_list:
+            self._apply_value(row, col, self.new_val)
+
+    def undo(self):
+        for row, col, old_val in self.cells_idx_list:
+            self._apply_value(row, col, old_val)
+
+    def _apply_value(self, row, col, val):
+        self.model._data.iat[row, col] = val
+        idx = self.model.index(row, col)
+        self.model.dataChanged.emit(
+            idx, idx, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole]
+        )
 
 # endregion
