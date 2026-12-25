@@ -57,6 +57,11 @@ class MainController(QObject):
         'xlsxwriter': 5.0,      # Движок только на запись для .xlsx
         'odf': 2.0,             # ODS
     }
+    TRANSFORM_INSTRUCTION = {
+        '': 'Выберите действие в выпадающем списке.',
+        'Выделить категории': 'Укажите исходную колонку. Если в строке в выбранной колонке одна ячейка'
+                               ' — её значение присваивается как категория.',
+    }
 
     def __init__(self, model: DataToPandas, parent=None):
         super().__init__(parent)
@@ -113,6 +118,7 @@ class MainController(QObject):
         self.view.actSaveToFile.triggered.connect(self.save_to_file)
         self.view.actLoadDf.triggered.connect(self.load_df)
         self.view.actSaveDf.triggered.connect(self.save_df)
+        self.view.cbFileType.currentTextChanged.connect(self.on_cb_file_type_changed)
         # Настройки
         self.view.actShowSettings.triggered.connect(self.show_setting)
         # Ручное редактирование
@@ -122,14 +128,14 @@ class MainController(QObject):
         self.view.actInsertRowEnd.triggered.connect(self.insert_row_end)
         self.view.actUnselect.triggered.connect(self.unselect)
         self.view.actDeleteSelected.triggered.connect(self.delete_selected)
-
-        # Обработчик комбобокса Тип файла
-        self.view.cbFileType.currentTextChanged.connect(self.on_cb_file_type_changed)
-        # Обработчик комбобокса выделения
         self.view.cbSelectMode.currentIndexChanged.connect(self.on_cb_select_mode_changed)
+        # Трансформация
+        self.view.cbChooseTransform.currentTextChanged.connect(self.on_cb_choose_transform_changed)
+        self.view.btnApplyTransform.clicked.connect(self.on_apply_transform_clicked)
+
 
         # Виджеты ручного редактирования
-        self.HAND_EDIT_WIDGETS = (self.view.actEditRow, self.view.actInsertRowAbove, self.view.actInsertRowEnd, self.view.cbSelectMode)
+        self.HAND_EDIT_WIDGETS = (self.view.actEditRow, self.view.actInsertRowAbove, self.view.actInsertRowEnd)
 
     # Имя текущей вкладки
     # ===================
@@ -260,7 +266,7 @@ class MainController(QObject):
     def on_loading_complete(self, result: dict):
         # Отправляем данные в функцию вывода на закладки QTabWidget
         # после небольшой задержки на перерисовку
-        QTimer.singleShot(50, lambda: self.output_data_tab_widget(all_data=result))
+        QTimer.singleShot(200, lambda: self.output_data_tab_widget(all_data=result))
 
     # Сигнал об ошибке потока WorkerThread
     # ====================================
@@ -291,6 +297,7 @@ class MainController(QObject):
     def output_data_tab_widget(self, all_data: dict):
         QApplication.restoreOverrideCursor()
         try:
+            count_duplicated = 0
             # Делаем прогрессбар невидимым
             self.status_load.setVisible(False)
 
@@ -339,6 +346,7 @@ class MainController(QObject):
                     # Если есть маска для шапок
                     if mask is not None:
                         header_row_duplicated = apply_mask_to_table(cur_table, mask)
+                        count_duplicated = count_duplicated + header_row_duplicated
                     # Подключаем сигналы к каждой модели для отображения размерности (количество строк, колонок)
                     self._connect_model_change_size(cur_model)
                     self.view.tabData.addTab(cur_table, str(sheet_name))
@@ -364,6 +372,7 @@ class MainController(QObject):
                 self.view.tabData.setCurrentIndex(0)
             if self.view.tabInfo.count() > 0:
                 self.view.tabInfo.setCurrentIndex(0)
+            self.update_model_size_info(self._current_model)
             # Активируем стек отмены
             if self._current_model is not None:
                 stack = self._current_model.undo_stack
@@ -431,6 +440,10 @@ class MainController(QObject):
                         cur_ptxt_info.appendPlainText('Битые строки проигнорированы.')
                         QMessageBox.warning(self.view, 'Предупреждение', 'Битые строки проигнорированы.\n'
                                                                           'Чтобы вернуться к ним нужно загрузить файл заново.')
+            if count_duplicated > 0:
+                QMessageBox.information(self.view, 'Сообщение', (f'Обнаружены дубли заголовков: всего {count_duplicated} стр.\n'
+                                                                f'Рекомендуется просмотреть (при необходимости, добавить или удалить строки), '
+                                                                f'а затем удалить.'))
         except Exception as e:
             QMessageBox.critical(self.view, 'Ошибка', f'При выводе данных в таблицу произошла ошибка:\n{e}')
         finally:
@@ -445,6 +458,7 @@ class MainController(QObject):
         if self.thread_load is not None and self.thread_load.isRunning():
             QMessageBox.warning(self.view, 'Предупреждение', 'Идет загрузка большого файла. Дождитесь окончания процесса.')
             return
+        self.view.cbSelectMode.setCurrentIndex(0)
         # Проверяем что есть данные
         cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
         if cur_table is not None:
@@ -1039,10 +1053,15 @@ class MainController(QObject):
         model = cast(DataToPandas, table.model())
         if model is None:
             return
-        selection_model = table.selectionModel()
-        if selection_model is None or not selection_model.hasSelection():
-            return
-        cols_idx_list: list[int] = get_selected_cols(table)
+        # Если выделение прошло кликом по заголовку
+        if model.fl_selected_cols:
+            cols_idx_list = list(model.selected_cols)
+            model.clear_selection_cols()
+        else:
+            selection_model = table.selectionModel()
+            if selection_model is None or not selection_model.hasSelection():
+                return
+            cols_idx_list: list[int] = get_selected_cols(table)
         if not cols_idx_list:
             return
         cmd = UndoRedoDeleteColumns(
@@ -1088,24 +1107,24 @@ class MainController(QObject):
         if self._current_table is None or self._current_model is None:
             QMessageBox.information(self.view, 'Сообщение', 'Таблица не создана, удаление не возможно.')
             return
-        selection_behavior = self._current_table.selectionBehavior()
+        idx_selection = self.view.cbSelectMode.currentIndex()
         if not self.view.chbApplyAll.isChecked():
-            if selection_behavior == QTableView.SelectionBehavior.SelectRows:
+            if idx_selection == 0:
                 self.delete_rows_from_current_table(self._current_table)
-            elif selection_behavior == QTableView.SelectionBehavior.SelectColumns:
+            elif idx_selection == 1:
                 self.delete_cols_from_current_table(self._current_table)
-            else:
+            elif idx_selection == 2:
                 self.delete_cells_from_current_table(self._current_table)
         else:
             for i in range(self.view.tabData.count()):
                 table = get_current_table(self.view.tabData, i)
                 if table is None:
                     continue
-                if selection_behavior == QTableView.SelectionBehavior.SelectRows:
+                if idx_selection == 0:
                     self.delete_rows_from_current_table(table)
-                elif selection_behavior == QTableView.SelectionBehavior.SelectColumns:
+                elif idx_selection == 1:
                     self.delete_cols_from_current_table(table)
-                else:
+                elif idx_selection == 2:
                     self.delete_cells_from_current_table(table)
         self.update_model_size_info(self._current_model)
 
@@ -1137,30 +1156,42 @@ class MainController(QObject):
             cur_table = get_current_table(self.view.tabData, i)
             if cur_table is None:
                 continue
-
+            cur_model = cast(DataToPandas, cur_table.model())
+            if cur_model is None:
+                continue
             behavior = cur_table.selectionBehavior()
+            mode = cur_table.selectionMode()
+            header = cur_table.horizontalHeader()
             if index == 0:  # строки
-                if behavior == QTableView.SelectionBehavior.SelectRows:
+                if behavior == QTableView.SelectionBehavior.SelectRows and mode == QTableView.SelectionMode.MultiSelection:
+                 return
+            elif index == 1:  # колонки
+                if cur_model.fl_selected_cols:
                     return
+            elif index == 2:  # ячейки
+                if behavior == QTableView.SelectionBehavior.SelectItems and mode == QTableView.SelectionMode.ExtendedSelection:
+                    return
+            else:  # ничего
+                if mode == QTableView.SelectionMode.NoSelection and not cur_model.fl_selected_cols:
+                    return
+
+            cur_model.fl_selected_cols = False
+            cur_table.selectionModel().clear()
+            cur_model.clear_selection_cols()
+            header.setSectionsClickable(False)
+
+            if index == 0:  # строки
                 cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
                 cur_table.setSelectionMode(QTableView.SelectionMode.MultiSelection)
             elif index == 1:  # колонки
-                #if behavior == QTableView.SelectionBehavior.SelectColumns:
-                 #   return
-                #cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectColumns)
-                #cur_table.setSelectionMode(QTableView.SelectionMode.MultiSelection)
+                header.setSectionsClickable(True)
                 cur_table.setSelectionMode(QTableView.SelectionMode.NoSelection)
-                cur_model = cast(DataToPandas, cur_table.model())
-                cur_table.horizontalHeader().sectionClicked.connect(cur_model.toggle_column_selection)
+                cur_model.fl_selected_cols = True
             elif index == 2:  # ячейки
-                if behavior == QTableView.SelectionBehavior.SelectItems:
-                    return
                 cur_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectItems)
                 cur_table.setSelectionMode(QTableView.SelectionMode.ExtendedSelection)
             else:  # ничего
                 cur_table.setSelectionMode(QTableView.SelectionMode.NoSelection)
-
-            cur_table.selectionModel().clear()
 
     # Снять выделение
     # ===============
@@ -1168,12 +1199,18 @@ class MainController(QObject):
         if not self.view.chbApplyAll.isChecked():
             if self._current_table is not None:
                 self._current_table.clearSelection()
+            if self._current_model is not None:
+                self._current_model.clear_selection_cols()
         else:
             for i in range(self.view.tabData.count()):
                 cur_table = get_current_table(self.view.tabData, i)
                 if cur_table is None:
                     continue
                 cur_table.clearSelection()
+                cur_model = cast(DataToPandas, cur_table.model())
+                if cur_model is None:
+                    continue
+                cur_model.clear_selection_cols()
 
     # Выполнение команды через undo-redo
     # ==================================
@@ -1183,5 +1220,29 @@ class MainController(QObject):
             stack.push(cmd)
         else:
             cmd.redo()
+
+    # endregion
+
+    # region Трансформация
+
+    # Выбор действия
+    # ==============
+    def on_cb_choose_transform_changed(self, text: str):
+        if self._current_table is None or self._current_model is None:
+            QMessageBox.information(self.view, 'Сообщение', 'Таблица не создана, трасформация не возможна.')
+            self.view.cbChooseTransform.setCurrentIndex(0)
+            return
+        instruction = self.TRANSFORM_INSTRUCTION.get(text)
+        self.view.ptxtTransformInstruction.setPlainText(str(instruction))
+        if text == '':
+            return
+        #layout = self.view.formLayoutTransformControls
+        if text == 'Выделить категории':
+            pass
+
+    # Кнопка Применить к таблице (трансформация)
+    # ==========================================
+    def on_apply_transform_clicked(self):
+        pass
 
     # endregion

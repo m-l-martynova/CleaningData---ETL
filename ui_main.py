@@ -16,17 +16,17 @@ from PySide6.QtGui import (QAction, QBrush, QColor, QConicalGradient,
     QIcon, QImage, QKeySequence, QLinearGradient,
     QPainter, QPalette, QPixmap, QRadialGradient,
     QTransform)
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame,
-    QHBoxLayout, QLabel, QLineEdit, QMainWindow,
-    QMenu, QMenuBar, QPlainTextEdit, QPushButton,
-    QSizePolicy, QStatusBar, QTabWidget, QVBoxLayout,
-    QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFormLayout,
+    QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QMainWindow, QMenu, QMenuBar, QPlainTextEdit,
+    QPushButton, QScrollArea, QSizePolicy, QStatusBar,
+    QTabWidget, QVBoxLayout, QWidget)
 
 class Ui_MainWindow(object):
     def setupUi(self, MainWindow):
         if not MainWindow.objectName():
             MainWindow.setObjectName(u"MainWindow")
-        MainWindow.resize(1106, 695)
+        MainWindow.resize(1106, 790)
         self.actLoadFile = QAction(MainWindow)
         self.actLoadFile.setObjectName(u"actLoadFile")
         self.actLoadFiles = QAction(MainWindow)
@@ -310,7 +310,7 @@ class Ui_MainWindow(object):
 
         self.tabInfo = QTabWidget(self.frRight)
         self.tabInfo.setObjectName(u"tabInfo")
-        self.tabInfo.setMinimumSize(QSize(0, 400))
+        self.tabInfo.setMinimumSize(QSize(0, 100))
         self.tabInfo.setStyleSheet(u"/* \u041e\u043a\u0440\u0430\u0448\u0438\u0432\u0430\u0435\u043c \u043f\u0430\u043d\u0435\u043b\u044c \u0432 \u0446\u0432\u0435\u0442 \u043e\u043a\u043d\u0430 \u0438 \u043f\u043e\u043b\u043d\u043e\u0441\u0442\u044c\u044e \u0443\u0431\u0438\u0440\u0430\u0435\u043c \u0440\u0430\u043c\u043a\u0443 */\n"
 "QTabWidget::pane { \n"
 "    background-color: palette(window); \n"
@@ -345,15 +345,6 @@ class Ui_MainWindow(object):
         self.frame.setFrameShadow(QFrame.Shadow.Raised)
         self.verticalLayout_3 = QVBoxLayout(self.frame)
         self.verticalLayout_3.setObjectName(u"verticalLayout_3")
-        self.frame_5 = QFrame(self.frame)
-        self.frame_5.setObjectName(u"frame_5")
-        self.frame_5.setFrameShape(QFrame.Shape.StyledPanel)
-        self.frame_5.setFrameShadow(QFrame.Shadow.Raised)
-        self.horizontalLayout_6 = QHBoxLayout(self.frame_5)
-        self.horizontalLayout_6.setObjectName(u"horizontalLayout_6")
-
-        self.verticalLayout_3.addWidget(self.frame_5)
-
 
         self.verticalLayout_4.addWidget(self.frame)
 
@@ -362,20 +353,105 @@ class Ui_MainWindow(object):
 
         self.verticalLayout_5 = QVBoxLayout()
         self.verticalLayout_5.setObjectName(u"verticalLayout_5")
-        self.frame_3 = QFrame(self.frRight)
-        self.frame_3.setObjectName(u"frame_3")
-        self.frame_3.setMinimumSize(QSize(0, 20))
-        self.frame_3.setFrameShape(QFrame.Shape.StyledPanel)
-        self.frame_3.setFrameShadow(QFrame.Shadow.Raised)
+        self.frTransformation = QFrame(self.frRight)
+        self.frTransformation.setObjectName(u"frTransformation")
+        self.frTransformation.setMinimumSize(QSize(0, 0))
+        self.frTransformation.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frTransformation.setFrameShadow(QFrame.Shadow.Raised)
+        self.verticalLayout_7 = QVBoxLayout(self.frTransformation)
+        self.verticalLayout_7.setObjectName(u"verticalLayout_7")
+        self.verticalLayout_7.setContentsMargins(0, 0, 0, 0)
+        self.frCaptionTransform = QFrame(self.frTransformation)
+        self.frCaptionTransform.setObjectName(u"frCaptionTransform")
+        self.frCaptionTransform.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frCaptionTransform.setFrameShadow(QFrame.Shadow.Raised)
+        self.verticalLayout_8 = QVBoxLayout(self.frCaptionTransform)
+        self.verticalLayout_8.setObjectName(u"verticalLayout_8")
+        self.verticalLayout_8.setContentsMargins(0, 0, 0, 0)
+        self.label_3 = QLabel(self.frCaptionTransform)
+        self.label_3.setObjectName(u"label_3")
 
-        self.verticalLayout_5.addWidget(self.frame_3)
+        self.verticalLayout_8.addWidget(self.label_3)
+
+        self.ptxtTransformInstruction = QPlainTextEdit(self.frCaptionTransform)
+        self.ptxtTransformInstruction.setObjectName(u"ptxtTransformInstruction")
+        self.ptxtTransformInstruction.setMinimumSize(QSize(0, 30))
+        self.ptxtTransformInstruction.setMaximumSize(QSize(16777215, 70))
+        self.ptxtTransformInstruction.setStyleSheet(u"background-color: transparent; border: none;")
+
+        self.verticalLayout_8.addWidget(self.ptxtTransformInstruction)
+
+        self.cbChooseTransform = QComboBox(self.frCaptionTransform)
+        self.cbChooseTransform.addItem("")
+        self.cbChooseTransform.addItem("")
+        self.cbChooseTransform.setObjectName(u"cbChooseTransform")
+
+        self.verticalLayout_8.addWidget(self.cbChooseTransform)
+
+
+        self.verticalLayout_7.addWidget(self.frCaptionTransform)
+
+        self.frTransformControls = QFrame(self.frTransformation)
+        self.frTransformControls.setObjectName(u"frTransformControls")
+        self.frTransformControls.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frTransformControls.setFrameShadow(QFrame.Shadow.Raised)
+        self.horizontalLayout_10 = QHBoxLayout(self.frTransformControls)
+        self.horizontalLayout_10.setObjectName(u"horizontalLayout_10")
+        self.horizontalLayout_10.setContentsMargins(0, 0, 0, 0)
+        self.scrollArea = QScrollArea(self.frTransformControls)
+        self.scrollArea.setObjectName(u"scrollArea")
+        self.scrollArea.setWidgetResizable(True)
+        self.scrollAreaWidgetContents = QWidget()
+        self.scrollAreaWidgetContents.setObjectName(u"scrollAreaWidgetContents")
+        self.scrollAreaWidgetContents.setGeometry(QRect(0, 0, 340, 113))
+        self.horizontalLayout_11 = QHBoxLayout(self.scrollAreaWidgetContents)
+        self.horizontalLayout_11.setObjectName(u"horizontalLayout_11")
+        self.horizontalLayout_11.setContentsMargins(0, 0, 0, 0)
+        self.formLayoutTransformControls = QFormLayout()
+        self.formLayoutTransformControls.setObjectName(u"formLayoutTransformControls")
+
+        self.horizontalLayout_11.addLayout(self.formLayoutTransformControls)
+
+        self.scrollArea.setWidget(self.scrollAreaWidgetContents)
+
+        self.horizontalLayout_10.addWidget(self.scrollArea)
+
+
+        self.verticalLayout_7.addWidget(self.frTransformControls)
+
+        self.frTransformBtn = QFrame(self.frTransformation)
+        self.frTransformBtn.setObjectName(u"frTransformBtn")
+        self.frTransformBtn.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frTransformBtn.setFrameShadow(QFrame.Shadow.Raised)
+        self.horizontalLayout_6 = QHBoxLayout(self.frTransformBtn)
+        self.horizontalLayout_6.setObjectName(u"horizontalLayout_6")
+        self.horizontalLayout_6.setContentsMargins(0, 0, 0, 0)
+        self.btnApplyTransform = QPushButton(self.frTransformBtn)
+        self.btnApplyTransform.setObjectName(u"btnApplyTransform")
+
+        self.horizontalLayout_6.addWidget(self.btnApplyTransform)
+
+
+        self.verticalLayout_7.addWidget(self.frTransformBtn)
+
+        self.verticalLayout_7.setStretch(1, 1)
+
+        self.verticalLayout_5.addWidget(self.frTransformation)
+
+        self.frLoading = QFrame(self.frRight)
+        self.frLoading.setObjectName(u"frLoading")
+        self.frLoading.setFrameShape(QFrame.Shape.StyledPanel)
+        self.frLoading.setFrameShadow(QFrame.Shadow.Raised)
+
+        self.verticalLayout_5.addWidget(self.frLoading)
 
         self.btnSaveToFile = QPushButton(self.frRight)
         self.btnSaveToFile.setObjectName(u"btnSaveToFile")
 
         self.verticalLayout_5.addWidget(self.btnSaveToFile)
 
-        self.verticalLayout_5.setStretch(0, 1)
+        self.verticalLayout_5.setStretch(0, 2)
+        self.verticalLayout_5.setStretch(1, 1)
 
         self.verticalLayout_6.addLayout(self.verticalLayout_5)
 
@@ -500,6 +576,12 @@ class Ui_MainWindow(object):
         self.lbRowCount.setText(QCoreApplication.translate("MainWindow", u"\u041a\u043e\u043b\u0438\u0447\u0435\u0441\u0442\u0432\u043e \u0441\u0442\u0440\u043e\u043a:", None))
         self.lbColumnCount.setText(QCoreApplication.translate("MainWindow", u"\u041a\u043e\u043b\u0438\u0447\u0435\u0441\u0442\u0432\u043e \u043a\u043e\u043b\u043e\u043d\u043e\u043a:", None))
         self.tabInfo.setTabText(self.tabInfo.indexOf(self.tab_1), QCoreApplication.translate("MainWindow", u"\u0417\u0434\u0435\u0441\u044c \u0431\u0443\u0434\u0435\u0442 \u0438\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u044f", None))
+        self.label_3.setText(QCoreApplication.translate("MainWindow", u"<html><head/><body><p><span style=\" font-weight:700; color:#00aa00;\">\u0422\u0440\u0430\u043d\u0441\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u044f \u0434\u0430\u043d\u043d\u044b\u0445</span></p></body></html>", None))
+        self.ptxtTransformInstruction.setPlainText(QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u0432 \u0432\u044b\u043f\u0430\u0434\u0430\u044e\u0449\u0435\u043c \u0441\u043f\u0438\u0441\u043a\u0435.", None))
+        self.cbChooseTransform.setItemText(0, "")
+        self.cbChooseTransform.setItemText(1, QCoreApplication.translate("MainWindow", u"\u0412\u044b\u0434\u0435\u043b\u0438\u0442\u044c \u043a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u0438", None))
+
+        self.btnApplyTransform.setText(QCoreApplication.translate("MainWindow", u"\u041f\u0440\u0438\u043c\u0435\u043d\u0438\u0442\u044c \u043a \u0442\u0430\u0431\u043b\u0438\u0446\u0435", None))
         self.btnSaveToFile.setText(QCoreApplication.translate("MainWindow", u"\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c \u0432 \u0444\u0430\u0439\u043b", None))
         self.menuFile.setTitle(QCoreApplication.translate("MainWindow", u"\u0424\u0430\u0439\u043b", None))
         self.menuSettings.setTitle(QCoreApplication.translate("MainWindow", u"\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438", None))

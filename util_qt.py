@@ -3,7 +3,7 @@ from typing import cast
 
 import pandas as pd
 import numpy as np
-from PySide6.QtGui import QPalette, QUndoStack
+from PySide6.QtGui import QPalette, QUndoStack, QBrush
 from PySide6.QtCore import QAbstractProxyModel, QItemSelection, QItemSelectionModel
 from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWidget, QLayout, QApplication,
                                QPushButton, QComboBox, QCheckBox, QAbstractSpinBox, QLineEdit, QMessageBox,
@@ -122,10 +122,8 @@ def set_model_to_table(df: pd.DataFrame,
     cur_table = QTableView()
     cur_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
 
-    # Настраиваем высоту строк
-    vert_header = cur_table.verticalHeader()
-    vert_header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-    vert_header.setDefaultSectionSize(24)
+    # Привязываем сигнал клика по заголовкам колонок (чтобы не тормозило выделение колонок больших файлов)
+    cur_table.horizontalHeader().sectionClicked.connect(cur_model.toggle_column_selection)
 
     # Настраиваем выделение строк в модели
     if select_row:
@@ -139,6 +137,7 @@ def set_model_to_table(df: pd.DataFrame,
     # Берем текущий цвет выделения и текста из активного состояния
     active_highlight = palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.Highlight)
     active_text = palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.HighlightedText)
+    cur_model._highlight_brush = QBrush(active_highlight)
     # Назначаем их же для неактивного состояния (когда фокус ушел с таблицы)
     palette.setColor(QPalette.ColorGroup.Inactive, QPalette.ColorRole.Highlight, active_highlight)
     palette.setColor(QPalette.ColorGroup.Inactive, QPalette.ColorRole.HighlightedText, active_text)

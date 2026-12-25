@@ -49,6 +49,7 @@ class DataConfig:
     # Словарь со словами из шапок (для поиска дублей)
     # {имя_листа | file_name: set(str)}
     headers_words: dict[str, set[str] | None] = field(default_factory=dict)
+    #headers_words: list[tuple[str, str|None, set[str]]] = field(default_factory=list)
 
     # Возвращает копию словаря с информацией о листах
     # (написано для получения old_sheets_dict)

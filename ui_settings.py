@@ -411,6 +411,7 @@ class Ui_DialogSettings(object):
 
         self.auto_save_df = QCheckBox(self.frCheckBoxCommon)
         self.auto_save_df.setObjectName(u"auto_save_df")
+        self.auto_save_df.setEnabled(False)
 
         self.verticalLayout_7.addWidget(self.auto_save_df)
 
@@ -488,7 +489,7 @@ class Ui_DialogSettings(object):
 
         self.retranslateUi(DialogSettings)
 
-        self.tabData.setCurrentIndex(2)
+        self.tabData.setCurrentIndex(0)
         self.btnOK.setDefault(True)
 
 

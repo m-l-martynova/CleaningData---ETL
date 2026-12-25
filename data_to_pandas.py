@@ -37,8 +37,12 @@ class DataToPandas(QAbstractTableModel):
         super().__init__(parent)
         self._data = data
         self.undo_stack = undo_stack
+        # Множество выделенных колонок
         self.selected_cols: set[int] = set()
+        # Цвет выделенных колонок
         self._highlight_brush = QBrush(QColor("#e09a17"))
+        # Флаг - выделение колонок
+        self.fl_selected_cols = False
 
 # endregion
 
@@ -118,13 +122,18 @@ class DataToPandas(QAbstractTableModel):
     # ===========================
     def headerData(self, section, orientation, role = Qt.ItemDataRole.DisplayRole):
         """section - целочисленный индекс (номер) строки или столбца, запрашиваемый таблицей."""
-
         if role == Qt.ItemDataRole.DisplayRole:
             if orientation == Qt.Orientation.Horizontal:
-                return str(self._data.columns[section])
+                # Защита от выхода за границы при удалении/обновлении столбцов
+                if 0 <= section < len(self._data.columns):
+                    return str(self._data.columns[section])
+                return None
             if orientation == Qt.Orientation.Vertical:
-                return str(self._data.index[section])
+                if 0 <= section < len(self._data):
+                    return str(section + 1)
+                return None
         return super().headerData(section, orientation, role)
+
 
     # endregion
 
@@ -155,6 +164,11 @@ class DataToPandas(QAbstractTableModel):
 
     # region Разное
     # =============
+
+    # Получение колонок из таблицы
+    # ============================
+    def get_columns(self) -> list:
+        return self._data.columns.tolist()
 
     # Конвертация данных
     # ===================
@@ -224,6 +238,42 @@ class DataToPandas(QAbstractTableModel):
                     with suppress(ValueError, TypeError):
                         self._data[col] = self._data[col].astype("Int64")
 
+    # Очистка модели
+    # ==============
+    def clear_data(self):
+        if self.undo_stack is not None:
+            self.undo_stack.clear()
+
+        self.beginResetModel()
+        self._data = pd.DataFrame()
+        self.endResetModel()
+
+    # Обработчик выделения колонок
+    # ============================
+    def toggle_column_selection(self, col: int) -> None:
+        """Ловит сигнал клика по горизонтальному заголовку"""
+        if not self.fl_selected_cols:
+            return
+
+        if col in self.selected_cols:
+            self.selected_cols.remove(col)
+        else:
+            self.selected_cols.add(col)
+        # Перерисовываем только этот столбец (мгновенно)
+        top_left = self.index(0, col)
+        bottom_right = self.index(self.rowCount() - 1, col)
+        self.dataChanged.emit(top_left, bottom_right, [Qt.ItemDataRole.BackgroundRole])
+
+    # Очистка выделения колонок
+    # =========================
+    def clear_selection_cols(self):
+        if not self.selected_cols:
+            return
+        self.selected_cols.clear()
+        top_left = self.index(0,0)
+        bottom_right = self.index(self.rowCount()-1, self.columnCount()-1)
+        self.dataChanged.emit(top_left, bottom_right, [Qt.ItemDataRole.BackgroundRole])
+
     # endregion
 
     # region Удаление
@@ -278,11 +328,17 @@ class DataToPandas(QAbstractTableModel):
         valid_del_cols = {c for c in cols_idx_list if 0 <= c < self.columnCount()}
         if not valid_del_cols:
             return False
-
-        self.beginResetModel()
-        keep_idx_list = [i for i in range(self.columnCount()) if i not in valid_del_cols]
-        self._data = self._data.iloc[:, keep_idx_list]
-        self.endResetModel()
+        # Разбиваем на интервалы
+        ranges = _group_sequence(sorted(valid_del_cols))
+        self.selected_cols.clear()
+        # Идем в обратном порядке, т.к. при удалении индексы сдвигаются
+        for first, last in reversed(ranges):
+            self.beginRemoveColumns(QModelIndex(), first, last)
+            try:
+                keep_cols = [i for i in range(self._data.shape[1]) if not (first <= i <= last)]
+                self._data = self._data.iloc[:, keep_cols]
+            finally:
+                self.endRemoveColumns()
         return True
 
     # endregion
@@ -297,14 +353,16 @@ class DataToPandas(QAbstractTableModel):
         if not cols_data_list:
             return False
 
-        self.beginResetModel()
-        try:
-            # Сортируем по возрастанию позиции, чтобы вставка левых столбцов не сдвигала правые
-            for col_idx, col_name, col_series in sorted(cols_data_list, key=lambda x: x[0]):
+        # Сортируем по возрастанию позиции, чтобы вставка левых столбцов не сдвигала правые
+        for col_idx, col_name, col_series in sorted(cols_data_list, key=lambda x: x[0]):
+            # Защита на случай, если удаляли самые правые столбцы
+            safe_idx = min(col_idx, self._data.shape[1])
+            self.beginInsertColumns(QModelIndex(), safe_idx, safe_idx)
+            try:
                 # Защита на случай, если в таблице уже есть колонка с таким же именем (allow_duplicates=True)
                 self._data.insert(col_idx, col_name, col_series, allow_duplicates=True)
-        finally:
-            self.endResetModel()
+            finally:
+                self.endInsertColumns()
         return True
 
     # Добавление строк к конец (для undo-redo)
@@ -357,10 +415,9 @@ class DataToPandas(QAbstractTableModel):
         if not rows_idx_list or rows_df.empty:
             return False
 
-        sorted_idx_list = sorted(set(rows_idx_list))
         offset = 0
         # Идем с начала, так как после вставки верхних строк нижние позиции сдвигаются на их место
-        for first, last in _group_sequence(sorted_idx_list):
+        for first, last in _group_sequence(rows_idx_list):
             count = last - first + 1
             chunk = rows_df.iloc[offset : offset + count]
             # Пересчитываем смещение
@@ -377,32 +434,5 @@ class DataToPandas(QAbstractTableModel):
         if old_types:
             self._restore_dtypes(old_types)
         return True
-
-
-    # Получение колонок из таблицы
-    # ============================
-    def get_columns(self) -> list:
-        return self._data.columns.tolist()
-
-    # Очистка модели
-    # ==============
-    def clear_data(self):
-        if self.undo_stack is not None:
-            self.undo_stack.clear()
-        self.beginResetModel()
-        self._data = pd.DataFrame()
-        self.endResetModel()
-
-    def toggle_column_selection(self, col: int) -> None:
-        if col in self.selected_cols:
-            self.selected_cols.remove(col)
-        else:
-            self.selected_cols.add(col)
-
-        # Перерисовываем только этот столбец (мгновенно)
-        top_left = self.index(0, col)
-        bottom_right = self.index(self.rowCount() - 1, col)
-        self.dataChanged.emit(top_left, bottom_right, [Qt.ItemDataRole.BackgroundRole])
-
 
     # endregion

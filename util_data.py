@@ -332,18 +332,24 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
             data_config.old_sheets_dict = data_config.copy_sheets_list()
             rows_old_header = []
             new_header = []
+            header_words = set()
             if min_cols_sheet_name:
                 new_header = data_config.new_headers.get(min_cols_sheet_name)
             else:
                 # Берем заголовок по первому в списке листу
                 if data_config.new_headers:
                     new_header = next(iter(data_config.new_headers.values()))
+            if data_config.headers_words:
+                header_words = {word for s in data_config.headers_words.values() if s for word in s}
+
             data_config.sheets_dict.clear()
             data_config.rows_old_headers.clear()
             data_config.new_headers.clear()
+            data_config.headers_words.clear()
             data_config.sheets_dict[file_name] = (df.shape[0], df.shape[1])
             data_config.rows_old_headers[file_name] = rows_old_header
             data_config.new_headers[file_name] = new_header
+            data_config.headers_words[file_name] = header_words
             if set_header:
                 df = set_new_header(df, data_config, file_name, only_skip=False)
             result_sheets_dict[file_name] = df
