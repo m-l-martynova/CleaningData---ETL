@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 from typing import cast, Any
+from collections.abc import Callable
 import io
 import csv
 from collections import defaultdict
@@ -19,7 +20,8 @@ from setting_contr import DialogSettingsController
 from edit_row_contr import DialogEditRowController
 from insert_row_contr import DialogInsertRowController
 from fixed_bad_lines_contr import DialogFixedBadLinesController
-from views import (DialogChoiceSheets, DialogPreviewView, MainView, DialogSettings, DialogEditRow,
+from main_view import MainView
+from views import (DialogChoiceSheets, DialogPreviewView, DialogSettings, DialogEditRow,
                    DialogFixedBadLinesView, DialogInsertRow,
                    )
 from util_data import (get_csv_info, get_data, get_excel_info, get_info_data_config, parse_bad_lines_list,
@@ -56,11 +58,6 @@ class MainController(QObject):
         'openpyxl': 3.5,        # Стандартный движок для .xlsx (Python)
         'xlsxwriter': 5.0,      # Движок только на запись для .xlsx
         'odf': 2.0,             # ODS
-    }
-    TRANSFORM_INSTRUCTION = {
-        '': 'Выберите действие в выпадающем списке.',
-        'Выделить категории': 'Укажите исходную колонку. Если в строке в выбранной колонке одна ячейка'
-                               ' — её значение присваивается как категория.',
     }
 
     def __init__(self, model: DataToPandas, parent=None):
@@ -132,10 +129,16 @@ class MainController(QObject):
         # Трансформация
         self.view.cbChooseTransform.currentTextChanged.connect(self.on_cb_choose_transform_changed)
         self.view.btnApplyTransform.clicked.connect(self.on_apply_transform_clicked)
-
+        self.transform_dict: dict[str, tuple[Callable, str]] = {
+            '': (self.transform_empty, 'Выберите действие в выпадающем списке.'),
+            'Выделить категории': (self.transform_categories, 'Укажите исходную колонку. '
+                                                              'Если в строке в выбранной колонке одна ячейка'
+                                                              ' — её значение присваивается как категория.'),
+                                                              }
 
         # Виджеты ручного редактирования
         self.HAND_EDIT_WIDGETS = (self.view.actEditRow, self.view.actInsertRowAbove, self.view.actInsertRowEnd)
+        self.view.cbChooseTransform.addItems(list(self.transform_dict.keys()))
 
     # Имя текущей вкладки
     # ===================
@@ -1229,20 +1232,52 @@ class MainController(QObject):
     # ==============
     def on_cb_choose_transform_changed(self, text: str):
         if self._current_table is None or self._current_model is None:
-            QMessageBox.information(self.view, 'Сообщение', 'Таблица не создана, трасформация не возможна.')
             self.view.cbChooseTransform.setCurrentIndex(0)
-            return
-        instruction = self.TRANSFORM_INSTRUCTION.get(text)
-        self.view.ptxtTransformInstruction.setPlainText(str(instruction))
-        if text == '':
-            return
-        #layout = self.view.formLayoutTransformControls
-        if text == 'Выделить категории':
-            pass
+        if text in self.transform_dict:
+            instruction = self.transform_dict[text][1]
+            self.view.ptxtTransformInstruction.setPlainText(str(instruction))
 
-    # Кнопка Применить к таблице (трансформация)
-    # ==========================================
+        self.view.create_transform_widgets(text)
+
+    # Кнопка Выполнить трансформацию
+    # ==============================
     def on_apply_transform_clicked(self):
+        name = self.view.cbChooseTransform.currentText()
+        if name in self.transform_dict:
+            func = self.transform_dict[name][0]
+            func()
+
+    # Ничего не выбрано
+    # =================
+    def transform_empty(self):
         pass
+
+    # Выделить категории
+    def transform_categories(self):
+        if self._current_table is None or self._current_model is None:
+            return
+        cols = self._current_model.selected_cols
+        if len(cols) != 1:
+            QMessageBox.warning(self.view, 'Предупреждение', 'Выделите одну колонку.')
+            return
+        # Номер колонки из множества
+        (col,) = cols
+        df = self._current_model._data
+        col_name = df.columns[col]
+        not_selected = [c for c in self._current_model._data.columns if c != col_name]
+
+        # В выбранной колонке есть текст
+        col_not_empty = df[col_name].str.strip().ne('')
+        # В остальных колонках текста нет
+        #others_empty = df[not_selected].apply(lambda s: s.str.strip().eq('')).all(axis=1)
+        others_empty = (df[not_selected] == '').all(axis=1)
+
+        rows_category = col_not_empty & others_empty
+
+        df['Категория'] = df[col_name].where(rows_category).ffill()
+        df = df[~rows_category].reset_index(drop=True)
+
+        self.unselect()
+        self._current_model.update_data(df)
 
     # endregion

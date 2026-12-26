@@ -650,24 +650,19 @@ QTabWidget::pane {
                  <property name="styleSheet">
                   <string notr="true">background-color: transparent; border: none;</string>
                  </property>
+                 <property name="frameShape">
+                  <enum>QFrame::Shape::StyledPanel</enum>
+                 </property>
+                 <property name="frameShadow">
+                  <enum>QFrame::Shadow::Raised</enum>
+                 </property>
                  <property name="plainText">
                   <string>Выберите действие в выпадающем списке.</string>
                  </property>
                 </widget>
                </item>
                <item>
-                <widget class="QComboBox" name="cbChooseTransform">
-                 <item>
-                  <property name="text">
-                   <string/>
-                  </property>
-                 </item>
-                 <item>
-                  <property name="text">
-                   <string>Выделить категории</string>
-                  </property>
-                 </item>
-                </widget>
+                <widget class="QComboBox" name="cbChooseTransform"/>
                </item>
               </layout>
              </widget>
@@ -685,7 +680,7 @@ QTabWidget::pane {
                 <number>0</number>
                </property>
                <property name="topMargin">
-                <number>0</number>
+                <number>9</number>
                </property>
                <property name="rightMargin">
                 <number>0</number>
@@ -695,6 +690,12 @@ QTabWidget::pane {
                </property>
                <item>
                 <widget class="QScrollArea" name="scrollArea">
+                 <property name="frameShape">
+                  <enum>QFrame::Shape::NoFrame</enum>
+                 </property>
+                 <property name="frameShadow">
+                  <enum>QFrame::Shadow::Plain</enum>
+                 </property>
                  <property name="widgetResizable">
                   <bool>true</bool>
                  </property>
@@ -703,8 +704,8 @@ QTabWidget::pane {
                    <rect>
                     <x>0</x>
                     <y>0</y>
-                    <width>340</width>
-                    <height>113</height>
+                    <width>342</width>
+                    <height>106</height>
                    </rect>
                   </property>
                   <layout class="QHBoxLayout" name="horizontalLayout_11">
@@ -754,7 +755,7 @@ QTabWidget::pane {
                <item>
                 <widget class="QPushButton" name="btnApplyTransform">
                  <property name="text">
-                  <string>Применить к таблице</string>
+                  <string>Выполнить трансформацию</string>
                  </property>
                 </widget>
                </item>

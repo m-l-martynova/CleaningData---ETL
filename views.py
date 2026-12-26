@@ -1,10 +1,9 @@
 from typing import cast
 
-from PySide6.QtWidgets import QMainWindow, QDialog, QListView, QVBoxLayout, QAbstractItemView
-from PySide6.QtCore import Signal, QRegularExpression
-from PySide6.QtGui import QRegularExpressionValidator, QCloseEvent
+from PySide6.QtWidgets import QDialog, QListView, QVBoxLayout, QAbstractItemView
+from PySide6.QtCore import QRegularExpression
+from PySide6.QtGui import QRegularExpressionValidator
 
-from ui_main import Ui_MainWindow
 from ui_preview import Ui_DialogPreview
 from ui_dialog_simple_template import Ui_DialogSimpleTemplate
 from ui_settings import Ui_DialogSettings
@@ -14,22 +13,6 @@ from ui_fixed_bad_lines import Ui_FixedBadLines
 
 # GUI из QT Designer
 # ==================
-
-# Главное окно
-# =============
-class MainView(QMainWindow, Ui_MainWindow):
-    # Объявляем сигнал закрытия окна
-    window_closing = Signal(QCloseEvent)
-    def __init__(self):
-        super().__init__()
-        self.setupUi(self)
-        self.ptxtFileInfo.setVisible(False)
-        self.lbMacros.setVisible(False)
-
-    def closeEvent(self, event: QCloseEvent) -> None:
-        # Отправляем событие в контроллер, но НЕ вызываем здесь event.accept()
-        self.window_closing.emit(event)
-
 
 # Загрузка файлов
 # ===============

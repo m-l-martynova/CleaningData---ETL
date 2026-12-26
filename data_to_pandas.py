@@ -2,7 +2,7 @@ from contextlib import suppress
 import pandas as pd
 import numpy as np
 
-from PySide6.QtCore import QAbstractTableModel, Qt, QModelIndex
+from PySide6.QtCore import QAbstractTableModel, Qt, QModelIndex, Slot
 from PySide6.QtGui import QUndoStack, QColor, QBrush
 
 from undo_redo import UndoRedoEditCell
@@ -250,6 +250,7 @@ class DataToPandas(QAbstractTableModel):
 
     # Обработчик выделения колонок
     # ============================
+    @Slot(int)
     def toggle_column_selection(self, col: int) -> None:
         """Ловит сигнал клика по горизонтальному заголовку"""
         if not self.fl_selected_cols:
