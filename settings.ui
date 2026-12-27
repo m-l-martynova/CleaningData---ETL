@@ -90,7 +90,7 @@ QTabWidget::pane {
              <item>
               <widget class="QCheckBox" name="use_engines_default">
                <property name="text">
-                <string>Использовать движки по умолчанию</string>
+                <string>Использовать настройки по умолчанию</string>
                </property>
                <property name="checked">
                 <bool>true</bool>
@@ -795,6 +795,16 @@ QTabWidget::pane {
                </property>
                <property name="text">
                 <string>Автосохранение таблиц в память после загрузки файла</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QCheckBox" name="auto_fit_columns">
+               <property name="text">
+                <string>Автоподгонка колонок таблиц по ширине экрана</string>
+               </property>
+               <property name="checked">
+                <bool>true</bool>
                </property>
               </widget>
              </item>

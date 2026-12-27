@@ -192,4 +192,52 @@ class UndoRedoUpdateCellsScalar(QUndoCommand):
             idx, idx, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole]
         )
 
+# region Вставка колонки категории
+# ================================
+
+class UndoRedoInsertColumnCategory(QUndoCommand):
+    """Отмена вставки колонки на позицию Категория в таблицу QTableView."""
+
+    def __init__(
+        self,
+        model,
+        col_idx: int,
+        col_name: str,
+        description: str = "Добавление колонки «Категория»",
+    ):
+        super().__init__(description)
+        self.model = model
+        self.col_idx = col_idx
+        self.col_name = col_name
+        self.rows_del_list = []
+
+
+    def redo(self) -> None:
+        df = self.model._data.copy()
+        others_cols = [c for c in df.columns if c != self.col_name]
+        # В выбранной колонке есть текст
+        col_not_empty = df[self.col_name].str.strip().ne('')
+        # В остальных колонках текста нет
+        others_empty = (df[others_cols] == '').all(axis=1)
+        # Маска строк с категориями
+        rows_category = col_not_empty & others_empty
+        # Сохраняем список кортежей (номер строки, категория)
+        self.rows_del_list = list(df.loc[rows_category, self.col_name].items())
+        # Данные для новой колонки
+        new_series = df[self.col_name].where(rows_category).ffill().fillna('')
+        df.insert(self.col_idx, column='Категория', value=new_series)
+        df = df[~rows_category]
+        self.model.update_data(df)
+
+    def undo(self) -> None:
+        df = self.model._data.copy()
+        df = df.drop(columns=['Категория'])
+        idxs_list = [idx for idx, _ in self.rows_del_list]
+        vals_list = [val for _, val in self.rows_del_list]
+        df_restored = pd.DataFrame('', index=idxs_list, columns=df.columns)
+        df_restored[self.col_name] = vals_list
+
+        df = pd.concat([df, df_restored]).sort_index()
+        self.model.update_data(df)
+
 # endregion

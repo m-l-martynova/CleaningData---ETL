@@ -139,6 +139,8 @@ class DialogEditRowController(QObject):
                 item.setEditable(False)
                 self.source_data_list.append(item)
 
+        first_edit = self.columns_edits_dict[0]
+        first_edit.setFocus()
         if self.mode == 'bad_lines':
             self.fill_bad_line(0)
         # Загружаем клоны в модель через метод Загрузить в список первоначальный вариант

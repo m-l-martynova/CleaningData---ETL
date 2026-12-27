@@ -29,12 +29,14 @@ from util_data import (get_csv_info, get_data, get_excel_info, get_info_data_con
                        )
 from util_qt import (customize_window_size, set_model_to_table, clear_tabwidget, clear_table,
                      create_dialog_question, get_current_table, calc_height_dialog, get_current_ptxt,
-                     apply_mask_to_table, get_selected_rows, get_selected_cols
+                     apply_mask_to_table, get_selected_rows, get_selected_cols, set_equal_interactive_columns
                      )
 from util_common import format_read_error, get_extension, get_unique_path, normalize_excel_path, normalize_save_path
 from configs import DataConfig, AppConfig, SaveConfig
 from custom_widgets import TaskStatusWidget
-from undo_redo import UndoRedoAddRows, UndoRedoInsertRowAbove, UndoRedoDeleteRows, UndoRedoDeleteColumns, UndoRedoUpdateCellsScalar
+from undo_redo import (UndoRedoAddRows, UndoRedoInsertRowAbove, UndoRedoDeleteRows, UndoRedoDeleteColumns,
+                       UndoRedoUpdateCellsScalar, UndoRedoInsertColumnCategory,
+                       )
 from io_workers import WorkerThread
 
 
@@ -293,6 +295,15 @@ class MainController(QObject):
         self.view.lbRowCount.setText(f'Количество строк: {model.rowCount()}')
         self.view.lbColumnCount.setText(f'Количество колонок: {model.columnCount()}')
 
+    # Сигнал от заголовка таблицы об изменении количества колонок
+    # ===========================================================
+    def on_change_cols_count(self, table: QTableView, new_count_cols: int) -> None:
+        if (
+            self._current_table is not None and self._current_model is not None
+            and self.app_config.common.auto_fit_columns and new_count_cols>0
+            ):
+            set_equal_interactive_columns(table, new_count_cols, self.width_table)
+
     # endregion
 
     # region Вывод данных на закладки
@@ -345,6 +356,8 @@ class MainController(QObject):
                                                )
                 if cur_table is not None:
                     cur_model = cast(DataToPandas, cur_table.model())
+                    header = cur_table.horizontalHeader()
+                    header.sectionCountChanged.connect(lambda _, new_count, t=cur_table: self.on_change_cols_count(t, new_count))
                     header_row_duplicated = 0
                     # Если есть маска для шапок
                     if mask is not None:
@@ -534,6 +547,8 @@ class MainController(QObject):
                     self.app_config.parser.excel_engine = engine
                     if big_size:
                         self.app_config.parser.search_dimension = False
+                    else:
+                        self.app_config.parser.search_dimension = True
                 else:
                     key_engine = file_ext.strip('.')
                     key_engine = f'{key_engine}_engine'
@@ -962,6 +977,7 @@ class MainController(QObject):
                 table.setEditTriggers(triggers)
         for widget in self.HAND_EDIT_WIDGETS:
             widget.setEnabled(checked)
+        cur_table.setFocus()
 
     # Вставить строку выше текущей
     # ============================
@@ -1073,6 +1089,7 @@ class MainController(QObject):
                                  description=f'Удаление столбцов (кол-во: {len(cols_idx_list)})',
                                 )
         self.undo_stack_push(model, cmd)
+        #set_equal_interactive_columns(table, model.columnCount(), self.width_table)
 
     # Удаление ячеек из текущей таблицы
     # =================================
@@ -1253,6 +1270,7 @@ class MainController(QObject):
         pass
 
     # Выделить категории
+    # ==================
     def transform_categories(self):
         if self._current_table is None or self._current_model is None:
             return
@@ -1260,24 +1278,23 @@ class MainController(QObject):
         if len(cols) != 1:
             QMessageBox.warning(self.view, 'Предупреждение', 'Выделите одну колонку.')
             return
+        df = self._current_model._data
+        if 'Категория' in df.columns:
+            QMessageBox.warning(self.view, 'Предупреждение', 'Колонка «Категория» уже существует.')
+            return
         # Номер колонки из множества
         (col,) = cols
-        df = self._current_model._data
         col_name = df.columns[col]
-        not_selected = [c for c in self._current_model._data.columns if c != col_name]
-
-        # В выбранной колонке есть текст
-        col_not_empty = df[col_name].str.strip().ne('')
-        # В остальных колонках текста нет
-        #others_empty = df[not_selected].apply(lambda s: s.str.strip().eq('')).all(axis=1)
-        others_empty = (df[not_selected] == '').all(axis=1)
-
-        rows_category = col_not_empty & others_empty
-
-        df['Категория'] = df[col_name].where(rows_category).ffill()
-        df = df[~rows_category].reset_index(drop=True)
-
+        cmd = UndoRedoInsertColumnCategory(
+                                            model=self._current_model,
+                                            col_idx=col,
+                                            col_name=col_name,
+                                           )
+        self.undo_stack_push(self._current_model, cmd)
         self.unselect()
-        self._current_model.update_data(df)
+        if self._current_model._data['Категория'].str.strip().eq('').all():
+            QMessageBox.information(self.view, 'Информация', 'В указанной колонке нет строк, '
+                                                              'соответствующих критерию «Категория».\n'
+                                                              'Создана пустая колонка «Категория».')
 
     # endregion

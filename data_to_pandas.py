@@ -23,12 +23,10 @@ def _group_sequence(idx_list: list[int]) -> list[tuple[int, int]]:
     ranges.append((start, end))
     return ranges
 
-# region Модель для QTableView (ИИ Google)
-# ========================================
+# region Модель для QTableView (в основном ИИ Google)
+# ===================================================
 
 class DataToPandas(QAbstractTableModel):
-     # Сигнал для интерфейса: True — маска установлена, False — сброшена
-     #maskChanged = Signal(bool)
     def __init__(self,
                  data: pd.DataFrame,
                  undo_stack: QUndoStack | None = None,
@@ -217,7 +215,7 @@ class DataToPandas(QAbstractTableModel):
 
     # Перерисовка таблицы при изменении DataFrame
     # ===========================================
-    def update_data(self, new_df: pd.DataFrame, mask: pd.Series | None = None) -> None:
+    def update_data(self, new_df: pd.DataFrame) -> None:
         """Полностью заменяет DataFrame модели и обновляет представление."""
         self.beginResetModel()
         self._data = new_df

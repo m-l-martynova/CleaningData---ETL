@@ -39,6 +39,8 @@ class DialogInsertRowController(QObject):
             layout.addWidget(edit)
             self.columns_edits_dict[col_name] = edit
             self.data_dict[col_name] = ''
+        first_edit = self.columns_edits_dict[model.headerData(0, Qt.Orientation.Horizontal)]
+        first_edit.setFocus()
 
         # Обработчики кнопок
         self.view.btnOK.clicked.connect(self.on_ok_clicked)

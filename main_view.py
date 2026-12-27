@@ -12,6 +12,7 @@ from util_qt import clear_layout
 # =============
 
 class MainView(QMainWindow, Ui_MainWindow):
+
     # Объявляем сигнал закрытия окна
     window_closing = Signal(QCloseEvent)
     def __init__(self):

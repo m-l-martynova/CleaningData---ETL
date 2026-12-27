@@ -68,6 +68,7 @@ class DataConfig:
 #========================
 @dataclass
 class ParserConfig:
+    # Использовать настройки по умолчанию
     use_engines_default: bool = True
     excel_engine = "openpyxl"  # Не сохраняется в config.json
     xlsx_engine: str = "openpyxl"
@@ -119,6 +120,8 @@ class CommonConfig:
     open_last_dir: bool = False
     # Автосохранение исходных датафреймов после загрузки
     auto_save_df: bool = False
+    # Автоподгонка колонок таблиц по ширине экрана
+    auto_fit_columns: bool = True
     config_dir: str = ""
     default_load_dir: str = ""
     default_save_dir: str = ""
