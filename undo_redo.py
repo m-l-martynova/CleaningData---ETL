@@ -1,6 +1,7 @@
 from typing import Any
 
 import pandas as pd
+import numpy as np
 from PySide6.QtGui import QUndoCommand
 from PySide6.QtCore import Qt
 
@@ -186,7 +187,9 @@ class UndoRedoUpdateCellsScalar(QUndoCommand):
             self._apply_value(row, col, old_val)
 
     def _apply_value(self, row, col, val):
-        self.model._data.iat[row, col] = val
+        # Если val уже готовый пропуск (при undo), оставляем как есть, иначе конвертируем по типу столбца
+        converted = val if pd.isna(val) else self.model.convert_cell_value(col, val)
+        self.model._data.iat[row, col] = converted
         idx = self.model.index(row, col)
         self.model.dataChanged.emit(
             idx, idx, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole]
@@ -216,15 +219,18 @@ class UndoRedoInsertColumnCategory(QUndoCommand):
         df = self.model._data.copy()
         others_cols = [c for c in df.columns if c != self.col_name]
         # В выбранной колонке есть текст
-        col_not_empty = df[self.col_name].str.strip().ne('')
+        col_not_empty = df[self.col_name].notna() & (df[self.col_name].astype(str).str.strip() != '')
         # В остальных колонках текста нет
-        others_empty = (df[others_cols] == '').all(axis=1)
+        others_empty = df[others_cols].isna().all(axis=1) if others_cols else True
         # Маска строк с категориями
         rows_category = col_not_empty & others_empty
-        # Сохраняем список кортежей (номер строки, категория)
-        self.rows_del_list = list(df.loc[rows_category, self.col_name].items())
+        # Сохраняем список кортежей (позиция строки, метка индекса, значение)
+        pos_list = np.flatnonzero(rows_category.to_numpy())
+        idxs_list = df.index[pos_list].tolist()
+        vals_list = df[self.col_name].iloc[pos_list].tolist()
+        self.rows_del_list = list(zip(pos_list, idxs_list, vals_list))
         # Данные для новой колонки
-        new_series = df[self.col_name].where(rows_category).ffill().fillna('')
+        new_series = df[self.col_name].where(rows_category).ffill()
         df.insert(self.col_idx, column='Категория', value=new_series)
         df = df[~rows_category]
         self.model.update_data(df)
@@ -232,12 +238,71 @@ class UndoRedoInsertColumnCategory(QUndoCommand):
     def undo(self) -> None:
         df = self.model._data.copy()
         df = df.drop(columns=['Категория'])
-        idxs_list = [idx for idx, _ in self.rows_del_list]
-        vals_list = [val for _, val in self.rows_del_list]
-        df_restored = pd.DataFrame('', index=idxs_list, columns=df.columns)
-        df_restored[self.col_name] = vals_list
+        if not self.rows_del_list:
+            self.model.update_data(df)
+            return
 
-        df = pd.concat([df, df_restored]).sort_index()
+        pos_list, idxs_list, vals_list = zip(*self.rows_del_list)
+        df_restored = pd.DataFrame(index=list(idxs_list), columns=df.columns).astype(df.dtypes)
+        df_restored[self.col_name] = list(vals_list)
+
+        df_concat = pd.concat([df, df_restored])
+        # Количество строк в df до отмены (когда категории были в отдельной колонке)
+        count_df = len(df)
+        # Вычисляем новый порядок строк: куда вставить строки из хвоста df_union
+        # np.insert(куда_вставляем, индексы_вставки (через вычитание индексов (конец-исходное)), что_вставляем - через range(start, stop) )
+        order = np.insert(np.arange(count_df), np.array(pos_list) - np.arange(len(pos_list)), np.arange(count_df, count_df + len(pos_list)))
+        df = df_concat.iloc[order]
+
+        self.model.update_data(df)
+
+
+# region Заполнить пустоты предыдущим
+# ===================================
+
+class UndoRedoFfill(QUndoCommand):
+    """Отмена заполнения пустот ячеек предыдущим значением."""
+
+    def __init__(
+        self,
+        model,
+        cols_list: list[str],
+        description: str = "Заполнение пустот предыдущим значением",
+    ):
+        super().__init__(description)
+        self.model = model
+        self.cols_list = sorted(cols_list)
+        # Координаты пустых ячеек - кортеж из двух массивов np.array (номера строк, номера столбцов)
+        self.na_coords = (np.array([], dtype=int), np.array([], dtype=int))
+
+    def redo(self) -> None:
+        df = self.model._data.copy()
+        mask_isna = df[self.cols_list].isna().to_numpy()
+        # Получаем одномерные массивы, где маска True (для строк - реальные номера, для колонок - внутри выделенных колонок)
+        row_pos, col_sub_pos = np.nonzero(mask_isna)
+        # Получаем номера выделенных колонок
+        cols_idx_list = df.columns.get_indexer(self.cols_list)
+        # Получаем реальные номера колонок где маска True (т.е. пустых)
+        col_pos = cols_idx_list[col_sub_pos]
+        self.na_coords = (row_pos, col_pos)
+
+        df[self.cols_list] = df[self.cols_list].ffill()
+        self.model.update_data(df)
+
+    def undo(self) -> None:
+        df = self.model._data.copy()
+        row_pos, col_pos = self.na_coords
+
+        # Возвращаем пропуски на место с учетом типов данных
+        for col_idx in np.unique(col_pos):
+            # Выбираем все строки в колонке
+            rows_in_col = row_pos[col_pos == col_idx]
+            col_dtype = df.dtypes.iloc[col_idx]
+            na_val = pd.NaT if pd.api.types.is_datetime64_any_dtype(col_dtype) else (
+                np.nan if pd.api.types.is_float_dtype(col_dtype) else pd.NA
+            )
+            df.iloc[rows_in_col, col_idx] = na_val
+
         self.model.update_data(df)
 
 # endregion

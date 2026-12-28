@@ -1,7 +1,7 @@
 from typing import cast
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QMainWindow, QLabel, QLineEdit, QFormLayout
+from PySide6.QtWidgets import QMainWindow, QCheckBox, QFormLayout
 from PySide6.QtGui import QCloseEvent
 
 from ui_main import Ui_MainWindow
@@ -39,7 +39,9 @@ class MainView(QMainWindow, Ui_MainWindow):
             #edit = QLineEdit()
             #layout.addRow(label, edit)
             pass
-
+        if text == 'Заполнить пустоты предыдущим':
+            self.chb_ffill_all = QCheckBox('Для всей таблицы')
+            layout.addRow(self.chb_ffill_all)
 
 
 

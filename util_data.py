@@ -182,13 +182,6 @@ def clear_row_skip_df(df: pd.DataFrame, row_skip: int)-> pd.DataFrame:
         df = df.reset_index(drop=True)
     return df
 
-
-# Проверка на дубли
-# =================
-def check_unique_string_list(str_list: list[str]) -> bool:
-    return len(set(str_list)) == len(str_list)
-
-
 # Установка нового заголовка на df
 # ================================
 def set_new_header(df: pd.DataFrame, data_config: DataConfig, sheet_name: str, only_skip: bool = False) -> pd.DataFrame:
@@ -308,7 +301,7 @@ def get_data(data_config: DataConfig, count_rows: int | None, set_header: bool =
             if rows_header:
                 r = rows_header[-1]
                 df_headers = df[:r+1]
-                words = {cell.lower() for row in df_headers.itertuples(index=False, name=None) for cell in row if cell}
+                words = {str(cell).lower() for row in df_headers.itertuples(index=False, name=None) for cell in row if pd.notna(cell)}
                 data_config.headers_words[sheet_name] = words
 
             # Если в предпросмотре были удалены колонки
@@ -509,23 +502,6 @@ def save_data(sheets_dict: dict, save_config: SaveConfig) -> dict [str, Any]:
         result['result_save'] = False
         result['error'] = e
         return result
-
-# endregion
-
-# region Фильтрация
-# =================
-
-def create_mask(df_source: pd.DataFrame, words: set[str]) -> pd.Series:
-    mask_list = []
-    for row in df_source.itertuples(index=False, name=None):
-        cells = [(cell).lower() for cell in row if cell != '']
-        if not cells:
-            mask_list.append(False)
-            continue
-        matches = sum(1 for cell in cells if cell in words)
-        is_duplicate = (matches == len(cells)) or (matches>=2)
-        mask_list.append(is_duplicate)
-    return pd.Series(mask_list, index = df_source.index, dtype=bool)
 
 # endregion
 
@@ -853,7 +829,11 @@ def save_to_excel_xlsxwriter(sheets_dict: dict [str, pd.DataFrame], save_config:
                     # Передаем date_format для всей колонки, чтобы Excel понимал, что это дата
                     worksheet.set_column(col_num, col_num, col_width, date_format)
                 else:
-                    col_max = sample_df[col_name].astype(str).str.len().max() if not sample_df.empty else 0
+                    if not sample_df.empty:
+                        s = sample_df[col_name].dropna()
+                        col_max = int(s.astype(str).str.len().max()) if not s.empty else 0
+                    else:
+                        col_max = 0
                     max_len = max(col_max, len(str(col_name)))
                     col_width = min(max(max_len + 3, 10), 45)
                     worksheet.set_column(col_num, col_num, col_width)
@@ -939,12 +919,8 @@ def clear_df(df: pd.DataFrame, drop_empty_cols: bool = True) -> pd.DataFrame:
     if drop_empty_cols and not df.empty:
         df = df.dropna(how="all", axis=1)
 
-    for col in df.columns:
-        if not pd.api.types.is_numeric_dtype(df[col].dtype):
-            df[col] = df[col].fillna("")
     # Перегружаем только индексы строк (колонки НЕ ТРОГАТЬ!)
     return df.reset_index(drop=True)
-
 
 # Очищаем csv
 # ==================

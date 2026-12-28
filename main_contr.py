@@ -25,17 +25,18 @@ from views import (DialogChoiceSheets, DialogPreviewView, DialogSettings, Dialog
                    DialogFixedBadLinesView, DialogInsertRow,
                    )
 from util_data import (get_csv_info, get_data, get_excel_info, get_info_data_config, parse_bad_lines_list,
-                       save_data, cleaning_html_text, create_mask,
+                       save_data, cleaning_html_text,
                        )
 from util_qt import (customize_window_size, set_model_to_table, clear_tabwidget, clear_table,
                      create_dialog_question, get_current_table, calc_height_dialog, get_current_ptxt,
-                     apply_mask_to_table, get_selected_rows, get_selected_cols, set_equal_interactive_columns
+                     get_selected_rows, get_selected_cols, set_equal_interactive_columns
                      )
 from util_common import format_read_error, get_extension, get_unique_path, normalize_excel_path, normalize_save_path
+from util_transform import create_mask, apply_mask_to_table
 from configs import DataConfig, AppConfig, SaveConfig
 from custom_widgets import TaskStatusWidget
 from undo_redo import (UndoRedoAddRows, UndoRedoInsertRowAbove, UndoRedoDeleteRows, UndoRedoDeleteColumns,
-                       UndoRedoUpdateCellsScalar, UndoRedoInsertColumnCategory,
+                       UndoRedoUpdateCellsScalar, UndoRedoInsertColumnCategory, UndoRedoFfill,
                        )
 from io_workers import WorkerThread
 
@@ -136,6 +137,9 @@ class MainController(QObject):
             'Выделить категории': (self.transform_categories, 'Укажите исходную колонку. '
                                                               'Если в строке в выбранной колонке одна ячейка'
                                                               ' — её значение присваивается как категория.'),
+            'Заполнить пустоты предыдущим': (self.transform_ffill_emptys, 'Выделите колонки, в которых нужно заполнить '
+                                                                    'пустоты предыдущими значениями, или поставьте '
+                                                                    'галочку «Для всей таблицы».'),
                                                               }
 
         # Виджеты ручного редактирования
@@ -298,10 +302,7 @@ class MainController(QObject):
     # Сигнал от заголовка таблицы об изменении количества колонок
     # ===========================================================
     def on_change_cols_count(self, table: QTableView, new_count_cols: int) -> None:
-        if (
-            self._current_table is not None and self._current_model is not None
-            and self.app_config.common.auto_fit_columns and new_count_cols>0
-            ):
+        if self.app_config.common.auto_fit_columns and new_count_cols>0:
             set_equal_interactive_columns(table, new_count_cols, self.width_table)
 
     # endregion
@@ -309,6 +310,7 @@ class MainController(QObject):
     # region Вывод данных на закладки
     # ===============================
     def output_data_tab_widget(self, all_data: dict):
+        #QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         QApplication.restoreOverrideCursor()
         try:
             count_duplicated = 0
@@ -357,6 +359,7 @@ class MainController(QObject):
                 if cur_table is not None:
                     cur_model = cast(DataToPandas, cur_table.model())
                     header = cur_table.horizontalHeader()
+                    # Подключаемся к сигналу изменения количества колонок в заголовке
                     header.sectionCountChanged.connect(lambda _, new_count, t=cur_table: self.on_change_cols_count(t, new_count))
                     header_row_duplicated = 0
                     # Если есть маска для шапок
@@ -460,6 +463,7 @@ class MainController(QObject):
                 QMessageBox.information(self.view, 'Сообщение', (f'Обнаружены дубли заголовков: всего {count_duplicated} стр.\n'
                                                                 f'Рекомендуется просмотреть (при необходимости, добавить или удалить строки), '
                                                                 f'а затем удалить.'))
+
         except Exception as e:
             QMessageBox.critical(self.view, 'Ошибка', f'При выводе данных в таблицу произошла ошибка:\n{e}')
         finally:
@@ -1116,7 +1120,7 @@ class MainController(QObject):
         cmd = UndoRedoUpdateCellsScalar(
                                         model=model,
                                         cells_idx_list=sorted(cells_idx),
-                                        new_val='',
+                                        new_val=pd.NA,
                                         description=f'Удаление ячеек (кол-во: {len(cells_idx)})'
                                         )
         self.undo_stack_push(model, cmd)
@@ -1244,6 +1248,9 @@ class MainController(QObject):
     # endregion
 
     # region Трансформация
+    # ====================
+
+    # reset_index не применять! (только при сохранении таблиц в память)
 
     # Выбор действия
     # ==============
@@ -1278,7 +1285,7 @@ class MainController(QObject):
         if len(cols) != 1:
             QMessageBox.warning(self.view, 'Предупреждение', 'Выделите одну колонку.')
             return
-        df = self._current_model._data
+        df = self._current_model._data.copy()
         if 'Категория' in df.columns:
             QMessageBox.warning(self.view, 'Предупреждение', 'Колонка «Категория» уже существует.')
             return
@@ -1296,5 +1303,23 @@ class MainController(QObject):
             QMessageBox.information(self.view, 'Информация', 'В указанной колонке нет строк, '
                                                               'соответствующих критерию «Категория».\n'
                                                               'Создана пустая колонка «Категория».')
+
+    # Заполнить пустоты
+    # =================
+    def transform_ffill_emptys(self):
+        if self._current_table is None or self._current_model is None:
+            return
+        df = self._current_model._data.copy()
+        if self.view.chb_ffill_all.isChecked():
+            selected_cols = df.columns.tolist()
+        else:
+            selected_cols: list[str] =  [col_name for idx, col_name in enumerate(df.columns) if idx in self._current_model.selected_cols]
+        if not selected_cols:
+            QMessageBox.warning(self.view, 'Предупреждение', 'Выделите хотя бы одну колонку.')
+            return
+
+        cmd = UndoRedoFfill(self._current_model, selected_cols)
+        self.undo_stack_push(self._current_model, cmd)
+        self.unselect()
 
     # endregion

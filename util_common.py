@@ -130,3 +130,9 @@ def normalize_save_path(file_path: str | Path, ext: str, overwrite: bool = True)
         if not new_path.exists():
             return new_path.as_posix()
         counter = counter + 1
+
+# Проверка на дубли
+# =================
+def check_unique_string_list(str_list: list[str]) -> bool:
+    return len(set(str_list)) == len(str_list)
+

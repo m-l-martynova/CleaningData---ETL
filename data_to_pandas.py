@@ -1,7 +1,8 @@
 from contextlib import suppress
+import math
+
 import pandas as pd
 import numpy as np
-
 from PySide6.QtCore import QAbstractTableModel, Qt, QModelIndex, Slot
 from PySide6.QtGui import QUndoStack, QColor, QBrush
 
@@ -173,29 +174,39 @@ class DataToPandas(QAbstractTableModel):
     def convert_cell_value(self, col: int, value):
         """Приводит значение к типу столбца DataFrame. Выбрасывает ValueError при ошибке."""
         col_dtype = self._data.dtypes.iloc[col]
-        str_val = str(value).strip()
+        str_val = '' if value is None else str(value).strip()
         is_empty = str_val == "" or str_val.lower() in ("nan", "none", "nat", "<na>")
         num_str = str_val.replace(" ", "").replace("\xa0", "").replace(",", ".")
 
-        if pd.api.types.is_integer_dtype(col_dtype):
-            if is_empty:
-                return pd.NA if isinstance(col_dtype, pd.api.extensions.ExtensionDtype) else 0
-            return int(float(num_str))
-
-        if pd.api.types.is_float_dtype(col_dtype):
-            return np.nan if is_empty else float(num_str)
-
-        if pd.api.types.is_datetime64_any_dtype(col_dtype):
-            return pd.NaT if is_empty else pd.to_datetime(str_val, dayfirst=True, format="mixed")
-
         if pd.api.types.is_bool_dtype(col_dtype):
-            if is_empty or str_val.lower() in ("false", "0", "нет", "no"):
+            if is_empty:
+                return pd.NA if isinstance(col_dtype, pd.api.extensions.ExtensionDtype) else False
+            if str_val.lower() in ("false", "0", "нет", "no"):
                 return False
             if str_val.lower() in ("true", "1", "да", "yes"):
                 return True
             raise ValueError("Некорректное логическое значение")
 
-        return np.nan if is_empty else str(value)
+        if pd.api.types.is_integer_dtype(col_dtype):
+            if is_empty:
+                return pd.NA if isinstance(col_dtype, pd.api.extensions.ExtensionDtype) else 0
+            val_float = float(num_str)
+            if not math.isfinite(val_float) or not val_float.is_integer():
+                raise ValueError("Ожидается целое число")
+            return int(val_float)
+
+        if pd.api.types.is_float_dtype(col_dtype):
+            if is_empty:
+                return np.nan
+            val_float = float(num_str)
+            if not math.isfinite(val_float):
+                raise ValueError("Ожидается конечное число")
+            return val_float
+
+        if pd.api.types.is_datetime64_any_dtype(col_dtype):
+            return pd.NaT if is_empty else pd.to_datetime(str_val, dayfirst=True, format="mixed")
+
+        return pd.NA if is_empty else str_val
 
     # Запись в ячейку напрямую для setData
     # =====================================
@@ -311,7 +322,7 @@ class DataToPandas(QAbstractTableModel):
         for first, last in idx_list[::-1]:
             self.beginRemoveRows(QModelIndex(), first, last)
             try:
-                self._data = self._data.drop(self._data.index[first : last + 1]).reset_index(drop=True)
+                self._data = self._data.drop(self._data.index[first : last + 1])
             finally:
                 self.endRemoveRows()
         if old_types:
