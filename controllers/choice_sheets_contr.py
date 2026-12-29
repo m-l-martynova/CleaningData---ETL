@@ -1,7 +1,7 @@
 from PySide6.QtWidgets import (QMessageBox)
 from PySide6.QtCore import QStringListModel, QObject
 
-from views import DialogChoiceSheets
+from core.views import DialogChoiceSheets
 
 
 # region Контроллер выбора листов из файла Excel

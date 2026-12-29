@@ -5,14 +5,14 @@ import pandas as pd
 from PySide6.QtCore import Qt, QObject
 from PySide6.QtWidgets import QTableView, QDialog, QMessageBox, QRadioButton
 
-from views import DialogFixedBadLinesView, DialogEditRow
-from data_to_pandas import DataToPandas
-from edit_row_contr import DialogEditRowController
-from util_data import create_rows_list
-from util_qt import (customize_window_size, set_equal_interactive_columns, create_dialog_question, clear_table,
+from core.views import DialogFixedBadLinesView, DialogEditRow
+from core.data_to_pandas import DataToPandas
+from controllers.edit_row_contr import DialogEditRowController
+from core.util_data import create_rows_list
+from core.util_qt import (customize_window_size, set_equal_interactive_columns, create_dialog_question, clear_table,
                      calc_height_dialog,
                      )
-from configs import DataConfig
+from core.configs import DataConfig
 
 
 # region Контроллер редактора битых строк

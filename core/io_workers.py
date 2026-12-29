@@ -7,7 +7,7 @@ from typing import Any
 
 from PySide6.QtCore import QObject, QThread, Signal
 
-from process_target import _process_target
+from core.process_target import _process_target
 
 # region Класс фонового воркера
 # =============================

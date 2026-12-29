@@ -4,11 +4,11 @@ from PySide6.QtWidgets import QDialog, QListView, QVBoxLayout, QAbstractItemView
 from PySide6.QtCore import QRegularExpression
 from PySide6.QtGui import QRegularExpressionValidator
 
-from ui_preview import Ui_DialogPreview
-from ui_dialog_simple_template import Ui_DialogSimpleTemplate
-from ui_settings import Ui_DialogSettings
-from ui_edit_row import Ui_DialogEditRow
-from ui_fixed_bad_lines import Ui_FixedBadLines
+from ui.ui_preview import Ui_DialogPreview
+from ui.ui_dialog_simple_template import Ui_DialogSimpleTemplate
+from ui.ui_settings import Ui_DialogSettings
+from ui.ui_edit_row import Ui_DialogEditRow
+from ui.ui_fixed_bad_lines import Ui_FixedBadLines
 
 
 # GUI из QT Designer

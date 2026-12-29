@@ -6,7 +6,7 @@ import numpy as np
 from PySide6.QtCore import QAbstractTableModel, Qt, QModelIndex, Slot
 from PySide6.QtGui import QUndoStack, QColor, QBrush
 
-from undo_redo import UndoRedoEditCell
+from core.undo_redo import UndoRedoEditCell
 
 # Группирует список индексов строк по кортежам диапазонов
 def _group_sequence(idx_list: list[int]) -> list[tuple[int, int]]:

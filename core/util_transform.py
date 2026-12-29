@@ -5,7 +5,7 @@ import numpy as np
 from PySide6.QtCore import QItemSelection, QItemSelectionModel
 from PySide6.QtWidgets import QTableView
 
-from data_to_pandas import DataToPandas
+from core.data_to_pandas import DataToPandas
 
 
 # region Фильтрация

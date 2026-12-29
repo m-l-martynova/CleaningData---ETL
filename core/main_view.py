@@ -4,8 +4,8 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QMainWindow, QCheckBox, QFormLayout
 from PySide6.QtGui import QCloseEvent
 
-from ui_main import Ui_MainWindow
-from util_qt import clear_layout
+from ui.ui_main import Ui_MainWindow
+from core.util_qt import clear_layout
 
 
 # Главное окно

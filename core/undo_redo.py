@@ -272,36 +272,21 @@ class UndoRedoFfill(QUndoCommand):
         super().__init__(description)
         self.model = model
         self.cols_list = sorted(cols_list)
-        # Координаты пустых ячеек - кортеж из двух массивов np.array (номера строк, номера столбцов)
-        self.na_coords = (np.array([], dtype=int), np.array([], dtype=int))
+        # маска изменяемых столбцов (pd.DataFrame)
+        self.mask_isna = None
 
     def redo(self) -> None:
         df = self.model._data.copy()
-        mask_isna = df[self.cols_list].isna().to_numpy()
-        # Получаем одномерные массивы, где маска True (для строк - реальные номера, для колонок - внутри выделенных колонок)
-        row_pos, col_sub_pos = np.nonzero(mask_isna)
-        # Получаем номера выделенных колонок
-        cols_idx_list = df.columns.get_indexer(self.cols_list)
-        # Получаем реальные номера колонок где маска True (т.е. пустых)
-        col_pos = cols_idx_list[col_sub_pos]
-        self.na_coords = (row_pos, col_pos)
+        self.mask_isna = df[self.cols_list].isna().to_numpy()
 
         df[self.cols_list] = df[self.cols_list].ffill()
         self.model.update_data(df)
 
     def undo(self) -> None:
+        if self.mask_isna is None:
+            return
         df = self.model._data.copy()
-        row_pos, col_pos = self.na_coords
-
-        # Возвращаем пропуски на место с учетом типов данных
-        for col_idx in np.unique(col_pos):
-            # Выбираем все строки в колонке
-            rows_in_col = row_pos[col_pos == col_idx]
-            col_dtype = df.dtypes.iloc[col_idx]
-            na_val = pd.NaT if pd.api.types.is_datetime64_any_dtype(col_dtype) else (
-                np.nan if pd.api.types.is_float_dtype(col_dtype) else pd.NA
-            )
-            df.iloc[rows_in_col, col_idx] = na_val
+        df[self.cols_list] = df[self.cols_list].mask(self.mask_isna)
 
         self.model.update_data(df)
 

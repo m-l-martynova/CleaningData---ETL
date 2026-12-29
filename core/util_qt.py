@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QTableView, QHeaderView, QWidget, QDialog, QTabWi
                                QAbstractItemView, QPlainTextEdit
                                )
 
-from data_to_pandas import DataToPandas
+from core.data_to_pandas import DataToPandas
 
 
 # Выравнивание колонок для таблиц с листами Excel в tabData
@@ -61,6 +61,8 @@ def set_model_to_table(df: pd.DataFrame,
 
     # Привязываем сигнал клика по заголовкам колонок (чтобы не тормозило выделение колонок больших файлов)
     cur_table.horizontalHeader().sectionClicked.connect(cur_model.toggle_column_selection)
+    # Разрешаем менять последовательность колонок
+    cur_table.horizontalHeader().setSectionsMovable(True)
 
     # Настраиваем выделение строк в модели
     if select_row:
@@ -238,3 +240,13 @@ def calc_height_dialog(parent: QWidget, count_col: int, fix_height: int = 100) -
     estimated_height = 50*count_col + fix_height
     percent_height = int((estimated_height/height_win)*100)
     return min(percent_height, 95)
+
+
+# Получаем порядок колонок на экране (может отличаться из-за перетаскивания)
+# ==========================================================================
+def get_order_cols_view(table: QTableView, df: pd.DataFrame) -> pd.DataFrame:
+    header = table.horizontalHeader()
+    order_cols = [
+                  df.columns[header.logicalIndex(idx)] for idx in range(header.count())
+                 ]
+    return df[order_cols]

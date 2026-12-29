@@ -5,11 +5,11 @@ from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt, QObject, Slot
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QMessageBox, QHeaderView
 from PySide6.QtGui import QStandardItemModel, QStandardItem, QUndoStack
 
-from views import DialogEditRow
-from custom_widgets import LineEditDropReplace
-from util_qt import clear_layout, create_dialog_question
-from util_common import all_values_non_empty
-from undo_redo import UndoRedoEditRow
+from core.views import DialogEditRow
+from core.custom_widgets import LineEditDropReplace
+from core.util_qt import clear_layout, create_dialog_question
+from core.util_common import all_values_non_empty
+from core.undo_redo import UndoRedoEditRow
 
 
 # region Контроллер редактирования строк

@@ -15,8 +15,8 @@ import xlrd
 import xlsxwriter
 from odf.table import Table, TableRow, TableCell
 
-from configs import DataConfig, ParserConfig, SaveConfig
-from data_to_pandas import DataToPandas
+from core.configs import DataConfig, ParserConfig, SaveConfig
+from core.data_to_pandas import DataToPandas
 
 try:
     from pyarrow.lib import ArrowInvalid

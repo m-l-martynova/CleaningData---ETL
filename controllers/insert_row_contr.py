@@ -3,8 +3,8 @@ from typing import cast
 from PySide6.QtCore import Qt, QObject
 from PySide6.QtWidgets import QLabel, QLineEdit, QVBoxLayout, QMessageBox, QHeaderView
 
-from views import DialogInsertRow
-from util_common import check_unique_string_list
+from core.views import DialogInsertRow
+from core.util_common import check_unique_string_list
 
 # region Контроллер редактирования строк
 # ======================================

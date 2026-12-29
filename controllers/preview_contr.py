@@ -1,23 +1,23 @@
 from collections import defaultdict
 from typing import cast
-from views import DialogPreviewView
+from core.views import DialogPreviewView
 
 import pandas as pd
 from PySide6.QtWidgets import (QTableView, QMessageBox, QPlainTextEdit, QFrame, QVBoxLayout,
                                QCheckBox, QApplication, QDialog)
 from PySide6.QtCore import Qt, QItemSelectionModel, QObject, QSignalBlocker, QModelIndex
 
-from data_to_pandas import DataToPandas
-from views import DialogEditRow, DialogInsertRow
-from edit_row_contr import DialogEditRowController
-from insert_row_contr import DialogInsertRowController
-from util_data import (clear_df, DataConfig, get_data, get_info_sheet_text, create_rows_list,
+from core.data_to_pandas import DataToPandas
+from core.views import DialogEditRow, DialogInsertRow
+from controllers.edit_row_contr import DialogEditRowController
+from controllers.insert_row_contr import DialogInsertRowController
+from core.util_data import (clear_df, DataConfig, get_data, get_info_sheet_text, create_rows_list,
                        parse_bad_lines_list,
                        )
-from util_qt import (set_model_to_table, get_selected_cols, get_selected_rows, get_current_table,
+from core.util_qt import (set_model_to_table, get_selected_cols, get_selected_rows, get_current_table,
                      customize_window_size, calc_height_dialog,
                      )
-from util_common import format_read_error
+from core.util_common import format_read_error
 
 
 # region Контроллер предпросмотра

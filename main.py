@@ -13,8 +13,8 @@ if __name__ == "__main__":
 import pandas as pd
 from PySide6.QtWidgets import QApplication
 
-from data_to_pandas import DataToPandas
-from main_contr import MainController
+from core.data_to_pandas import DataToPandas
+from controllers.main_contr import MainController
 
 
 class Application:

@@ -13,32 +13,32 @@ from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QMessageBox, 
                                )
 from PySide6.QtGui import QUndoStack, QKeySequence, QUndoGroup, QCloseEvent, QUndoCommand
 
-from choice_sheets_contr import DialogChoiceSheetsController
-from data_to_pandas import DataToPandas
-from preview_contr import DialogPreviewController
-from setting_contr import DialogSettingsController
-from edit_row_contr import DialogEditRowController
-from insert_row_contr import DialogInsertRowController
-from fixed_bad_lines_contr import DialogFixedBadLinesController
-from main_view import MainView
-from views import (DialogChoiceSheets, DialogPreviewView, DialogSettings, DialogEditRow,
+from controllers.choice_sheets_contr import DialogChoiceSheetsController
+from core.data_to_pandas import DataToPandas
+from controllers.preview_contr import DialogPreviewController
+from controllers.setting_contr import DialogSettingsController
+from controllers.edit_row_contr import DialogEditRowController
+from controllers.insert_row_contr import DialogInsertRowController
+from controllers.fixed_bad_lines_contr import DialogFixedBadLinesController
+from core.main_view import MainView
+from core.views import (DialogChoiceSheets, DialogPreviewView, DialogSettings, DialogEditRow,
                    DialogFixedBadLinesView, DialogInsertRow,
                    )
-from util_data import (get_csv_info, get_data, get_excel_info, get_info_data_config, parse_bad_lines_list,
+from core.util_data import (get_csv_info, get_data, get_excel_info, get_info_data_config, parse_bad_lines_list,
                        save_data, cleaning_html_text,
                        )
-from util_qt import (customize_window_size, set_model_to_table, clear_tabwidget, clear_table,
+from core.util_qt import (customize_window_size, set_model_to_table, clear_tabwidget, clear_table,
                      create_dialog_question, get_current_table, calc_height_dialog, get_current_ptxt,
-                     get_selected_rows, get_selected_cols, set_equal_interactive_columns
+                     get_selected_rows, get_selected_cols, set_equal_interactive_columns, get_order_cols_view,
                      )
-from util_common import format_read_error, get_extension, get_unique_path, normalize_excel_path, normalize_save_path
-from util_transform import create_mask, apply_mask_to_table
-from configs import DataConfig, AppConfig, SaveConfig
-from custom_widgets import TaskStatusWidget
-from undo_redo import (UndoRedoAddRows, UndoRedoInsertRowAbove, UndoRedoDeleteRows, UndoRedoDeleteColumns,
+from core.util_common import format_read_error, get_extension, get_unique_path, normalize_excel_path, normalize_save_path
+from core.util_transform import create_mask, apply_mask_to_table
+from core.configs import DataConfig, AppConfig, SaveConfig
+from core.custom_widgets import TaskStatusWidget
+from core.undo_redo import (UndoRedoAddRows, UndoRedoInsertRowAbove, UndoRedoDeleteRows, UndoRedoDeleteColumns,
                        UndoRedoUpdateCellsScalar, UndoRedoInsertColumnCategory, UndoRedoFfill,
                        )
-from io_workers import WorkerThread
+from core.io_workers import WorkerThread
 
 
 # region Контроллер главного окна
@@ -361,6 +361,7 @@ class MainController(QObject):
                     header = cur_table.horizontalHeader()
                     # Подключаемся к сигналу изменения количества колонок в заголовке
                     header.sectionCountChanged.connect(lambda _, new_count, t=cur_table: self.on_change_cols_count(t, new_count))
+
                     header_row_duplicated = 0
                     # Если есть маска для шапок
                     if mask is not None:
@@ -478,6 +479,7 @@ class MainController(QObject):
         if self.thread_load is not None and self.thread_load.isRunning():
             QMessageBox.warning(self.view, 'Предупреждение', 'Идет загрузка большого файла. Дождитесь окончания процесса.')
             return
+        self.view.actModeHandEdit.setChecked(False)
         self.view.cbSelectMode.setCurrentIndex(0)
         # Проверяем что есть данные
         cur_table = get_current_table(self.view.tabData, self._current_idx_tabs)
@@ -687,6 +689,7 @@ class MainController(QObject):
         sheet_name = self.view.tabData.tabText(idx)
         df: pd.DataFrame | None = self.df_dict.get(sheet_name)
         if df is not None:
+            # Очищаем модель, включая undo-стек
             cur_model.clear_data()
             df_copy = df.copy()
             cur_model.update_data(df_copy)
@@ -792,14 +795,14 @@ class MainController(QObject):
                     if cur_model.rowCount() == 0:
                         continue
                     if cur_model.rowCount() < CHUNK_SIZE:
-                        sheets_dict[sheet_name] = cur_model._data
+                        sheets_dict[sheet_name] = get_order_cols_view(cur_table, cur_model._data)
                     else:
                         # Если в таблице строк больше CHUNK_SIZE
                         for part_num, start_row in enumerate(range(0, cur_model.rowCount(), CHUNK_SIZE), start=1):
                             chunk_df = cur_model._data.iloc[start_row : start_row + CHUNK_SIZE]
                             # Имя листа в Excel не должно быть длиннее 31 символа
                             cur_sheet_name = f"{sheet_name[:22]}_part{part_num}"
-                            sheets_dict[cur_sheet_name] = chunk_df
+                            sheets_dict[cur_sheet_name] = get_order_cols_view(cur_table, chunk_df)
         if file_ext == '.csv':
             sheet_name = 'csv'
             df = None
@@ -811,7 +814,7 @@ class MainController(QObject):
                 current_df = cur_model._data
                 df = pd.concat([df, current_df], ignore_index = True)
             if df is not None:
-                sheets_dict[sheet_name] = df
+                sheets_dict[sheet_name] = get_order_cols_view(cur_table, df)
         if not sheets_dict:
             QMessageBox.critical(self.view, 'Ошибка', 'Не удалось сформировать данные для сохранения.')
             return False
@@ -876,7 +879,7 @@ class MainController(QObject):
         file_path: str = result['file_path']
         error: Exception = result['error']
         file_name = os.path.basename(file_path)
-        msg = f"Файл {file_name} успешно сохранен." if result_save else f"Не удалось сохранить файл {file_name}."
+        msg = f"Файл {file_name} успешно сохранен. Стек отмен очищен." if result_save else f"Не удалось сохранить файл {file_name}."
         self.view.statusBar().showMessage(msg, 10000)
         if not result_save and error is not None:
             msg = format_read_error(error, file_path, '')
@@ -1250,7 +1253,7 @@ class MainController(QObject):
     # region Трансформация
     # ====================
 
-    # reset_index не применять! (только при сохранении таблиц в память)
+    # reset_index не применять!
 
     # Выбор действия
     # ==============
@@ -1299,7 +1302,7 @@ class MainController(QObject):
                                            )
         self.undo_stack_push(self._current_model, cmd)
         self.unselect()
-        if self._current_model._data['Категория'].str.strip().eq('').all():
+        if self._current_model._data['Категория'].isna().all():
             QMessageBox.information(self.view, 'Информация', 'В указанной колонке нет строк, '
                                                               'соответствующих критерию «Категория».\n'
                                                               'Создана пустая колонка «Категория».')
